@@ -64,6 +64,9 @@ pub struct AppModel {
   pub dl_label : signals::Signal[String]
   pub dl_error : signals::Signal[String]
   pub refreshing : signals::Signal[Bool]
+  pub mut refresh_pending : Int
+  pub mut refresh_cat_ok : Bool
+  pub mut refresh_cat_msg : String
 
   // App self-update state (Invar Updates.java + latest.json + SFDELTA1 delta)
   pub update_feed : signals::Signal[Option[gp_core::UpdateFeed]]
@@ -120,6 +123,9 @@ pub fn AppModel::new() -> AppModel {
     dl_label: signals::signal(""),
     dl_error: signals::signal(""),
     refreshing: signals::signal(false),
+    refresh_pending: 0,
+    refresh_cat_ok: false,
+    refresh_cat_msg: "",
     update_feed: signals::signal_by(None, same=fn(_a, _b) { false }),
     update_delta_json: signals::signal(""),
     update_delta_size: signals::signal(0L),
@@ -144,9 +150,13 @@ pub fn AppModel::new() -> AppModel {
   }
 }
 
-pub fn AppModel::show_toast(self : AppModel, msg : String) -> Unit {
+pub fn AppModel::show_toast_kind(self : AppModel, kind : mobile_ui::ToastKind, msg : String) -> Unit {
   self.toast_msg.set(msg)
-  self.toast_host.show(mobile_ui::ToastKind::Note, msg)
+  self.toast_host.show(kind, msg)
+}
+
+pub fn AppModel::show_toast(self : AppModel, msg : String) -> Unit {
+  self.show_toast_kind(mobile_ui::ToastKind::Note, msg)
 }
 
 pub fn AppModel::is_installed(self : AppModel, slug : String) -> Bool {

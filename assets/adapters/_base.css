@@ -73,15 +73,15 @@ html, body {
     color: #3d9bff !important;
   }
 
-  /* Docked OLED quick-switch layer bar for TMT tree games */
+  /* Docked OLED quick-switch layer bar for TMT tree games (fixed height, zero scrollLeft jump) */
   #pa-tmt-nav {
     position: fixed !important;
     left: 0 !important;
     right: 0 !important;
     bottom: 0 !important;
-    min-height: calc(62px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
-    padding: 8px 12px max(12px, env(safe-area-inset-bottom, 0px)) 12px !important;
-    background: rgba(11, 13, 16, 0.96) !important;
+    height: calc(58px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
+    padding: 8px 12px max(10px, env(safe-area-inset-bottom, 0px)) 12px !important;
+    background: rgba(8, 10, 14, 0.98) !important;
     border-top: 1px solid rgba(255, 255, 255, 0.10) !important;
     backdrop-filter: blur(12px) !important;
     -webkit-backdrop-filter: blur(12px) !important;
@@ -93,6 +93,7 @@ html, body {
     overflow-x: auto !important;
     overflow-y: hidden !important;
     -webkit-overflow-scrolling: touch !important;
+    scroll-behavior: auto !important;
     scrollbar-width: none !important;
     z-index: 2147483000 !important;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
@@ -105,15 +106,15 @@ html, body {
     position: relative !important;
     flex: 1 0 auto !important;
     min-width: 58px !important;
-    height: 42px !important;
+    height: 40px !important;
     margin: 0 !important;
-    padding: 0 12px !important;
-    border-radius: 12px !important;
+    padding: 0 11px !important;
+    border-radius: 11px !important;
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
     background: #141921 !important;
     color: #c8cfd8 !important;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
-    font-size: 12.5px !important;
+    font-size: 12px !important;
     font-weight: 600 !important;
     line-height: 1 !important;
     letter-spacing: -0.01em !important;
@@ -124,7 +125,7 @@ html, body {
     cursor: pointer !important;
     box-shadow: none !important;
     text-shadow: none !important;
-    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
+    transition: transform 90ms ease-out, filter 90ms ease-out, background-color 110ms ease-out, border-color 110ms ease-out !important;
   }
   .pa-tmt-chip.active {
     background: rgba(63, 158, 253, 0.16) !important;
@@ -146,5 +147,251 @@ html, body {
     border-radius: 999px !important;
     background: #3f9efd !important;
     pointer-events: none !important;
+  }
+
+  /* Pinned Top Layer HUD (fixed height 58px, zero layout shift) */
+  #pa-tmt-hud {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 58px !important;
+    padding: 0 62px !important;
+    background: rgba(0, 0, 0, 0.94) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
+    display: none !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 2px !important;
+    z-index: 380000 !important;
+    pointer-events: none !important;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
+    font-variant-numeric: tabular-nums !important;
+    box-sizing: border-box !important;
+  }
+  #pa-tmt-hud *, #pa-tmt-action *, #pa-tmt-toast * {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
+    font-variant-numeric: tabular-nums !important;
+    box-sizing: border-box !important;
+  }
+  #pa-tmt-back {
+    position: absolute !important;
+    left: 12px !important;
+    top: 9px !important;
+    width: 40px !important;
+    height: 40px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 999px !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    background: #161e28 !important;
+    color: #f3f4f4 !important;
+    font-size: 19px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    pointer-events: auto !important;
+    cursor: pointer !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    transition: transform 90ms ease-out, filter 90ms ease-out !important;
+  }
+  body[data-pa-tmt-hud="1"] .col.right .back,
+  body[data-pa-tmt-hud="1"] .tab.fullWidth .back,
+  body[data-pa-tmt-hud="1"] .col.right .other-back,
+  body[data-pa-tmt-hud="1"] .tab.fullWidth .other-back {
+    display: none !important;
+  }
+  body[data-pa-tmt-hud="1"] .col.right div[style*="height: 50px"],
+  body[data-pa-tmt-hud="1"] .tab.fullWidth div[style*="height: 50px"] {
+    display: none !important;
+  }
+  body[data-pa-tmt-hud="1"] #pa-tmt-hud {
+    display: flex !important;
+  }
+  #pa-tmt-hud-main {
+    color: #f3f4f4 !important;
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    line-height: 1.15 !important;
+    letter-spacing: -0.02em !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    max-width: 100% !important;
+  }
+  #pa-tmt-hud-sub {
+    color: #949694 !important;
+    font-size: 11.5px !important;
+    font-weight: 500 !important;
+    line-height: 1.15 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    max-width: 100% !important;
+  }
+  #pa-tmt-hud-sub:empty {
+    display: none !important;
+  }
+
+  /* Pinned Bottom Thumb Action Dock (fixed height 60px right above #pa-tmt-nav) */
+  #pa-tmt-action {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: calc(58px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
+    height: 60px !important;
+    padding: 8px 14px 4px 14px !important;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.90) 28%, rgba(8, 10, 14, 0.98) 100%) !important;
+    display: none !important;
+    align-items: center !important;
+    justify-content: center !important;
+    z-index: 2147482900 !important;
+    box-sizing: border-box !important;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
+  }
+  body[data-pa-tmt-act="1"] #pa-tmt-action {
+    display: flex !important;
+  }
+  #pa-tmt-action-btn {
+    position: relative !important;
+    width: 100% !important;
+    height: 48px !important;
+    margin: 0 !important;
+    padding: 0 16px !important;
+    border-radius: 14px !important;
+    border: 1px solid rgba(255, 255, 255, 0.10) !important;
+    background: #141820 !important;
+    color: #949694 !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+    cursor: pointer !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    font-variant-numeric: tabular-nums !important;
+    transition: transform 90ms ease-out, filter 90ms ease-out, background-color 110ms ease-out, border-color 110ms ease-out !important;
+  }
+  #pa-tmt-action-btn.can {
+    background: #3f9efd !important;
+    border-color: #3f9efd !important;
+    color: #04101f !important;
+  }
+  #pa-tmt-act-main {
+    font-size: 14.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.01em !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    z-index: 2 !important;
+  }
+  #pa-tmt-act-sub {
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    opacity: 0.86 !important;
+    white-space: nowrap !important;
+    flex: 0 0 auto !important;
+    z-index: 2 !important;
+  }
+  #pa-tmt-act-bar {
+    position: absolute !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    height: 3px !important;
+    width: 0% !important;
+    background: #3f9efd !important;
+    pointer-events: none !important;
+    z-index: 1 !important;
+    transition: width 160ms linear !important;
+  }
+  #pa-tmt-action-btn.can #pa-tmt-act-bar {
+    opacity: 0 !important;
+  }
+
+  /* Compact layer effect strip (shown when layer defines effectDescription) */
+  #pa-tmt-effect {
+    width: 100% !important;
+    margin: 0 auto 10px auto !important;
+    padding: 8px 12px !important;
+    border-radius: 10px !important;
+    background: #0d1218 !important;
+    border: 1px solid rgba(255, 255, 255, 0.07) !important;
+    color: #c8cfd8 !important;
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    line-height: 1.35 !important;
+    text-align: center !important;
+    font-variant-numeric: tabular-nums !important;
+  }
+
+  /* Non-blocking micro-feedback toast (compositor-only opacity + transform) */
+  #pa-tmt-toast {
+    position: fixed !important;
+    top: 64px !important;
+    left: 50% !important;
+    transform: translate(-50%, -8px) !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    max-width: calc(100vw - 32px) !important;
+    padding: 8px 14px !important;
+    border-radius: 999px !important;
+    background: #161e28 !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    color: #f3f4f4 !important;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    line-height: 1.25 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    z-index: 2147483500 !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+    transition: opacity 120ms ease-out, transform 140ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+  #pa-tmt-toast.show {
+    opacity: 1 !important;
+    transform: translate(-50%, 0) !important;
+  }
+  #pa-tmt-toast[data-tone="ok"] {
+    border-color: rgba(74, 222, 128, 0.48) !important;
+    color: #7bd9a0 !important;
+  }
+  #pa-tmt-toast[data-tone="warn"] {
+    border-color: rgba(248, 113, 113, 0.48) !important;
+    color: #fca5a5 !important;
+  }
+
+  /* Universal Zanwei tactile press feedback (compositor-only, zero layout shift) */
+  .pa-pressed {
+    transform: scale(0.965) !important;
+    filter: brightness(1.14) !important;
+    transition: transform 60ms ease-out, filter 60ms ease-out !important;
+  }
+  @keyframes paFlashOk {
+    0% { filter: brightness(1.28); }
+    100% { filter: brightness(1); }
+  }
+  @keyframes paShake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-5px); }
+    45% { transform: translateX(5px); }
+    70% { transform: translateX(-3px); }
+    88% { transform: translateX(2px); }
+  }
+  .pa-flash-ok {
+    animation: paFlashOk 280ms ease-out !important;
+  }
+  .pa-shake {
+    animation: paShake 260ms ease-out !important;
   }
 }

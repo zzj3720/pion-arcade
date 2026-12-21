@@ -732,12 +732,31 @@ pub fn build_library_view(
         title=fn() { tab_title(model.tab.get()) },
         mode=mobile_ui::TitleMode::Large,
         trailing=fn(tr : view::View) -> Unit {
-          let _ = mobile_ui::IconButton(tr, icon="refresh", label="刷新与检查更新", on_press=fn() {
-            if !model.refreshing.get() {
-              model.refreshing.set(true)
-              let _ = worker.send(Cmd::RefreshCatalog(default_catalog_url))
-              let vc = hostapi::app_version()
-              let _ = worker.send(Cmd::CheckUpdate(default_update_feed_url, vc, true))
+          tr.switch_by(fn() { model.refreshing.get() }, fn(slot : view::View, is_busy : Bool) -> Unit {
+            if is_busy {
+              let _ = mobile_ui::IconButton(
+                slot,
+                icon="refresh",
+                label="正在检查更新",
+                disabled=fn() { true },
+                figure=fn(disc : view::View, sz : Double, ink : mobile_ui::Ink) -> Unit {
+                  let _ = mobile_ui::Spinner(disc, size=sz, ink=ink)
+                },
+                on_press=fn() { () },
+              )
+            } else {
+              let _ = mobile_ui::IconButton(slot, icon="refresh", label="刷新与检查更新", on_press=fn() {
+                if !model.refreshing.get() {
+                  model.refresh_pending = 2
+                  model.refresh_cat_ok = false
+                  model.refresh_cat_msg = ""
+                  model.refreshing.set(true)
+                  model.show_toast_kind(mobile_ui::ToastKind::Note, "正在刷新目录与检查更新...")
+                  let _ = worker.send(Cmd::RefreshCatalog(default_catalog_url))
+                  let vc = hostapi::app_version()
+                  let _ = worker.send(Cmd::CheckUpdate(default_update_feed_url, vc, true))
+                }
+              })
             }
           })
           let _ = mobile_ui::IconButton(tr, icon="search", label="搜索游戏", on_press=fn() {

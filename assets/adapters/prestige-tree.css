@@ -1,4 +1,4 @@
-/* Prestige Tree (TMT v1.3) — Zanwei Design-DNA OLED Mobile Overhaul (r4) */
+/* Prestige Tree (TMT v1.3) — Zanwei Design-DNA OLED + Pinned HUD + Zero Jitter (r5) */
 @media (max-width: 760px) {
   :root {
     --background: #000000;
@@ -20,11 +20,13 @@
     font-variant-numeric: tabular-nums !important;
     -webkit-font-smoothing: antialiased !important;
   }
+  /* Kill upstream transition-duration: 0.5s globally so state/text ticks never jitter */
   #app, #app * {
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
     font-weight: 400 !important;
     text-shadow: none !important;
     box-sizing: border-box !important;
+    transition: none !important;
   }
   #app h1, #app h2, #app h3, #app b, #app strong {
     font-weight: 700 !important;
@@ -40,6 +42,11 @@
     background: transparent !important;
   }
   .vl {
+    display: none !important;
+  }
+  .pa-tmt-hide-dup,
+  .pa-tmt-row-empty,
+  .pa-tmt-empty {
     display: none !important;
   }
   #treeOverlay.fullWidth {
@@ -83,6 +90,8 @@
     display: none !important;
   }
   #points {
+    display: inline-block !important;
+    min-width: 84px !important;
     color: #f3f4f4 !important;
     font-size: 32px !important;
     font-weight: 700 !important;
@@ -100,7 +109,7 @@
     overflow-y: auto !important;
     overflow-x: hidden !important;
     background: transparent !important;
-    padding: 192px 16px calc(90px + env(safe-area-inset-bottom, 0px)) 16px !important;
+    padding: 192px 16px calc(80px + env(safe-area-inset-bottom, 0px)) 16px !important;
   }
   #treeTab > br, #fakeHead {
     display: none !important;
@@ -120,7 +129,10 @@
     z-index: 300000 !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
-    padding: 66px 16px calc(90px + env(safe-area-inset-bottom, 0px)) 16px !important;
+    padding: 66px 14px calc(76px + env(safe-area-inset-bottom, 0px)) 14px !important;
+  }
+  body[data-pa-tmt-act="1"] .col.right {
+    padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px)) !important;
   }
   #version {
     position: fixed !important;
@@ -135,62 +147,44 @@
     box-shadow: none !important;
     z-index: 220000 !important;
   }
-  #optionWheel {
+  #optionWheel, #info, #help {
     position: fixed !important;
-    top: 10px !important;
     left: 12px !important;
     width: 38px !important;
     height: 38px !important;
-    padding: 7px !important;
     border-radius: 999px !important;
     background: #161e28 !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
     box-shadow: none !important;
     z-index: 220000 !important;
-    transition: none !important;
+    transition: transform 90ms ease-out, filter 90ms ease-out !important;
+  }
+  #optionWheel {
+    top: 10px !important;
+    padding: 7px !important;
   }
   #info {
-    position: fixed !important;
     top: 56px !important;
-    left: 12px !important;
-    width: 38px !important;
-    height: 38px !important;
-    border-radius: 999px !important;
-    background: #161e28 !important;
-    border: 1px solid rgba(255, 255, 255, 0.12) !important;
     color: #c8cfd8 !important;
     -webkit-text-stroke: 0 !important;
     font-size: 16px !important;
     font-weight: 600 !important;
     line-height: 36px !important;
-    box-shadow: none !important;
-    z-index: 220000 !important;
-    transition: none !important;
   }
   #help {
-    position: fixed !important;
     top: 102px !important;
-    left: 12px !important;
-    width: 38px !important;
-    height: 38px !important;
-    border-radius: 999px !important;
-    background: #161e28 !important;
-    border: 1px solid rgba(255, 255, 255, 0.12) !important;
     color: #c8cfd8 !important;
     -webkit-text-stroke: 0 !important;
     font-size: 16px !important;
     font-weight: 600 !important;
     line-height: 36px !important;
-    box-shadow: none !important;
-    z-index: 220000 !important;
-    transition: none !important;
   }
   #info br, #help br {
     display: none !important;
   }
   .back, .other-back {
     position: fixed !important;
-    top: 10px !important;
+    top: 9px !important;
     left: 12px !important;
     z-index: 400000 !important;
     width: 40px !important;
@@ -208,7 +202,7 @@
     padding: 0 !important;
     margin: 0 !important;
     box-shadow: none !important;
-    transition: none !important;
+    transition: transform 90ms ease-out, filter 90ms ease-out !important;
   }
   .sideLayers {
     position: fixed !important;
@@ -241,16 +235,10 @@
     border-top-color: #161e28 !important;
   }
 
-  /* Hero layer currency display */
-  .col.right main-display > div,
-  .col.right > div > div > div:first-child {
-    color: #949694 !important;
-    font-size: 14px !important;
-    line-height: 1.5 !important;
-  }
+  /* Fallback hero display (e.g. non-deduped layers) */
   .col.right h2 {
     color: #f3f4f4 !important;
-    font-size: 38px !important;
+    font-size: 32px !important;
     font-weight: 700 !important;
     letter-spacing: -0.03em !important;
     line-height: 1.15 !important;
@@ -258,37 +246,33 @@
     margin: 0 4px !important;
   }
 
-  /* Full-width primary prestige reset button */
+  /* Fallback in-page reset (e.g. mastery secondary reset button) */
   .col.right .upgRow:has(.reset) {
     display: flex !important;
     flex-direction: column !important;
-    gap: 10px !important;
+    gap: 8px !important;
     width: 100% !important;
-    margin: 8px auto 0 auto !important;
+    margin: 4px auto 8px auto !important;
   }
   .reset {
     width: 100% !important;
     max-width: 100% !important;
-    min-height: 64px !important;
+    min-height: 54px !important;
     height: auto !important;
-    padding: 13px 18px !important;
+    padding: 10px 16px !important;
     margin: 0 !important;
-    border-radius: 16px !important;
+    border-radius: 14px !important;
     border: 1px solid rgba(255, 255, 255, 0.10) !important;
     background: #161e28 !important;
     color: #f3f4f4 !important;
-    font-size: 14.5px !important;
+    font-size: 14px !important;
     font-weight: 600 !important;
-    line-height: 1.38 !important;
+    line-height: 1.35 !important;
     box-shadow: none !important;
-    transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease !important;
+    transition: transform 90ms ease-out, filter 90ms ease-out !important;
   }
   .reset br {
     line-height: 0.7 !important;
-  }
-  .reset b, .reset h2, .reset h3 {
-    font-size: 16px !important;
-    font-weight: 700 !important;
   }
   .reset.can {
     background: #3f9efd !important;
@@ -313,46 +297,40 @@
     transform: none !important;
     box-shadow: none !important;
   }
-  .reset.can:active {
-    transform: scale(0.985) !important;
-  }
 
-  /* Resource summary card (base resource, best, total) */
+  /* Tier 4: Whisper-quiet ambient stats (borderless, no competing box) */
   .col.right div[style*="margin-top: -13px"] {
-    margin: 12px auto 14px auto !important;
-    padding: 11px 16px !important;
+    margin: 0 auto 10px auto !important;
+    padding: 2px 4px !important;
     width: 100% !important;
-    background: #11151c !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    border-radius: 14px !important;
-    color: #949694 !important;
-    font-size: 13px !important;
-    line-height: 1.58 !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    color: #6f7782 !important;
+    font-size: 11.5px !important;
+    line-height: 1.45 !important;
     text-align: center !important;
   }
   .col.right div[style*="margin-top: -13px"] > br {
     display: none !important;
   }
   .col.right div[style*="margin-top: -13px"] > span {
-    display: block !important;
-    color: #c8cfd8 !important;
+    display: inline-block !important;
+    margin: 0 8px !important;
+    color: #6f7782 !important;
   }
-  .col.right div[style*="margin-top: -13px"] > span:first-child {
-    color: #f3f4f4 !important;
-    font-weight: 600 !important;
-    padding-bottom: 4px !important;
-    margin-bottom: 4px !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  body[data-pa-tmt-hud="1"] .col.right div[style*="margin-top: -13px"] > span:first-child {
+    display: none !important;
   }
   .col.right div[style*="margin-top: -13px"] > span:first-child > br:first-child {
     display: none !important;
   }
 
-  /* Symmetric 2-column upgrades & buyables grid */
+  /* 4-Tier Attention Grid for Upgrades & Buyables */
   .upgTable {
     display: flex !important;
     flex-direction: column !important;
-    gap: 10px !important;
+    gap: 8px !important;
     width: 100% !important;
     max-width: 100% !important;
     margin: 0 auto !important;
@@ -361,20 +339,21 @@
   .upgTable > br {
     display: none !important;
   }
-  .pa-tmt-row-empty,
-  .pa-tmt-empty {
-    display: none !important;
-  }
   .upgRow.pa-tmt-grid,
   .upgRow:has(.upg, .buyable, .upgBig) {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px !important;
+    gap: 8px !important;
     width: 100% !important;
     max-width: 100% !important;
     margin: 0 !important;
     align-items: stretch !important;
     justify-items: stretch !important;
+  }
+  /* Completed 3+ bought row collapses to a sleek 3-column summary strip */
+  .upgRow.pa-tmt-grid.pa-tmt-row-done-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
   }
   .upgRow.pa-tmt-grid > div,
   .upgRow:has(.upg, .buyable, .upgBig) > div {
@@ -411,13 +390,15 @@
     border-radius: 14px !important;
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
     background: #11151c !important;
-    color: #949694 !important;
-    font-size: 12.5px !important;
-    line-height: 1.48 !important;
+    color: #8b95a5 !important;
+    font-size: 12px !important;
+    line-height: 1.44 !important;
     text-align: left !important;
     box-shadow: none !important;
     display: block !important;
-    transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease !important;
+    contain: layout style !important;
+    font-variant-numeric: tabular-nums !important;
+    transition: transform 90ms ease-out, filter 90ms ease-out, border-color 110ms ease-out, background-color 110ms ease-out !important;
   }
   .upg > span, .buyable > span, .upgBig > span {
     margin: 0 !important;
@@ -428,11 +409,11 @@
   .col.right .upgBig h3,
   .upg h2, .upg h3, .buyable h2, .buyable h3, .upgBig h3 {
     display: block !important;
-    margin: 0 0 4px 0 !important;
-    font-size: 14.5px !important;
+    margin: 0 0 3px 0 !important;
+    font-size: 14px !important;
     font-weight: 700 !important;
     letter-spacing: 0 !important;
-    line-height: 1.3 !important;
+    line-height: 1.28 !important;
     text-align: left !important;
   }
   .upg h2, .upg h3, .buyable h2, .buyable h3, .upgBig h3 {
@@ -444,29 +425,68 @@
   .upg br, .buyable br {
     line-height: 0.6 !important;
   }
+  /* Tier 1: Ready / Affordable — highest visual priority */
   .upg.can, .buyable.can, .upgBig.can {
     background: #161e28 !important;
     border: 1.5px solid #3f9efd !important;
+    box-shadow: inset 3px 0 0 #3f9efd !important;
     color: #e5ecf4 !important;
+    min-height: 108px !important;
   }
   .upg.can h3, .buyable.can h2, .buyable.can h3 {
+    color: #f3f4f4 !important;
+  }
+  .upg.can .pa-tmt-cost-line, .buyable.can .pa-tmt-cost-line {
     color: #3f9efd !important;
+    font-weight: 700 !important;
   }
-  .upg.bought, .buyable.bought {
-    background: #0d1a14 !important;
-    border: 1px solid rgba(74, 222, 128, 0.35) !important;
-    color: #c8dcd0 !important;
-  }
-  .upg.bought h3, .buyable.bought h3 {
-    color: #4ade80 !important;
-  }
+  /* Tier 2: Locked / Next up — clear but subordinate */
   .upg.locked, .upg.plocked, .buyable.locked, .upgBig.locked {
     background: #11151c !important;
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    color: #949694 !important;
+    color: #8b95a5 !important;
+    min-height: 102px !important;
   }
   .upg.locked h3, .upg.plocked h3, .buyable.locked h2, .buyable.locked h3 {
-    color: #d1d5db !important;
+    color: #c8cfd8 !important;
+  }
+  /* Tier 3: Bought / Completed — compact receded chip */
+  .upg.bought, .buyable.bought {
+    background: #09110d !important;
+    border: 1px solid rgba(74, 222, 128, 0.22) !important;
+    color: #8ba394 !important;
+    min-height: 60px !important;
+    padding: 9px 10px !important;
+    border-radius: 12px !important;
+    font-size: 11px !important;
+    line-height: 1.32 !important;
+  }
+  .upg.bought h3, .buyable.bought h3 {
+    color: #7bd9a0 !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    margin-bottom: 2px !important;
+  }
+  .upg.bought h3::before, .buyable.bought h3::before {
+    content: "✓ " !important;
+    color: #4ade80 !important;
+  }
+  .upg.bought .pa-tmt-cost-line,
+  .upg.bought .pa-tmt-cost-br,
+  .buyable.bought .pa-tmt-cost-line,
+  .buyable.bought .pa-tmt-cost-br {
+    display: none !important;
+  }
+  .pa-tmt-row-done-3 .upg.bought {
+    min-height: 54px !important;
+    padding: 8px 9px !important;
+    font-size: 10.5px !important;
+  }
+  .pa-tmt-row-done-3 .upg.bought h3 {
+    font-size: 11.5px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
   }
   .upg.pseudo:not(.plocked) {
     background: #1b1810 !important;
@@ -475,13 +495,10 @@
   }
   .upg.can:hover, .buyable.can:hover {
     transform: none !important;
-    box-shadow: none !important;
-  }
-  .upg.can:active, .buyable.can:active {
-    transform: scale(0.985) !important;
+    box-shadow: inset 3px 0 0 #3f9efd !important;
   }
 
-  /* 4-column Achievements Grid (matches TMT rows) */
+  /* 4-column Achievements Grid */
   .upgRow.pa-tmt-ach-row,
   .upgRow:has(.achievement) {
     display: grid !important;
@@ -508,7 +525,7 @@
     border-radius: 11px !important;
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
     background: #11151c !important;
-    color: #949694 !important;
+    color: #8b95a5 !important;
     font-size: 10.5px !important;
     line-height: 1.3 !important;
     box-shadow: none !important;
@@ -516,7 +533,6 @@
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    transition: none !important;
   }
   .achievement br {
     display: none !important;
@@ -528,50 +544,51 @@
     color: inherit !important;
   }
   .achievement.bought {
-    background: #0d1a14 !important;
-    border-color: rgba(74, 222, 128, 0.38) !important;
-    color: #4ade80 !important;
-    box-shadow: none !important;
+    background: #09110d !important;
+    border-color: rgba(74, 222, 128, 0.30) !important;
+    color: #7bd9a0 !important;
   }
   .achievement.locked {
     background: #11151c !important;
     border-color: rgba(255, 255, 255, 0.07) !important;
     color: #7b838e !important;
-    box-shadow: none !important;
-  }
-  .achievement:hover,
-  .achievement.bought:hover,
-  .achievement.locked:hover {
-    box-shadow: none !important;
   }
 
-  /* Milestones */
+  /* Milestones: active clear vs completed compact */
   .milestone, .milestoneDone {
     min-width: 0 !important;
     width: 100% !important;
     height: auto !important;
-    min-height: 68px !important;
-    padding: 12px 14px !important;
-    border-radius: 14px !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    background: #11151c !important;
-    color: #949694 !important;
-    font-size: 13px !important;
-    line-height: 1.45 !important;
+    min-height: 58px !important;
+    padding: 11px 13px !important;
+    border-radius: 12px !important;
+    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+    background: #161e28 !important;
+    color: #c8cfd8 !important;
+    font-size: 12.5px !important;
+    line-height: 1.4 !important;
     box-shadow: none !important;
     text-align: left !important;
   }
   .milestone h3, .milestoneDone h3 {
-    font-size: 14px !important;
+    font-size: 13.5px !important;
     font-weight: 700 !important;
     color: #f3f4f4 !important;
   }
   .milestoneDone {
-    background: #0d1a14 !important;
-    border-color: rgba(74, 222, 128, 0.35) !important;
-    color: #c8dcd0 !important;
+    min-height: 44px !important;
+    padding: 8px 12px !important;
+    background: #09110d !important;
+    border-color: rgba(74, 222, 128, 0.22) !important;
+    color: #8ba394 !important;
+    font-size: 12px !important;
   }
   .milestoneDone h3 {
+    color: #7bd9a0 !important;
+    font-size: 12.5px !important;
+  }
+  .milestoneDone h3::before {
+    content: "✓ " !important;
     color: #4ade80 !important;
   }
 
@@ -580,21 +597,21 @@
     width: 100% !important;
     max-width: 100% !important;
     height: auto !important;
-    min-height: 168px !important;
-    padding: 16px !important;
+    min-height: 160px !important;
+    padding: 14px !important;
     margin: 0 !important;
-    border-radius: 16px !important;
+    border-radius: 14px !important;
     border: 1px solid rgba(255, 255, 255, 0.10) !important;
     background: #161e28 !important;
     color: #d6dde6 !important;
-    font-size: 13px !important;
-    line-height: 1.5 !important;
+    font-size: 12.5px !important;
+    line-height: 1.45 !important;
     box-shadow: none !important;
   }
   .hChallenge.done, .challenge.done {
-    background: #0d1a14 !important;
-    border-color: rgba(74, 222, 128, 0.38) !important;
-    color: #c8dcd0 !important;
+    background: #09110d !important;
+    border-color: rgba(74, 222, 128, 0.30) !important;
+    color: #8ba394 !important;
   }
   .hChallenge.canComplete, .challenge.canComplete {
     background: #1e190d !important;
@@ -626,7 +643,7 @@
     background: #161e28 !important;
     color: #f3f4f4 !important;
     box-shadow: none !important;
-    transition: none !important;
+    transition: transform 90ms ease-out, filter 90ms ease-out !important;
   }
   .opt:hover {
     background: #1f2b3a !important;
@@ -643,11 +660,7 @@
     padding: 8px 16px !important;
     margin: 4px !important;
     box-shadow: none !important;
-    transition: none !important;
-  }
-  .tabButton:hover {
-    transform: none !important;
-    text-shadow: none !important;
+    transition: transform 90ms ease-out, filter 90ms ease-out !important;
   }
   .longUpg, .popupBtn, .popupBtnMini {
     height: auto !important;
@@ -662,6 +675,7 @@
     font-size: 12.5px !important;
     font-weight: 600 !important;
     box-shadow: none !important;
+    transition: transform 90ms ease-out, filter 90ms ease-out !important;
   }
   .smallUpg {
     min-width: 40px !important;
@@ -671,6 +685,7 @@
     background: #161e28 !important;
     color: #f3f4f4 !important;
     box-shadow: none !important;
+    transition: transform 90ms ease-out, filter 90ms ease-out !important;
   }
 
   /* Jewel-framed OLED tree nodes */
@@ -693,7 +708,7 @@
     box-shadow: none !important;
     text-shadow: none !important;
     transform: none !important;
-    transition: transform 0.12s ease, border-color 0.15s ease !important;
+    transition: transform 90ms ease-out, filter 90ms ease-out, border-color 110ms ease-out !important;
   }
   .treeButton {
     border-radius: 22px !important;
@@ -735,21 +750,45 @@
     color: inherit !important;
   }
 
-  /* Notifications & popups */
+  /* Compact non-blocking notification stack */
   .notification-container {
-    top: 62px !important;
+    top: 64px !important;
     right: 12px !important;
     left: 12px !important;
     width: auto !important;
     max-width: calc(100vw - 24px) !important;
+    max-height: 112px !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 6px !important;
+    pointer-events: none !important;
+    z-index: 390000 !important;
   }
   .notification {
     width: 100% !important;
-    border-radius: 14px !important;
-    background: #161e28 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 8px 14px !important;
+    margin: 0 !important;
+    border-radius: 12px !important;
+    background: rgba(22, 30, 40, 0.96) !important;
     border: 1px solid rgba(63, 158, 253, 0.35) !important;
     color: #f3f4f4 !important;
-    box-shadow: none !important;
+    font-size: 12px !important;
+    line-height: 1.3 !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
+    text-align: center !important;
+  }
+  .notification h2, .notification h3 {
+    display: inline !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    margin: 0 0 0 6px !important;
+    color: #f3f4f4 !important;
+  }
+  .notification br {
+    display: none !important;
   }
   .popup-content {
     width: 92vw !important;

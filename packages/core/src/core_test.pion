@@ -114,6 +114,10 @@ test "routing, mime, html boot injection, and host msg parsing" {
     }
     _ => panic("expected Save")
   }
+  match parse_host_msg("{\"type\":\"haptic\",\"kind\":\"confirm\"}") {
+    HostMsg::Haptic(kind) => assert_eq_str(kind, "confirm")
+    _ => panic("expected Haptic")
+  }
 }
 
 test "update feed validation, anti-downgrade, and host state parsing" {

@@ -143,3 +143,60 @@ test "android safe area bars, full-screen player, non-zero webview, loading stag
   worker.close()
   t.dispose()
 }
+
+test "manual refresh shows spinner while busy and settles cleanly with toast feedback" {
+  let model = make_test_model()
+  let seen_cmds : Array[String] = []
+  let saved_emit : Array[(Ev) -> Unit] = []
+  let worker = ui::Worker::inline(fn(c : Cmd, emit : (Ev) -> Unit) {
+    if saved_emit.length() == 0 {
+      saved_emit.push(emit)
+    }
+    match c {
+      Cmd::RefreshCatalog(_) => seen_cmds.push("cat")
+      Cmd::CheckUpdate(_, _, true) => seen_cmds.push("upd")
+      _ => ()
+    }
+  })
+  let t = ui::Tester::tree(
+    fn(root : view::View) {
+      let _ = root.box(fn(p : view::View) -> Unit {
+        mobile_tokens::provide_safe_area(p, 44.0, 34.0)
+        let _ = p.fill()
+        build_root_with_platform(p, model, worker, true)
+      })
+    },
+    w=393.0,
+    h=852.0,
+    platform=2,
+    dark=true,
+    theme=arcade_theme,
+  )
+  let _ = t.frames(20, ms=16.0)
+  // Trigger manual refresh via state transitions matching IconButton on_press
+  model.refresh_pending = 2
+  model.refresh_cat_ok = false
+  model.refreshing.set(true)
+  model.show_toast_kind(mobile_ui::ToastKind::Note, "正在刷新目录与检查更新...")
+  let _ = t.frames(10, ms=16.0)
+  debug_assert(model.refreshing.get(), "expected refreshing true")
+  mobile_audit::assert_mobile_native(t, label="refresh busy", android=true)
+  let _ = worker.send(Cmd::RefreshCatalog(default_catalog_url))
+  let _ = worker.send(Cmd::CheckUpdate(default_update_feed_url, 7, true))
+  debug_assert(seen_cmds.length() == 2, "expected both cat and upd cmds sent")
+  // Complete both events through bind_worker handler
+  let emit = saved_emit[0]
+  emit(Ev::CatalogRefreshed(sample_games_json(), true, "游戏目录已更新"))
+  let _ = t.frames(4, ms=16.0)
+  debug_assert(model.refreshing.get(), "still waiting for CheckUpdate")
+  emit(Ev::UpdateUpToDate(true, "当前已是最新版本"))
+  let _ = t.frames(10, ms=16.0)
+  debug_assert(!model.refreshing.get(), "expected refreshing false after both complete")
+  debug_assert(model.toast_msg.get().contains("当前已是最新版本"), "expected final toast message")
+  // Wait for toast auto-dismiss (2.4s) then confirm zero idle animation frames
+  let _ = t.frames(200, ms=16.0)
+  mobile_audit::assert_mobile_native(t, label="refresh done", android=true)
+  mobile_audit::assert_idle_quiet(t, label="refresh done")
+  worker.close()
+  t.dispose()
+}

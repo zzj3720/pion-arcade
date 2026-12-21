@@ -348,6 +348,107 @@
     }
   }
 
+  function gpHaptic(kind) {
+    postHost({ type: "haptic", kind: kind });
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        if (kind === "reject") navigator.vibrate([8, 26, 8]);
+        else if (kind === "confirm" || kind === "rigid") navigator.vibrate(14);
+        else if (kind === "select") navigator.vibrate(6);
+        else navigator.vibrate(10);
+      }
+    } catch (_) {}
+  }
+
+  function paTriggerAnim(el, cls, ms) {
+    if (!el) return;
+    try {
+      if (el.__paAnimT) {
+        clearTimeout(el.__paAnimT);
+        el.__paAnimT = null;
+      }
+      el.classList.remove(cls);
+      void el.offsetWidth;
+      el.classList.add(cls);
+      el.__paAnimT = setTimeout(function () {
+        el.classList.remove(cls);
+        el.__paAnimT = null;
+      }, ms || 280);
+    } catch (_) {}
+  }
+
+  function paToast(msg, tone) {
+    if (!document.body || !msg) return;
+    var el = document.getElementById("pa-tmt-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "pa-tmt-toast";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      document.body.appendChild(el);
+    }
+    var txt = String(msg).replace(/\s+/g, " ").trim();
+    if (txt.length > 64) txt = txt.slice(0, 63) + "…";
+    el.textContent = txt;
+    el.setAttribute("data-tone", tone || "note");
+    if (window.__PA_TOAST_T) {
+      clearTimeout(window.__PA_TOAST_T);
+      window.__PA_TOAST_T = null;
+    }
+    el.classList.remove("show");
+    void el.offsetWidth;
+    el.classList.add("show");
+    window.__PA_TOAST_T = setTimeout(function () {
+      el.classList.remove("show");
+      window.__PA_TOAST_T = null;
+    }, 1650);
+  }
+
+  function initPressFeedback() {
+    if (window.__PA_PRESS_BOUND) return;
+    window.__PA_PRESS_BOUND = true;
+    var sel = "button, .upg, .buyable, .upgBig, .reset, .pa-tmt-chip, #pa-tmt-action-btn, .treeNode, .treeButton, .smallNode, .opt, .back, .other-back, .tabButton, .longUpg, .smallUpg, #optionWheel, #info, #help";
+    var cur = null;
+    var sx = 0, sy = 0;
+    var clear = function () {
+      if (cur) {
+        cur.classList.remove("pa-pressed");
+        cur = null;
+      }
+    };
+    document.addEventListener("pointerdown", function (e) {
+      clear();
+      var t = e.target && e.target.closest ? e.target.closest(sel) : null;
+      if (!t) return;
+      cur = t;
+      sx = e.clientX || 0;
+      sy = e.clientY || 0;
+      t.classList.add("pa-pressed");
+    }, true);
+    document.addEventListener("pointermove", function (e) {
+      if (!cur) return;
+      var dx = (e.clientX || 0) - sx;
+      var dy = (e.clientY || 0) - sy;
+      if (dx * dx + dy * dy > 100) clear();
+    }, true);
+    document.addEventListener("pointerup", clear, true);
+    document.addEventListener("pointercancel", clear, true);
+    document.addEventListener("pointerleave", clear, true);
+  }
+
+  function setCls(el, cls, want) {
+    if (!el) return;
+    var has = el.classList.contains(cls);
+    if (want && !has) el.classList.add(cls);
+    else if (!want && has) el.classList.remove(cls);
+  }
+
+  function setText(el, txt) {
+    if (!el) return;
+    var s = String(txt == null ? "" : txt);
+    if (el.textContent !== s) el.textContent = s;
+  }
+
   function isTmtTreeSlug() {
     return slug === "prestige-tree" || slug === "god-tree" || slug === "gods-inc" || slug === "plant-tree";
   }
@@ -359,11 +460,11 @@
   }
 
   function tmtIsSystemId(id) {
-    return id === "options-tab" || id === "info-tab" || id === "changelog-tab" || id === "tree-tab";
+    return !id || id === "none" || id === "tree" || id === "options" || id === "options-tab" || id === "info" || id === "info-tab" || id === "changelog" || id === "changelog-tab" || id === "tree-tab";
   }
 
   function tmtIsLayerVisible(id) {
-    if (!id || tmtIsSystemId(id)) return false;
+    if (tmtIsSystemId(id)) return false;
     var t = window.tmp && window.tmp[id];
     if (!t) return false;
     var ls = t.layerShown;
@@ -386,6 +487,45 @@
     return !!(t.canReset || t.notify || t.prestigeNotify);
   }
 
+  function tmtStripHtml(s) {
+    return String(s == null ? "" : s).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function tmtFmtWhole(val) {
+    try {
+      if (val === undefined || val === null) return "0";
+      if (typeof window.formatWhole === "function") return String(window.formatWhole(val));
+      return String(val);
+    } catch (_) {
+      return String(val == null ? "0" : val);
+    }
+  }
+
+  function tmtFmt(val) {
+    try {
+      if (val === undefined || val === null) return "0";
+      if (typeof window.format === "function") return String(window.format(val));
+      return String(val);
+    } catch (_) {
+      return String(val == null ? "0" : val);
+    }
+  }
+
+  function tmtProgress(baseAmt, nextAt) {
+    if (!baseAmt || !nextAt) return 0;
+    try {
+      if (typeof baseAmt.gte === "function" && baseAmt.gte(nextAt)) return 1;
+      if (typeof baseAmt.lte === "function" && baseAmt.lte(0)) return 0;
+      if (typeof baseAmt.div === "function") {
+        var r = baseAmt.div(nextAt).toNumber();
+        if (isFinite(r)) return Math.max(0, Math.min(1, r));
+      }
+      var nb = Number(baseAmt), nn = Number(nextAt);
+      if (isFinite(nb) && isFinite(nn) && nn > 0) return Math.max(0, Math.min(1, nb / nn));
+    } catch (_) {}
+    return 0;
+  }
+
   function tmtGoTab(name) {
     try {
       if (typeof window.showTab === "function") {
@@ -397,7 +537,27 @@
     setTimeout(function () {
       try { if (typeof window.resizeCanvas === "function") window.resizeCanvas(); } catch (_) {}
       try { syncTmtMobile(); } catch (_) {}
-    }, 60);
+    }, 40);
+  }
+
+  function tagUpgCostLines(btn) {
+    var spans = btn.querySelectorAll("span");
+    for (var i = 0; i < spans.length; i++) {
+      var sp = spans[i];
+      if (sp.parentElement !== btn) continue;
+      var txt = (sp.textContent || "").trim();
+      var isCost = txt.indexOf("价格:") === 0 || txt.indexOf("价格公式:") === 0 || txt.indexOf("Cost:") === 0 || txt.indexOf("Cost formula:") === 0;
+      if (isCost) {
+        setCls(sp, "pa-tmt-cost-line", true);
+        var prev = sp.previousSibling;
+        while (prev && prev.nodeType === 3 && !(prev.nodeValue || "").trim()) {
+          prev = prev.previousSibling;
+        }
+        if (prev && prev.nodeType === 1 && prev.tagName === "BR") {
+          setCls(prev, "pa-tmt-cost-br", true);
+        }
+      }
+    }
   }
 
   function normalizeTmtRows() {
@@ -408,44 +568,182 @@
       var hasAch = !!row.querySelector(".achievement");
       var hasReset = !!row.querySelector(".reset");
       if (!hasCard && !hasAch) {
-        row.classList.remove("pa-tmt-grid", "pa-tmt-ach-row");
+        setCls(row, "pa-tmt-grid", false);
+        setCls(row, "pa-tmt-ach-row", false);
+        setCls(row, "pa-tmt-row-done", false);
+        setCls(row, "pa-tmt-row-done-3", false);
         if (!hasReset && row.parentElement && row.parentElement.classList.contains("upgTable")) {
           var text = (row.textContent || "").replace(/\s+/g, "");
           var hasAnyCtrl = !!row.querySelector("button, input, select, a, img, table, canvas, .milestone, .milestoneDone, .hChallenge, .challenge, .story, .barBase, .barBorder");
-          if (text === "" && !hasAnyCtrl) {
-            row.classList.add("pa-tmt-row-empty");
-          } else {
-            row.classList.remove("pa-tmt-row-empty");
-          }
+          setCls(row, "pa-tmt-row-empty", text === "" && !hasAnyCtrl);
+        } else {
+          setCls(row, "pa-tmt-row-empty", false);
         }
         continue;
       }
-      row.classList.remove("pa-tmt-row-empty");
-      if (hasCard) {
-        row.classList.add("pa-tmt-grid");
-        row.classList.remove("pa-tmt-ach-row");
-      } else {
-        row.classList.add("pa-tmt-ach-row");
-        row.classList.remove("pa-tmt-grid");
-      }
+      setCls(row, "pa-tmt-row-empty", false);
+      setCls(row, "pa-tmt-grid", hasCard);
+      setCls(row, "pa-tmt-ach-row", !hasCard);
       var kids = row.children;
       var visible = [];
       for (var k = 0; k < kids.length; k++) {
         var el = kids[k];
-        el.classList.remove("pa-tmt-span2");
         var keep = hasCard
           ? !!el.querySelector(".upg, .buyable, .upgBig")
           : !!el.querySelector(".achievement");
-        if (keep) {
-          el.classList.remove("pa-tmt-empty");
-          visible.push(el);
+        setCls(el, "pa-tmt-empty", !keep);
+        if (keep) visible.push(el);
+        else setCls(el, "pa-tmt-span2", false);
+      }
+      if (hasCard) {
+        var cards = row.querySelectorAll(".upg, .buyable, .upgBig");
+        for (var c = 0; c < cards.length; c++) {
+          tagUpgCostLines(cards[c]);
+        }
+        var allBought = visible.length > 0;
+        for (var v = 0; v < visible.length; v++) {
+          if (!visible[v].querySelector(".upg.bought, .buyable.bought")) {
+            allBought = false;
+            break;
+          }
+        }
+        setCls(row, "pa-tmt-row-done", allBought);
+        setCls(row, "pa-tmt-row-done-3", allBought && visible.length >= 3);
+        var lastVis = visible.length > 0 ? visible[visible.length - 1] : null;
+        var wantSpanLast = !allBought && visible.length > 0 && (visible.length === 1 || visible.length % 2 === 1) && lastVis && !lastVis.querySelector(".bought");
+        for (var s = 0; s < visible.length; s++) {
+          setCls(visible[s], "pa-tmt-span2", wantSpanLast && visible[s] === lastVis);
+        }
+      } else {
+        setCls(row, "pa-tmt-row-done", false);
+        setCls(row, "pa-tmt-row-done-3", false);
+      }
+    }
+  }
+
+  function ensureTmtChrome() {
+    var hud = document.getElementById("pa-tmt-hud");
+    if (!hud) {
+      hud = document.createElement("div");
+      hud.id = "pa-tmt-hud";
+      hud.innerHTML = '<button type="button" id="pa-tmt-back" aria-label="返回">←</button><div id="pa-tmt-hud-main"></div><div id="pa-tmt-hud-sub"></div>';
+      var backBtn = hud.querySelector("#pa-tmt-back");
+      if (backBtn) {
+        backBtn.addEventListener("click", function () {
+          gpHaptic("select");
+          if (typeof window.goBack === "function") {
+            try { window.goBack(); } catch (_) { tmtGoTab("none"); }
+          } else {
+            tmtGoTab("none");
+          }
+          setTimeout(function () { try { syncTmtMobile(); } catch (_) {} }, 45);
+        });
+      }
+      document.body.appendChild(hud);
+    }
+    var act = document.getElementById("pa-tmt-action");
+    if (!act) {
+      act = document.createElement("div");
+      act.id = "pa-tmt-action";
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "pa-tmt-action-btn";
+      btn.innerHTML = '<span id="pa-tmt-act-main"></span><span id="pa-tmt-act-sub"></span><span id="pa-tmt-act-bar"></span>';
+      btn.addEventListener("click", function () {
+        var curId = act.getAttribute("data-pa-layer") || "";
+        if (!curId || !window.tmp || !window.tmp[curId]) return;
+        var t = window.tmp[curId];
+        var isZh = slug === "prestige-tree";
+        if (t.canReset && typeof window.doReset === "function") {
+          var gStr = "+" + tmtFmtWhole(t.resetGain) + (t.resource ? " " + t.resource : "");
+          try { window.doReset(curId); } catch (_) {}
+          gpHaptic("confirm");
+          paTriggerAnim(btn, "pa-flash-ok", 320);
+          paToast((isZh ? "重置成功 " : "Reset ") + gStr, "ok");
+          setTimeout(function () { try { syncTmtMobile(); } catch (_) {} }, 40);
         } else {
-          el.classList.add("pa-tmt-empty");
+          gpHaptic("reject");
+          paTriggerAnim(btn, "pa-shake", 260);
+          var m = document.getElementById("pa-tmt-act-main");
+          var needTxt = m ? m.textContent : "";
+          paToast((isZh ? "条件未满足 · " : "Locked · ") + needTxt, "warn");
+        }
+      });
+      act.appendChild(btn);
+      document.body.appendChild(act);
+    }
+    var nav = document.getElementById("pa-tmt-nav");
+    if (!nav) {
+      nav = document.createElement("div");
+      nav.id = "pa-tmt-nav";
+      nav.setAttribute("role", "navigation");
+      nav.setAttribute("aria-label", "层级导航");
+      document.body.appendChild(nav);
+    }
+    return { hud: hud, act: act, nav: nav };
+  }
+
+  function syncTmtDedupe(layerId, hasHud, hasAct) {
+    var root = document.querySelector(".col.right") || document.querySelector(".tab.fullWidth");
+    if (!root) return;
+
+    var prevResets = root.querySelectorAll(".pa-tmt-hide-dup");
+    for (var i = 0; i < prevResets.length; i++) {
+      setCls(prevResets[i], "pa-tmt-hide-dup", false);
+    }
+    var effBar = document.getElementById("pa-tmt-effect");
+
+    if (hasAct && layerId) {
+      var btns = root.querySelectorAll(layerId === "ma" ? "button.reset" : "button.reset:not(.ma)");
+      if (btns.length > 0) {
+        var rbtn = btns[0];
+        setCls(rbtn, "pa-tmt-hide-dup", true);
+        var rrow = rbtn.closest ? rbtn.closest(".upgRow") : rbtn.parentElement;
+        if (rrow) {
+          var otherVisible = rrow.querySelector("button.reset:not(.pa-tmt-hide-dup)");
+          if (!otherVisible) setCls(rrow, "pa-tmt-hide-dup", true);
         }
       }
-      if (hasCard && visible.length > 0 && (visible.length === 1 || visible.length % 2 === 1)) {
-        visible[visible.length - 1].classList.add("pa-tmt-span2");
+    }
+
+    var effText = "";
+    if (hasHud && layerId && window.tmp && window.tmp[layerId]) {
+      var h2s = root.querySelectorAll("h2");
+      for (var h = 0; h < h2s.length; h++) {
+        var h2 = h2s[h];
+        if (h2.closest && h2.closest(".upg, .buyable, .upgBig, .achievement, .hChallenge, .challenge, .story, .opt")) continue;
+        var wrap = h2.parentElement;
+        if (!wrap || wrap === root) continue;
+        var raw = wrap.textContent || "";
+        if (raw.indexOf("你有") >= 0 || raw.indexOf("You have") >= 0 || raw.indexOf("You ") >= 0) {
+          setCls(wrap, "pa-tmt-hide-dup", true);
+          var td = window.tmp[layerId].effectDescription;
+          if (td !== undefined && td !== null && td !== "") {
+            effText = tmtStripHtml(td);
+          } else {
+            var commaIdx = raw.indexOf(",");
+            if (commaIdx < 0) commaIdx = raw.indexOf("，");
+            if (commaIdx >= 0) {
+              effText = raw.slice(commaIdx + 1).replace(/\s+/g, " ").trim();
+            }
+          }
+          break;
+        }
       }
+    }
+
+    if (effText) {
+      if (!effBar) {
+        effBar = document.createElement("div");
+        effBar.id = "pa-tmt-effect";
+        root.insertBefore(effBar, root.firstChild);
+      } else if (effBar.parentElement !== root) {
+        root.insertBefore(effBar, root.firstChild);
+      }
+      setText(effBar, effText);
+      effBar.style.display = "block";
+    } else if (effBar) {
+      effBar.style.display = "none";
     }
   }
 
@@ -462,14 +760,77 @@
       }
     }
 
-    var nav = document.getElementById("pa-tmt-nav");
-    if (!nav) {
-      nav = document.createElement("div");
-      nav.id = "pa-tmt-nav";
-      nav.setAttribute("role", "navigation");
-      nav.setAttribute("aria-label", "层级导航");
-      document.body.appendChild(nav);
+    var ui = ensureTmtChrome();
+    var isZh = slug === "prestige-tree";
+    var isLayerTab = !tmtIsSystemId(curTab) && !!(window.tmp && window.tmp[curTab]);
+    var tCur = isLayerTab ? window.tmp[curTab] : null;
+    var pCur = isLayerTab && p ? p[curTab] : null;
+    var hasAct = isLayerTab && tCur && (tCur.type === "normal" || tCur.type === "static");
+
+    if (document.body.getAttribute("data-pa-tmt-hud") !== (isLayerTab ? "1" : "0")) {
+      document.body.setAttribute("data-pa-tmt-hud", isLayerTab ? "1" : "0");
     }
+    if (document.body.getAttribute("data-pa-tmt-act") !== (hasAct ? "1" : "0")) {
+      document.body.setAttribute("data-pa-tmt-act", hasAct ? "1" : "0");
+    }
+
+    if (isLayerTab && tCur) {
+      var hMain = document.getElementById("pa-tmt-hud-main");
+      var hSub = document.getElementById("pa-tmt-hud-sub");
+      var mainStr = "";
+      var subStr = "";
+      if (pCur && pCur.points !== undefined && tCur.resource) {
+        mainStr = tmtFmtWhole(pCur.points) + " " + tmtStripHtml(tCur.resource);
+        if (tCur.baseResource && tCur.baseAmount !== undefined && tCur.type !== "none") {
+          subStr = tmtFmtWhole(tCur.baseAmount) + " " + tmtStripHtml(tCur.baseResource);
+        }
+      } else {
+        var tt = (typeof tCur.tooltip === "string") ? tmtStripHtml(tCur.tooltip) : "";
+        mainStr = (tt && tt.length <= 12) ? tt : (tCur.name ? tmtStripHtml(tCur.name) : tmtStripHtml(tCur.symbol || curTab.toUpperCase()));
+      }
+      setText(hMain, mainStr);
+      setText(hSub, subStr);
+    }
+
+    if (hasAct && tCur) {
+      if (ui.act.getAttribute("data-pa-layer") !== curTab) {
+        ui.act.setAttribute("data-pa-layer", curTab);
+      }
+      var actBtn = document.getElementById("pa-tmt-action-btn");
+      var aMain = document.getElementById("pa-tmt-act-main");
+      var aSub = document.getElementById("pa-tmt-act-sub");
+      var aBar = document.getElementById("pa-tmt-act-bar");
+      var can = !!tCur.canReset;
+      var gain = tCur.resetGain;
+      var res = tmtStripHtml(tCur.resource || "");
+      var baseRes = tmtStripHtml(tCur.baseResource || "");
+      var baseAmt = tCur.baseAmount;
+      var nextAt = (tCur.type === "static" && tCur.nextAtDisp !== undefined) ? tCur.nextAtDisp : tCur.nextAt;
+      var am = "", as = "";
+      if (can) {
+        am = (isZh ? "重置获得 +" : "Reset +") + tmtFmtWhole(gain) + (res ? " " + res : "");
+        if (tCur.type === "normal" && gain && typeof gain.lt === "function" && gain.lt(100) && nextAt) {
+          as = (isZh ? "下个 " : "Next ") + tmtFmt(nextAt);
+        } else {
+          as = isZh ? "点击重置" : "Ready";
+        }
+      } else {
+        var target = nextAt ? nextAt : tCur.requires;
+        am = (isZh ? "需要 " : "Req ") + (target !== undefined ? tmtFmt(target) : "?") + (baseRes ? " " + baseRes : "");
+        as = (baseAmt !== undefined ? tmtFmtWhole(baseAmt) : "0") + " / " + (target !== undefined ? tmtFmtWhole(target) : "?");
+      }
+      setCls(actBtn, "can", can);
+      setCls(actBtn, "locked", !can);
+      setText(aMain, am);
+      setText(aSub, as);
+      if (aBar) {
+        var pct = can ? 100 : Math.round(tmtProgress(baseAmt, nextAt || tCur.requires) * 1000) / 10;
+        var wStr = pct + "%";
+        if (aBar.style.width !== wStr) aBar.style.width = wStr;
+      }
+    }
+
+    syncTmtDedupe(curTab, isLayerTab, hasAct);
 
     var ids = tmtLayerIds();
     var mainItems = [];
@@ -484,61 +845,141 @@
       var ready = tmtLayerReady(id);
       var isSide = t.row === "side" || t.row === "otherside";
       if (ready && curTab !== id) anyOtherReady = true;
-      var sym = String(t.symbol || id.toUpperCase()).replace(/<[^>]+>/g, "").trim();
+      var sym = tmtStripHtml(t.symbol || id.toUpperCase());
       if (!sym) sym = id.toUpperCase();
-      var res = String(t.resource || "").replace(/<[^>]+>/g, "").trim();
-      if (!res && typeof t.tooltip === "string") {
-        var tt = t.tooltip.replace(/<[^>]+>/g, "").trim();
-        if (tt.length > 0 && tt.length <= 4) res = tt;
+      var r = tmtStripHtml(t.resource || "");
+      if (!r && typeof t.tooltip === "string") {
+        var tt2 = tmtStripHtml(t.tooltip);
+        if (tt2.length > 0 && tt2.length <= 4) r = tt2;
       }
-      var label = (res && res.length <= 4) ? (sym + " " + res) : sym;
+      var label = (r && r.length <= 4) ? (sym + " " + r) : sym;
       var item = { id: id, label: label, unlocked: unlocked, ready: ready, active: curTab === id };
       if (isSide) sideItems.push(item);
       else mainItems.push(item);
     }
 
     var allItems = mainItems.concat(sideItems);
-    var treeLabel = slug === "prestige-tree" ? "声望树" : "Tree";
+    var treeLabel = isZh ? "声望树" : "Tree";
     var treeActive = (curTab === "none" || curTab === "tree" || curTab === "");
-    var sig = curTab + "|" + (treeActive ? "1" : "0") + "|" + (anyOtherReady ? "1" : "0");
-    for (var j = 0; j < allItems.length; j++) {
-      var it = allItems[j];
-      sig += ";" + it.id + ":" + it.label + ":" + (it.unlocked ? "1" : "0") + (it.ready ? "1" : "0") + (it.active ? "1" : "0");
+    var idKey = allItems.map(function (x) { return x.id + ":" + x.label; }).join(",");
+
+    if (ui.nav.getAttribute("data-pa-ids") !== idKey) {
+      var prevScroll = ui.nav.scrollLeft || 0;
+      ui.nav.setAttribute("data-pa-ids", idKey);
+      ui.nav.innerHTML = "";
+
+      var treeBtn = document.createElement("button");
+      treeBtn.type = "button";
+      treeBtn.id = "pa-tmt-chip-tree";
+      treeBtn.className = "pa-tmt-chip";
+      treeBtn.textContent = treeLabel;
+      treeBtn.addEventListener("click", function () {
+        gpHaptic("select");
+        tmtGoTab("none");
+      });
+      ui.nav.appendChild(treeBtn);
+
+      for (var m = 0; m < allItems.length; m++) {
+        (function (entry) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "pa-tmt-chip";
+          btn.setAttribute("data-pa-layer", entry.id);
+          btn.textContent = entry.label;
+          btn.__paEntry = entry;
+          btn.addEventListener("click", function () {
+            var cur = btn.__paEntry || entry;
+            if (cur.unlocked) {
+              gpHaptic("select");
+              tmtGoTab(cur.id);
+            } else {
+              gpHaptic("reject");
+              paTriggerAnim(btn, "pa-shake", 260);
+              var lt = window.tmp && window.tmp[cur.id];
+              if (lt && lt.requires !== undefined && lt.baseResource) {
+                paToast((isZh ? "需要 " : "Req ") + tmtFmtWhole(lt.requires) + " " + tmtStripHtml(lt.baseResource) + (isZh ? " 解锁 " : " for ") + cur.label, "warn");
+              } else {
+                paToast(cur.label + (isZh ? " 尚未解锁" : " is locked"), "warn");
+              }
+            }
+          });
+          ui.nav.appendChild(btn);
+        })(allItems[m]);
+      }
+      ui.nav.scrollLeft = prevScroll;
     }
 
-    if (nav.getAttribute("data-pa-sig") === sig) return;
-    nav.setAttribute("data-pa-sig", sig);
-    nav.innerHTML = "";
-
-    var treeBtn = document.createElement("button");
-    treeBtn.type = "button";
-    treeBtn.className = "pa-tmt-chip" + (treeActive ? " active" : "") + (anyOtherReady ? " ready" : "");
-    treeBtn.textContent = treeLabel;
-    treeBtn.addEventListener("click", function () { tmtGoTab("none"); });
-    nav.appendChild(treeBtn);
-
-    for (var m = 0; m < allItems.length; m++) {
-      (function (entry) {
-        var btn = document.createElement("button");
-        btn.type = "button";
-        var cls = "pa-tmt-chip";
-        if (entry.active) cls += " active";
-        if (!entry.unlocked) cls += " locked";
-        if (entry.ready && !entry.active) cls += " ready";
-        btn.className = cls;
-        btn.textContent = entry.label;
-        btn.setAttribute("aria-label", entry.label + (entry.unlocked ? "" : " (未解锁)"));
-        btn.addEventListener("click", function () {
-          if (entry.unlocked) tmtGoTab(entry.id);
-          else tmtGoTab("none");
-        });
-        nav.appendChild(btn);
-      })(allItems[m]);
+    var tBtn = document.getElementById("pa-tmt-chip-tree");
+    if (tBtn) {
+      setCls(tBtn, "active", treeActive);
+      setCls(tBtn, "ready", anyOtherReady);
     }
+    var byId = Object.create(null);
+    for (var j = 0; j < allItems.length; j++) byId[allItems[j].id] = allItems[j];
+    var kids = ui.nav.children;
+    for (var n = 0; n < kids.length; n++) {
+      var cb = kids[n];
+      var lid = cb.getAttribute("data-pa-layer");
+      if (!lid || !byId[lid]) continue;
+      var en = byId[lid];
+      cb.__paEntry = en;
+      setCls(cb, "active", en.active);
+      setCls(cb, "locked", !en.unlocked);
+      setCls(cb, "ready", en.ready && !en.active);
+      var wantAria = en.label + (en.unlocked ? "" : (isZh ? " (未解锁)" : " (locked)"));
+      if (cb.getAttribute("aria-label") !== wantAria) cb.setAttribute("aria-label", wantAria);
+    }
+  }
+
+  function initTmtTapFeedback() {
+    if (window.__PA_TMT_TAP_BOUND) return;
+    window.__PA_TMT_TAP_BOUND = true;
+    document.addEventListener("click", function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest(".upg, .buyable, .upgBig, .treeNode, .treeButton, .smallNode") : null;
+      if (!btn) return;
+      var isZh = slug === "prestige-tree";
+      if (btn.classList.contains("treeNode") || btn.classList.contains("treeButton") || btn.classList.contains("smallNode")) {
+        if (btn.classList.contains("locked")) {
+          gpHaptic("reject");
+          paTriggerAnim(btn, "pa-shake", 260);
+          var tip = btn.getAttribute("tooltip");
+          if (tip) paToast(tmtStripHtml(tip), "warn");
+        } else {
+          gpHaptic("select");
+        }
+        return;
+      }
+      var h = btn.querySelector("h3, h2");
+      var title = h ? tmtStripHtml(h.textContent) : "";
+      if (btn.classList.contains("bought")) {
+        gpHaptic("select");
+        var rawB = tmtStripHtml(btn.textContent);
+        var effM = rawB.match(/(当前[:：]\s*[^价\s]+|Currently:\s*[^C\s]+)/);
+        paToast("✓ " + (title || (isZh ? "已购买" : "Owned")) + (effM ? " · " + effM[1] : ""), "note");
+      } else if (btn.classList.contains("locked") || btn.classList.contains("plocked")) {
+        gpHaptic("reject");
+        paTriggerAnim(btn, "pa-shake", 260);
+        var costEl = btn.querySelector(".pa-tmt-cost-line");
+        var costTxt = costEl ? tmtStripHtml(costEl.textContent) : "";
+        paToast((isZh ? "资源不足" : "Not enough") + (costTxt ? " · " + costTxt : ""), "warn");
+      } else if (btn.classList.contains("can")) {
+        var prevTxt = btn.textContent || "";
+        setTimeout(function () {
+          if (btn.classList.contains("bought") || (btn.textContent || "") !== prevTxt) {
+            gpHaptic("confirm");
+            paTriggerAnim(btn, "pa-flash-ok", 280);
+            paToast((isZh ? "已购买 · " : "Bought · ") + (title || ""), "ok");
+          }
+          try { syncTmtMobile(); } catch (_) {}
+        }, 45);
+      }
+    }, true);
   }
 
   function initTmtMobile() {
     if (!document.body) return;
+    initPressFeedback();
+    initTmtTapFeedback();
     syncTmtMobile();
     if (window.__PA_TMT_BOUND) return;
     window.__PA_TMT_BOUND = true;
@@ -548,11 +989,11 @@
           try { window.resizeCanvas(); } catch (_) {}
         }
         try { syncTmtMobile(); } catch (_) {}
-      }, 60);
+      }, 45);
     });
     window.__PA_TMT_TIMER = setInterval(function () {
       try { syncTmtMobile(); } catch (_) {}
-    }, 350);
+    }, 180);
   }
 
   function syncAdarkroom() {

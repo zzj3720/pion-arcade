@@ -7,6 +7,7 @@ pub enum HostMsg {
   Save(String, String)      // slug, data_json
   Export(String, String)    // slug, full_payload_json
   Ready(String, String)     // slug, title
+  Haptic(String)            // kind: select|tap|rigid|confirm|reject
   Error(String, String)     // slug, message
   Unknown
 }
@@ -31,6 +32,8 @@ pub fn parse_host_msg(raw : String) -> HostMsg {
     HostMsg::Export(slug, json_str(m, "payload"))
   } else if typ == "ready" && slug != "" {
     HostMsg::Ready(slug, json_str(m, "title"))
+  } else if typ == "haptic" {
+    HostMsg::Haptic(json_str(m, "kind"))
   } else if typ == "error" {
     HostMsg::Error(slug, json_str(m, "msg"))
   } else {

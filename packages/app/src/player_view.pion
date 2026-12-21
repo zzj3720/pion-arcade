@@ -443,6 +443,15 @@ pub fn build_player_view(
               }
             }
           }
+          gp_core::HostMsg::Haptic(kind) => {
+            match kind {
+              "confirm" => mobile_tokens::haptic_confirm()
+              "reject" => mobile_tokens::haptic_reject()
+              "select" => mobile_tokens::haptic_select()
+              "rigid" => mobile_tokens::haptic_menu()
+              _ => mobile_tokens::haptic_tap()
+            }
+          }
           gp_core::HostMsg::Error(_s, _msg) => ()
           gp_core::HostMsg::Unknown => ()
         }

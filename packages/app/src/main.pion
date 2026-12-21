@@ -104,29 +104,67 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
         }
       }
       Ev::CatalogRefreshed(cat_json, ok, msg) => {
-        model.refreshing.set(false)
+        if model.refresh_pending > 0 {
+          model.refresh_pending = model.refresh_pending - 1
+        }
+        model.refresh_cat_ok = ok
+        model.refresh_cat_msg = msg
         if ok && cat_json != "" {
           model.games.set(gp_core::parse_catalog_json(cat_json))
           model.state_rev.set(model.state_rev.get() + 1)
         }
-        model.show_toast(msg)
+        if model.refresh_pending == 0 {
+          model.refreshing.set(false)
+          model.show_toast_kind(if ok { mobile_ui::ToastKind::Success } else { mobile_ui::ToastKind::Failure }, msg)
+        }
       }
       Ev::UpdateFound(version, version_code, file, url, sha256, size, notes, delta_json, delta_size, force_now) => {
+        if force_now && model.refresh_pending > 0 {
+          model.refresh_pending = model.refresh_pending - 1
+        }
+        if model.refresh_pending == 0 {
+          model.refreshing.set(false)
+        }
         model.update_feed.set(Some(gp_core::UpdateFeed::{ version, version_code, file, url, sha256, size, notes, deltas: [], adapters: None }))
         model.update_delta_json.set(delta_json)
         model.update_delta_size.set(delta_size)
         model.update_dismissed.set(false)
+        if force_now {
+          model.show_toast_kind(mobile_ui::ToastKind::Success, "发现新版本 v" + version)
+        }
         ui::update_fetch(url, sha256, size.to_double(), file, force_now, delta_json)
       }
       Ev::AdaptersUpdated(rev, notify) => {
+        if notify && model.refresh_pending > 0 {
+          model.refresh_pending = model.refresh_pending - 1
+        }
+        if model.refresh_pending == 0 {
+          model.refreshing.set(false)
+        }
         if notify {
-          model.show_toast("游戏适配已热更新 (r\{rev})")
+          model.show_toast_kind(mobile_ui::ToastKind::Success, "游戏适配已热更新 (r\{rev})")
         }
       }
       Ev::UpdateUpToDate(notify, msg) => {
-        if notify && msg != "" {
-          model.show_toast(msg)
+        if notify && model.refresh_pending > 0 {
+          model.refresh_pending = model.refresh_pending - 1
         }
+        if model.refresh_pending == 0 {
+          model.refreshing.set(false)
+        }
+        if notify && msg != "" {
+          let full = if model.refresh_cat_ok { "目录已更新 · " + msg } else { msg }
+          model.show_toast_kind(mobile_ui::ToastKind::Success, full)
+        }
+      }
+      Ev::UpdateCheckFailed(err) => {
+        if model.refresh_pending > 0 {
+          model.refresh_pending = model.refresh_pending - 1
+        }
+        if model.refresh_pending == 0 {
+          model.refreshing.set(false)
+        }
+        model.show_toast_kind(mobile_ui::ToastKind::Failure, err)
       }
     }
   })

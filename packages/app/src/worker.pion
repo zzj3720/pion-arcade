@@ -34,6 +34,7 @@ pub enum Ev {
   UpdateFound(String, Int, String, String, String, Int64, String, String, Int64, Bool) // version, code, file, url, sha256, size, notes, delta_json, delta_size, force_now
   AdaptersUpdated(Int, Bool)                     // rev, notify
   UpdateUpToDate(Bool, String)                   // notify, msg
+  UpdateCheckFailed(String)                      // err
 }
 
 pub struct WorkerPaths {
@@ -277,9 +278,18 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
                           if n >= 2 {
                             did_adapters = true
                             emit(Ev::AdaptersUpdated(af.rev, force_now))
+                          } else if force_now {
+                            did_adapters = true
+                            emit(Ev::UpdateCheckFailed("适配包热更新失败 (\{n})"))
                           }
                         }
-                        _ => gp_unlink(tmp_zip)
+                        _ => {
+                          gp_unlink(tmp_zip)
+                          if force_now {
+                            did_adapters = true
+                            emit(Ev::UpdateCheckFailed("适配包下载失败，请重试"))
+                          }
+                        }
                       }
                     }
                     None => ()
@@ -289,13 +299,27 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
                   }
                 }
               }
-              None => emit(Ev::UpdateUpToDate(false, ""))
+              None => {
+                if force_now {
+                  emit(Ev::UpdateCheckFailed("更新信息格式无效"))
+                } else {
+                  emit(Ev::UpdateUpToDate(false, ""))
+                }
+              }
             }
+          } else if force_now {
+            emit(Ev::UpdateCheckFailed("检查更新失败 (HTTP \{resp.status})"))
           } else {
             emit(Ev::UpdateUpToDate(false, ""))
           }
         }
-        Err(_) => emit(Ev::UpdateUpToDate(false, ""))
+        Err(_) => {
+          if force_now {
+            emit(Ev::UpdateCheckFailed("网络异常，无法检查更新"))
+          } else {
+            emit(Ev::UpdateUpToDate(false, ""))
+          }
+        }
       }
     }
   }
