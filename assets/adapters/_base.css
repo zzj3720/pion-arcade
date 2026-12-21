@@ -72,4 +72,79 @@ html, body {
     background: rgba(61, 155, 255, 0.16) !important;
     color: #3d9bff !important;
   }
+
+  /* Docked OLED quick-switch layer bar for TMT tree games */
+  #pa-tmt-nav {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    min-height: calc(62px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
+    padding: 8px 12px max(12px, env(safe-area-inset-bottom, 0px)) 12px !important;
+    background: rgba(11, 13, 16, 0.96) !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.10) !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 6px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none !important;
+    z-index: 2147483000 !important;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
+    box-sizing: border-box !important;
+  }
+  #pa-tmt-nav::-webkit-scrollbar {
+    display: none !important;
+  }
+  .pa-tmt-chip {
+    position: relative !important;
+    flex: 1 0 auto !important;
+    min-width: 58px !important;
+    height: 42px !important;
+    margin: 0 !important;
+    padding: 0 12px !important;
+    border-radius: 12px !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    background: #141921 !important;
+    color: #c8cfd8 !important;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    letter-spacing: -0.01em !important;
+    white-space: nowrap !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
+  }
+  .pa-tmt-chip.active {
+    background: rgba(63, 158, 253, 0.16) !important;
+    border-color: rgba(63, 158, 253, 0.65) !important;
+    color: #3f9efd !important;
+  }
+  .pa-tmt-chip.locked {
+    background: transparent !important;
+    border: 1px dashed rgba(255, 255, 255, 0.16) !important;
+    color: #6f7782 !important;
+  }
+  .pa-tmt-chip.ready::after {
+    content: "" !important;
+    position: absolute !important;
+    top: 5px !important;
+    right: 6px !important;
+    width: 6px !important;
+    height: 6px !important;
+    border-radius: 999px !important;
+    background: #3f9efd !important;
+    pointer-events: none !important;
+  }
 }

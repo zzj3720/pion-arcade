@@ -348,7 +348,198 @@
     }
   }
 
+  function isTmtTreeSlug() {
+    return slug === "prestige-tree" || slug === "god-tree" || slug === "gods-inc" || slug === "plant-tree";
+  }
+
+  function tmtLayerIds() {
+    if (Array.isArray(window.LAYERS) && window.LAYERS.length > 0) return window.LAYERS;
+    if (window.layers && typeof window.layers === "object") return Object.keys(window.layers);
+    return [];
+  }
+
+  function tmtIsSystemId(id) {
+    return id === "options-tab" || id === "info-tab" || id === "changelog-tab" || id === "tree-tab";
+  }
+
+  function tmtIsLayerVisible(id) {
+    if (!id || tmtIsSystemId(id)) return false;
+    var t = window.tmp && window.tmp[id];
+    if (!t) return false;
+    var ls = t.layerShown;
+    if (!ls || ls === "ghost") return false;
+    return true;
+  }
+
+  function tmtIsLayerUnlocked(id) {
+    if (typeof window.layerunlocked === "function") {
+      try { return !!window.layerunlocked(id); } catch (_) {}
+    }
+    var p = window.player && window.player[id];
+    var t = window.tmp && window.tmp[id];
+    return !!((p && p.unlocked) || (t && t.canReset));
+  }
+
+  function tmtLayerReady(id) {
+    var t = window.tmp && window.tmp[id];
+    if (!t) return false;
+    return !!(t.canReset || t.notify || t.prestigeNotify);
+  }
+
+  function tmtGoTab(name) {
+    try {
+      if (typeof window.showTab === "function") {
+        window.showTab(name);
+      } else if (window.player) {
+        window.player.tab = name;
+      }
+    } catch (_) {}
+    setTimeout(function () {
+      try { if (typeof window.resizeCanvas === "function") window.resizeCanvas(); } catch (_) {}
+      try { syncTmtMobile(); } catch (_) {}
+    }, 60);
+  }
+
+  function normalizeTmtRows() {
+    var rows = document.querySelectorAll(".upgRow");
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var hasCard = !!row.querySelector(".upg, .buyable, .upgBig");
+      var hasAch = !!row.querySelector(".achievement");
+      var hasReset = !!row.querySelector(".reset");
+      if (!hasCard && !hasAch) {
+        row.classList.remove("pa-tmt-grid", "pa-tmt-ach-row");
+        if (!hasReset && row.parentElement && row.parentElement.classList.contains("upgTable")) {
+          var text = (row.textContent || "").replace(/\s+/g, "");
+          var hasAnyCtrl = !!row.querySelector("button, input, select, a, img, table, canvas, .milestone, .milestoneDone, .hChallenge, .challenge, .story, .barBase, .barBorder");
+          if (text === "" && !hasAnyCtrl) {
+            row.classList.add("pa-tmt-row-empty");
+          } else {
+            row.classList.remove("pa-tmt-row-empty");
+          }
+        }
+        continue;
+      }
+      row.classList.remove("pa-tmt-row-empty");
+      if (hasCard) {
+        row.classList.add("pa-tmt-grid");
+        row.classList.remove("pa-tmt-ach-row");
+      } else {
+        row.classList.add("pa-tmt-ach-row");
+        row.classList.remove("pa-tmt-grid");
+      }
+      var kids = row.children;
+      var visible = [];
+      for (var k = 0; k < kids.length; k++) {
+        var el = kids[k];
+        el.classList.remove("pa-tmt-span2");
+        var keep = hasCard
+          ? !!el.querySelector(".upg, .buyable, .upgBig")
+          : !!el.querySelector(".achievement");
+        if (keep) {
+          el.classList.remove("pa-tmt-empty");
+          visible.push(el);
+        } else {
+          el.classList.add("pa-tmt-empty");
+        }
+      }
+      if (hasCard && visible.length > 0 && (visible.length === 1 || visible.length % 2 === 1)) {
+        visible[visible.length - 1].classList.add("pa-tmt-span2");
+      }
+    }
+  }
+
+  function syncTmtMobile() {
+    if (!isTmtTreeSlug() || !document.body) return;
+    normalizeTmtRows();
+
+    var p = window.player;
+    var curTab = p ? String(p.tab || "none") : "none";
+    if (window.__PA_TMT_LAST_TAB !== curTab) {
+      window.__PA_TMT_LAST_TAB = curTab;
+      if (typeof window.resizeCanvas === "function") {
+        try { window.resizeCanvas(); } catch (_) {}
+      }
+    }
+
+    var nav = document.getElementById("pa-tmt-nav");
+    if (!nav) {
+      nav = document.createElement("div");
+      nav.id = "pa-tmt-nav";
+      nav.setAttribute("role", "navigation");
+      nav.setAttribute("aria-label", "层级导航");
+      document.body.appendChild(nav);
+    }
+
+    var ids = tmtLayerIds();
+    var mainItems = [];
+    var sideItems = [];
+    var anyOtherReady = false;
+
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      if (!tmtIsLayerVisible(id)) continue;
+      var t = window.tmp[id] || {};
+      var unlocked = tmtIsLayerUnlocked(id);
+      var ready = tmtLayerReady(id);
+      var isSide = t.row === "side" || t.row === "otherside";
+      if (ready && curTab !== id) anyOtherReady = true;
+      var sym = String(t.symbol || id.toUpperCase()).replace(/<[^>]+>/g, "").trim();
+      if (!sym) sym = id.toUpperCase();
+      var res = String(t.resource || "").replace(/<[^>]+>/g, "").trim();
+      if (!res && typeof t.tooltip === "string") {
+        var tt = t.tooltip.replace(/<[^>]+>/g, "").trim();
+        if (tt.length > 0 && tt.length <= 4) res = tt;
+      }
+      var label = (res && res.length <= 4) ? (sym + " " + res) : sym;
+      var item = { id: id, label: label, unlocked: unlocked, ready: ready, active: curTab === id };
+      if (isSide) sideItems.push(item);
+      else mainItems.push(item);
+    }
+
+    var allItems = mainItems.concat(sideItems);
+    var treeLabel = slug === "prestige-tree" ? "声望树" : "Tree";
+    var treeActive = (curTab === "none" || curTab === "tree" || curTab === "");
+    var sig = curTab + "|" + (treeActive ? "1" : "0") + "|" + (anyOtherReady ? "1" : "0");
+    for (var j = 0; j < allItems.length; j++) {
+      var it = allItems[j];
+      sig += ";" + it.id + ":" + it.label + ":" + (it.unlocked ? "1" : "0") + (it.ready ? "1" : "0") + (it.active ? "1" : "0");
+    }
+
+    if (nav.getAttribute("data-pa-sig") === sig) return;
+    nav.setAttribute("data-pa-sig", sig);
+    nav.innerHTML = "";
+
+    var treeBtn = document.createElement("button");
+    treeBtn.type = "button";
+    treeBtn.className = "pa-tmt-chip" + (treeActive ? " active" : "") + (anyOtherReady ? " ready" : "");
+    treeBtn.textContent = treeLabel;
+    treeBtn.addEventListener("click", function () { tmtGoTab("none"); });
+    nav.appendChild(treeBtn);
+
+    for (var m = 0; m < allItems.length; m++) {
+      (function (entry) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        var cls = "pa-tmt-chip";
+        if (entry.active) cls += " active";
+        if (!entry.unlocked) cls += " locked";
+        if (entry.ready && !entry.active) cls += " ready";
+        btn.className = cls;
+        btn.textContent = entry.label;
+        btn.setAttribute("aria-label", entry.label + (entry.unlocked ? "" : " (未解锁)"));
+        btn.addEventListener("click", function () {
+          if (entry.unlocked) tmtGoTab(entry.id);
+          else tmtGoTab("none");
+        });
+        nav.appendChild(btn);
+      })(allItems[m]);
+    }
+  }
+
   function initTmtMobile() {
+    if (!document.body) return;
+    syncTmtMobile();
     if (window.__PA_TMT_BOUND) return;
     window.__PA_TMT_BOUND = true;
     document.addEventListener("click", function () {
@@ -356,8 +547,12 @@
         if (typeof window.resizeCanvas === "function") {
           try { window.resizeCanvas(); } catch (_) {}
         }
-      }, 80);
+        try { syncTmtMobile(); } catch (_) {}
+      }, 60);
     });
+    window.__PA_TMT_TIMER = setInterval(function () {
+      try { syncTmtMobile(); } catch (_) {}
+    }, 350);
   }
 
   function syncAdarkroom() {
