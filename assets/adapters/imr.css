@@ -96,4 +96,25 @@
     overflow-x: auto !important;
     max-width: 100% !important;
   }
+  #popups .popup {
+    width: calc(100vw - 28px) !important;
+    max-width: 400px !important;
+    max-height: 78vh !important;
+    overflow-y: auto !important;
+    border-radius: 16px !important;
+    background: #16181a !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    padding: 16px !important;
+    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.85) !important;
+  }
+  .popup > input {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  #tooltip-div {
+    max-width: calc(100vw - 24px) !important;
+  }
+  [tooltip]:not([t-size]):before {
+    max-width: min(260px, 84vw) !important;
+  }
 }

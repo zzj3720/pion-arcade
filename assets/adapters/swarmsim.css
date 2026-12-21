@@ -69,6 +69,39 @@
   .unit-table td, .unit-table th, .table td, .table th {
     border-color: rgba(255, 255, 255, 0.08) !important;
   }
+  .modal-dialog {
+    width: auto !important;
+    max-width: calc(100vw - 24px) !important;
+    margin: 16vh auto 24px auto !important;
+  }
+  .modal-content {
+    background: #16181a !important;
+    color: #f0f2f5 !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-radius: 18px !important;
+    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.82) !important;
+  }
+  .modal-header, .modal-footer {
+    border-color: rgba(255, 255, 255, 0.10) !important;
+  }
+  .modal-header .close {
+    color: #f0f2f5 !important;
+    opacity: 0.85 !important;
+    text-shadow: none !important;
+    min-height: 32px !important;
+    background: transparent !important;
+    border: none !important;
+  }
+  .modal-backdrop {
+    background: #000000 !important;
+  }
+  input, select, textarea, .form-control {
+    background: #0d1015 !important;
+    color: #f0f2f5 !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+    border-radius: 10px !important;
+    max-width: 100% !important;
+  }
   #aprilfools-news, .footer, footer {
     display: none !important;
   }

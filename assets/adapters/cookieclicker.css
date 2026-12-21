@@ -15,7 +15,7 @@
   }
 
   #topBar, #ad, .ad, #support, .cc_banner,
-  #promptAnchor, #darken, #versionNumber, #notes, #alert {
+  #versionNumber, #notes, #alert {
     display: none !important;
   }
 
@@ -186,5 +186,46 @@
   #comments {
     width: 100% !important;
     overflow: hidden !important;
+  }
+  #darken {
+    position: fixed !important;
+    inset: 0 !important;
+    background: rgba(0, 0, 0, 0.72) !important;
+    z-index: 2147482400 !important;
+  }
+  #promptAnchor {
+    position: fixed !important;
+    left: 50% !important;
+    top: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    width: calc(100vw - 32px) !important;
+    max-width: 360px !important;
+    height: auto !important;
+    margin: 0 !important;
+    z-index: 2147482500 !important;
+  }
+  #prompt, #prompt.widePrompt {
+    position: relative !important;
+    left: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 78vh !important;
+    overflow-y: auto !important;
+    background: #16181a !important;
+    color: #f5f5f5 !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    border-radius: 18px !important;
+    padding: 18px !important;
+    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.85) !important;
+  }
+  #prompt input, #prompt textarea {
+    background: #0d1015 !important;
+    color: #f5f5f5 !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    border-radius: 10px !important;
+    max-width: 100% !important;
+    padding: 8px !important;
+    -webkit-text-fill-color: #f5f5f5 !important;
   }
 }

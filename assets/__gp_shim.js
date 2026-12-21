@@ -348,33 +348,110 @@
     }
   }
 
-  function mountTmtToggle() {
-    if (!document.body || document.getElementById("pa-tmt-toggle")) return;
-    document.body.setAttribute("data-pa-tmt", "tree");
-    var pill = document.createElement("button");
-    pill.id = "pa-tmt-toggle";
-    pill.type = "button";
-    pill.textContent = "切换声望树 / 面板";
-    pill.addEventListener("click", function () {
-      var cur = document.body.getAttribute("data-pa-tmt") || "tree";
-      var next = cur === "tree" ? "layer" : "tree";
-      document.body.setAttribute("data-pa-tmt", next);
-      pill.textContent = next === "tree" ? "查看当前面板" : "返回声望树";
-      try { window.dispatchEvent(new Event("resize")); } catch (_) {}
+  function initTmtMobile() {
+    if (window.__PA_TMT_BOUND) return;
+    window.__PA_TMT_BOUND = true;
+    document.addEventListener("click", function () {
+      setTimeout(function () {
+        if (typeof window.resizeCanvas === "function") {
+          try { window.resizeCanvas(); } catch (_) {}
+        }
+      }, 80);
     });
-    document.body.appendChild(pill);
-    // Auto-show pill only when a layer overlay (.otherTab / #treeOverlay with layer open) exists
-    var syncVis = function () {
-      var hasLayer = !!document.querySelector(".layer-tab, .upgTable, #tabContent, .col.right");
-      var cur = document.body.getAttribute("data-pa-tmt") || "tree";
-      pill.style.display = (hasLayer || document.body.querySelectorAll(".col").length >= 2) ? "flex" : "none";
-      if (hasLayer) {
-        pill.textContent = cur === "tree" ? "查看当前面板" : "返回声望树";
+  }
+
+  function syncAdarkroom() {
+    var scrim = document.getElementById("pa-adr-scrim");
+    if (scrim) {
+      var hasEvent = !!document.getElementById("event");
+      if (hasEvent !== scrim.classList.contains("open")) {
+        scrim.classList.toggle("open", hasEvent);
       }
-    };
-    syncVis();
-    setTimeout(syncVis, 800);
-    setTimeout(syncVis, 2200);
+    }
+
+    var menuSpans = document.querySelectorAll(".menu span");
+    for (var i = 0; i < menuSpans.length; i++) {
+      var sp = menuSpans[i];
+      var txt = (sp.textContent || "").trim().toLowerCase();
+      if (txt === "github." || txt === "github" || txt === "share." || txt === "share" || txt === "分享") {
+        if (!sp.classList.contains("pa-adr-hide-menu")) {
+          sp.classList.add("pa-adr-hide-menu");
+        }
+      }
+    }
+
+    var sc = document.getElementById("storesContainer");
+    var main = document.getElementById("main");
+    var ls = document.getElementById("locationSlider");
+    if (sc && main && ls && sc.parentElement !== main) {
+      main.insertBefore(sc, ls.nextSibling);
+    }
+
+    var eng = window.Engine;
+    if (eng && eng.travelTo && !eng.travelTo.__paWrapped) {
+      var origTravel = eng.travelTo;
+      var wrapped = function () {
+        var r = origTravel.apply(this, arguments);
+        try { syncAdarkroom(); } catch (_) {}
+        setTimeout(syncAdarkroom, 50);
+        return r;
+      };
+      wrapped.__paWrapped = true;
+      eng.travelTo = wrapped;
+    }
+
+    var active = eng && eng.activeModule;
+    var outerKids = document.querySelectorAll("#outerSlider > div");
+    var targetOuter = null;
+    if (active && window.World && active === window.World) {
+      targetOuter = document.getElementById("worldPanel");
+    } else if (active && window.Space && active === window.Space) {
+      targetOuter = document.getElementById("spacePanel");
+    } else {
+      targetOuter = main;
+    }
+    if (targetOuter && outerKids.length > 0) {
+      for (var o = 0; o < outerKids.length; o++) {
+        var shouldOuter = outerKids[o] === targetOuter;
+        if (shouldOuter !== outerKids[o].classList.contains("pa-adr-outer-active")) {
+          outerKids[o].classList.toggle("pa-adr-outer-active", shouldOuter);
+        }
+      }
+    }
+
+    if (targetOuter === main) {
+      var locs = document.querySelectorAll("#locationSlider > .location");
+      var targetLoc = (active && active.panel && active.panel[0]) || document.getElementById("roomPanel") || locs[0];
+      if (targetLoc && locs.length > 0) {
+        for (var l = 0; l < locs.length; l++) {
+          var shouldLoc = locs[l] === targetLoc;
+          if (shouldLoc !== locs[l].classList.contains("pa-adr-loc-active")) {
+            locs[l].classList.toggle("pa-adr-loc-active", shouldLoc);
+          }
+        }
+      }
+    }
+  }
+
+  function initAdarkroomMobile() {
+    if (!document.body) return;
+    if (!document.getElementById("pa-adr-scrim")) {
+      var scrim = document.createElement("div");
+      scrim.id = "pa-adr-scrim";
+      document.body.appendChild(scrim);
+    }
+    syncAdarkroom();
+    var wrapper = document.getElementById("wrapper");
+    if (wrapper && !window.__PA_ADR_OBS && typeof MutationObserver !== "undefined") {
+      var obs = new MutationObserver(function () {
+        syncAdarkroom();
+      });
+      obs.observe(wrapper, { childList: true, subtree: true });
+      window.__PA_ADR_OBS = obs;
+    }
+    if (!window.__PA_ADR_TIMER) {
+      window.__PA_ADR_TIMER = setInterval(syncAdarkroom, 350);
+    }
   }
 
   function mountAdarkroomDpad() {
@@ -441,6 +518,7 @@
     if (window.innerWidth > 760) return;
     if (slug === "adarkroom") {
       mountAdarkroomDpad();
+      initAdarkroomMobile();
     } else if (slug === "cookieclicker") {
       applyCookieClickerReset();
       mountTabBar(
@@ -465,7 +543,7 @@
         "main"
       );
     } else if (slug === "prestige-tree" || slug === "god-tree" || slug === "gods-inc" || slug === "plant-tree") {
-      mountTmtToggle();
+      initTmtMobile();
     }
   }
 

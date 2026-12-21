@@ -149,11 +149,46 @@
     width: 100% !important;
     overflow-x: auto !important;
   }
+  .c-modal, .l-modal-overlay__modal {
+    max-width: calc(100vw - 24px) !important;
+  }
   .c-modal__confirmation-toggle__tooltip {
     min-width: 0 !important;
     max-width: 85vw !important;
   }
-  .c-sidebar, .l-modern-sidebar {
+  .c-modern-sidebar {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    margin: 4px 0 10px 0 !important;
+    padding: 0 !important;
+  }
+  .c-modern-sidebar > .o-tab-btn,
+  .c-modern-sidebar .o-tab-btn {
+    width: auto !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 32px !important;
+    padding: 4px 8px !important;
+    margin: 0 !important;
+    font-size: 11px !important;
+    border-radius: 8px !important;
+  }
+  .c-modern-sidebar .subtabs,
+  .c-modern-sidebar .o-tab-btn::after,
+  .c-modern-sidebar .o-tab-btn::before {
     display: none !important;
+  }
+  .c-sidebar, .c-modern-sidebar__resource-group {
+    display: none !important;
+  }
+  .c-modern-ui, .l-modern-ui {
+    display: flex !important;
+    flex-direction: column !important;
   }
 }

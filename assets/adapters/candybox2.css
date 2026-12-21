@@ -49,4 +49,12 @@
   #versionNumber {
     display: none !important;
   }
+  .tooltip {
+    background: #16181a !important;
+    color: #f0f2f5 !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    border-radius: 10px !important;
+    max-width: calc(100vw - 24px) !important;
+    padding: 8px 10px !important;
+  }
 }
