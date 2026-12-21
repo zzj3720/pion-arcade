@@ -37,6 +37,11 @@
     right: auto !important;
     margin-bottom: 10px !important;
   }
+  #ipRepUpgrades > tbody > tr > td {
+    background-color: #141820 !important;
+    color: #e8eaed !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+  }
   #mainNav, #tabs {
     position: relative !important;
     display: flex !important;

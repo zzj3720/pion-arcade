@@ -15,6 +15,12 @@
     display: none !important;
   }
 
+  #cover {
+    background: #000000 !important;
+    background-color: #000000 !important;
+    color: #f3f4f4 !important;
+  }
+
   #page {
     display: block !important;
     width: 100% !important;

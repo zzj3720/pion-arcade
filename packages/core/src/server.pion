@@ -77,6 +77,34 @@ fn escape_script_json(s : String) -> String {
   s.replace("</", "<\\/")
 }
 
+/// Case-insensitively escape `</style` so inline CSS cannot prematurely close the style tag.
+fn escape_style_css(s : String) -> String {
+  let mut out = s
+  let mut low = ascii_lower(out)
+  let mut idx = low.index_of("</style")
+  while idx >= 0 {
+    out = out.slice(0, idx) + "<\\/style" + out.slice(idx + 7, out.length())
+    low = ascii_lower(out)
+    idx = low.index_of("</style")
+  }
+  out
+}
+
+/// Rewrite known dead offline analytics/tracker URLs to `/__gp/noop` so `onload` never stalls.
+pub fn strip_external_trackers(html : String) -> String {
+  html
+    .replace("https://hm.baidu.com/", "/__gp/noop/")
+    .replace("http://hm.baidu.com/", "/__gp/noop/")
+    .replace("https://connect.facebook.net/", "/__gp/noop/")
+    .replace("http://connect.facebook.net/", "/__gp/noop/")
+    .replace("https://www.facebook.com/tr", "/__gp/noop/fb")
+    .replace("http://www.facebook.com/tr", "/__gp/noop/fb")
+    .replace("https://www.cutercounter.com/", "/__gp/noop/")
+    .replace("http://www.cutercounter.com/", "/__gp/noop/")
+    .replace("https://www.easycounter.com/", "/__gp/noop/")
+    .replace("http://www.easycounter.com/", "/__gp/noop/")
+}
+
 fn find_head_insert_pos(html : String) -> Int {
   let low = ascii_lower(html)
   let start = low.index_of("<head")
@@ -88,13 +116,20 @@ fn find_head_insert_pos(html : String) -> Int {
   if gt < 0 { 0 } else { start + gt + 1 }
 }
 
-pub fn inject_game_boot_html(
+fn find_head_close_pos(html : String) -> Int {
+  let low = ascii_lower(html)
+  low.index_of("</head>")
+}
+
+pub fn inject_game_boot_html_with_css(
   html : String,
   slug : String,
   save_json : String,
   mobile_fit : Bool,
   default_lang : String,
+  inline_css : String,
 ) -> String {
+  let cleaned = strip_external_trackers(html)
   let safe_save = match normalize_save_json(save_json) {
     Some(s) => s
     None => "{}"
@@ -103,12 +138,43 @@ pub fn inject_game_boot_html(
   let slug_json = codec::Json::string(slug).stringify()
   let mf_str = if mobile_fit { "true" } else { "false" }
   let boot = "{\"slug\":" + slug_json + ",\"save\":" + safe_save + ",\"mobileFit\":" + mf_str + ",\"defaultLang\":" + lang_json + "}"
-  let css_link = if mobile_fit { "<link rel=\"stylesheet\" href=\"/__gp/mobile.css\">" } else { "" }
-  let tags = "<script>window.__GP_BOOT=" + escape_script_json(boot) + ";</script><script src=\"/__gp/shim.js\"></script>" + css_link
-  let pos = find_head_insert_pos(html)
-  if pos <= 0 {
-    tags + html
+  let early_dark = "<meta name=\"color-scheme\" content=\"dark\"><style id=\"__gp_early_dark\">html,body{background:#000!important;background-color:#000!important;color:#f3f4f4;color-scheme:dark!important;}</style>"
+  let boot_tags = early_dark + "<script>window.__GP_BOOT=" + escape_script_json(boot) + ";</script><script src=\"/__gp/shim.js\"></script>"
+  let css_tag = if !mobile_fit {
+    ""
+  } else if inline_css != "" {
+    "<style id=\"__gp_mobile_css\">" + escape_style_css(inline_css) + "</style>"
   } else {
-    html.slice(0, pos) + tags + html.slice(pos, html.length())
+    "<link rel=\"stylesheet\" href=\"/__gp/mobile.css\">"
   }
+  let pos = find_head_insert_pos(cleaned)
+  let with_boot = if pos <= 0 {
+    boot_tags + cleaned
+  } else {
+    cleaned.slice(0, pos) + boot_tags + cleaned.slice(pos, cleaned.length())
+  }
+  if css_tag == "" {
+    return with_boot
+  }
+  let close_pos = find_head_close_pos(with_boot)
+  if close_pos >= 0 {
+    with_boot.slice(0, close_pos) + css_tag + with_boot.slice(close_pos, with_boot.length())
+  } else {
+    let p2 = find_head_insert_pos(with_boot)
+    if p2 <= 0 {
+      css_tag + with_boot
+    } else {
+      with_boot.slice(0, p2) + css_tag + with_boot.slice(p2, with_boot.length())
+    }
+  }
+}
+
+pub fn inject_game_boot_html(
+  html : String,
+  slug : String,
+  save_json : String,
+  mobile_fit : Bool,
+  default_lang : String,
+) -> String {
+  inject_game_boot_html_with_css(html, slug, save_json, mobile_fit, default_lang, "")
 }

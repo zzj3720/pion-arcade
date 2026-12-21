@@ -100,12 +100,28 @@ test "routing, mime, html boot injection, and host msg parsing" {
     _ => panic("expected GameFile")
   }
 
-  let html = "<!doctype html><html><head><title>X</title></head><body>Hi</body></html>"
+  let html = "<!doctype html><html><head><title>X</title><script src=\"https://hm.baidu.com/hm.js?1\"></script><script src=\"https://connect.facebook.net/en_US/fbevents.js\"></script></head><body>Hi</body></html>"
   let out = inject_game_boot_html(html, "paperclips", "{\"k\":\"</script>\"}", true, "zh")
+  assert_eq_bool(out.contains("color-scheme\" content=\"dark\""), true)
+  assert_eq_bool(out.contains("id=\"__gp_early_dark\""), true)
   assert_eq_bool(out.contains("__GP_BOOT="), true)
   assert_eq_bool(out.contains("<\\/script>"), true)
   assert_eq_bool(out.contains("/__gp/shim.js"), true)
   assert_eq_bool(out.contains("/__gp/mobile.css"), true)
+  assert_eq_bool(!out.contains("hm.baidu.com"), true)
+  assert_eq_bool(!out.contains("connect.facebook.net"), true)
+
+  let out_inline = inject_game_boot_html_with_css(
+    html,
+    "prestige-tree",
+    "{}",
+    true,
+    "zh",
+    "body{background:#000}</STYLE>.x{color:#fff}",
+  )
+  assert_eq_bool(out_inline.contains("id=\"__gp_mobile_css\""), true)
+  assert_eq_bool(out_inline.contains("<\\/style>"), true)
+  assert_eq_bool(!out_inline.contains("/__gp/mobile.css"), true)
 
   match parse_host_msg("{\"type\":\"save\",\"slug\":\"ad\",\"data\":{\"a\":\"1\"}}") {
     HostMsg::Save(slug, data) => {

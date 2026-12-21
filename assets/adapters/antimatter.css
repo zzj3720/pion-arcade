@@ -38,6 +38,26 @@
     background: #000000 !important;
     color: #e8eaed !important;
   }
+  /* Neutralize blinding white flash animations & light-theme modals */
+  .o-dark-matter-dimension-button--ascend,
+  .o-laitela-flash,
+  .c-laitela-flash {
+    animation: none !important;
+  }
+  @keyframes a-laitela-flash {
+    0%, 100% { background: #141820; color: #f3f4f6; }
+    50% { background: #1e2633; color: #93c5fd; }
+  }
+  .c-modal-input,
+  .t-s2 html, .t-s2 body,
+  .t-s4 html, .t-s4 body,
+  body.t-s8,
+  .t-s12 .c-modal-away-progress,
+  .t-s12 .c-credits-modal {
+    background: #141820 !important;
+    background-color: #141820 !important;
+    color: #f3f4f6 !important;
+  }
   .c-game-header, .l-game-header, .c-currency-header {
     width: 100% !important;
     max-width: 100% !important;

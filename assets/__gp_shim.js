@@ -1,12 +1,15 @@
-/* Pion Arcade universal offline game runtime shim (/__gp/shim.js)
+/* Pion Arcade universal offline game runtime shim (/__gp/shim.js) — r6
  * Injected synchronously before any game script runs.
  * Provides:
  *   1. Per-game isolated localStorage & sessionStorage backed by window.__GP_BOOT.save
  *      and persisted to native Pion via window.mbuiHost.post({type:"save",...}).
- *   2. Guaranteed mobile viewport meta tag (rewrites desktop-locked metas when mobileFit=true).
- *   3. Unified mobile bottom-tab / panel switchers for multi-column desktop games & TMT trees.
+ *   2. Guaranteed mobile viewport meta tag (rewrites desktop-locked metas when mobileFit=true)
+ *      plus synchronous dark color-scheme marker.
+ *   3. Unified mobile bottom-tab / panel switchers for multi-column desktop games & TMT trees
+ *      with zero-flash synchronous tab hooks, zero layout shift, per-layer OLED accents,
+ *      and dedicated Achievement inspector dock.
  *   4. window.__GP_FLUSH() & window.__GP_IMPORT(obj) & window.__GP_EXPORT() & window.__GP_RESET() hooks.
- *   5. Optional default Chinese locale hints for games that read localStorage on boot.
+ *   5. Optional default Chinese locale hints & Gooboo dark-mode bootstrap.
  *   6. Non-fatal error forwarding to native host logs.
  */
 (function () {
@@ -47,7 +50,6 @@
   }
 
   // Prevent Swarm Simulator AngularJS analytics factory from throwing [$injector:undef]
-  // when offline (Google Analytics script is absent/blocked).
   if (slug === "swarmsim" && typeof window.ga !== "function") {
     window.ga = function () {};
   }
@@ -278,6 +280,8 @@
     if (root && mobileFit) {
       root.setAttribute("data-gp-mobile", "1");
       root.setAttribute("data-gp-slug", slug);
+      root.style.colorScheme = "dark";
+      root.style.backgroundColor = "#000000";
       if (slug === "synergism") {
         root.setAttribute("data-mobile", "true");
       }
@@ -301,7 +305,48 @@
   if (document.documentElement) ensureViewport();
   document.addEventListener("DOMContentLoaded", ensureViewport);
 
-  // Unified mobile bottom-tab switcher for multi-column desktop games & TMT trees
+  // Force Gooboo Vuetify + Vuex + setting-item switch dark mode cleanly on fresh boot
+  function ensureGoobooDark() {
+    if (slug !== "gooboo" || !mobileFit) return;
+    try {
+      var appEl = document.getElementById("app");
+      var vm = appEl && appEl.__vue__;
+      if (vm && vm.$store) {
+        var st = vm.$store.state;
+        var darkItem = st && st.system && st.system.settings && st.system.settings.general && st.system.settings.general.items && st.system.settings.general.items.dark;
+        if (darkItem) {
+          if (initKeys.length === 0 && !darkItem.value) {
+            vm.$store.dispatch("system/updateSetting", { category: "general", name: "dark", value: true });
+          }
+          window.__PA_GOOBOO_DARK_SYNCED = true;
+          if (initKeys.length === 0 && darkItem.value) {
+            var swEl = document.querySelector('[data-cy="setting-general-dark"]');
+            var swHost = (swEl && swEl.closest && swEl.closest(".v-input--switch")) || swEl;
+            var cur = swHost && swHost.__vue__;
+            for (var hops = 0; cur && hops < 5; hops++) {
+              if (cur.category === "general" && cur.name === "dark" && "value" in cur) {
+                if (cur.value !== true) cur.value = true;
+                break;
+              }
+              cur = cur.$parent;
+            }
+          }
+        }
+      }
+      if (vm && vm.$vuetify && vm.$vuetify.theme && !window.__PA_GOOBOO_DARK_SYNCED) {
+        vm.$vuetify.theme.dark = true;
+      }
+      if (!window.__PA_GOOBOO_DARK_SYNCED) {
+        var apps = document.querySelectorAll(".v-application.theme--light");
+        for (var i = 0; i < apps.length; i++) {
+          apps[i].classList.remove("theme--light");
+          apps[i].classList.add("theme--dark");
+        }
+      }
+    } catch (_) {}
+  }
+
+  // Unified mobile bottom-tab switcher for multi-column desktop games
   function mountTabBar(items, initialTab, onSwitch) {
     if (!document.body || document.getElementById("pa-mob-tabs")) return;
     document.body.setAttribute("data-pa-tab", initialTab);
@@ -373,12 +418,28 @@
       el.__paAnimT = setTimeout(function () {
         el.classList.remove(cls);
         el.__paAnimT = null;
-      }, ms || 280);
+      }, ms || 220);
     } catch (_) {}
+  }
+
+  function paClearToast() {
+    if (window.__PA_TOAST_T) {
+      clearTimeout(window.__PA_TOAST_T);
+      window.__PA_TOAST_T = null;
+    }
+    var el = document.getElementById("pa-tmt-toast");
+    if (el) el.classList.remove("show");
+  }
+
+  function hasActiveGameNotification() {
+    var n = document.querySelector(".notification-container .notification, .popup-container .popup");
+    return !!n;
   }
 
   function paToast(msg, tone) {
     if (!document.body || !msg) return;
+    // Never overlap an active native game achievement/milestone notification pill
+    if (hasActiveGameNotification()) return;
     var el = document.getElementById("pa-tmt-toast");
     if (!el) {
       el = document.createElement("div");
@@ -388,7 +449,7 @@
       document.body.appendChild(el);
     }
     var txt = String(msg).replace(/\s+/g, " ").trim();
-    if (txt.length > 64) txt = txt.slice(0, 63) + "…";
+    if (txt.length > 56) txt = txt.slice(0, 55) + "…";
     el.textContent = txt;
     el.setAttribute("data-tone", tone || "note");
     if (window.__PA_TOAST_T) {
@@ -401,13 +462,13 @@
     window.__PA_TOAST_T = setTimeout(function () {
       el.classList.remove("show");
       window.__PA_TOAST_T = null;
-    }, 1650);
+    }, 1500);
   }
 
   function initPressFeedback() {
     if (window.__PA_PRESS_BOUND) return;
     window.__PA_PRESS_BOUND = true;
-    var sel = "button, .upg, .buyable, .upgBig, .reset, .pa-tmt-chip, #pa-tmt-action-btn, .treeNode, .treeButton, .smallNode, .opt, .back, .other-back, .tabButton, .longUpg, .smallUpg, #optionWheel, #info, #help";
+    var sel = "button, .upg, .buyable, .upgBig, .reset, .pa-tmt-chip, #pa-tmt-action-btn, #pa-tmt-back, .treeNode, .treeButton, .smallNode, .opt, .back, .other-back, .tabButton, .longUpg, .smallUpg, #optionWheel, #info, #help, .achievement";
     var cur = null;
     var sx = 0, sy = 0;
     var clear = function () {
@@ -449,8 +510,114 @@
     if (el.textContent !== s) el.textContent = s;
   }
 
+  function setAttr(el, name, val) {
+    if (!el) return;
+    if (el.getAttribute(name) !== val) el.setAttribute(name, val);
+  }
+
   function isTmtTreeSlug() {
     return slug === "prestige-tree" || slug === "god-tree" || slug === "gods-inc" || slug === "plant-tree";
+  }
+
+  // ---- Per-layer OLED-calibrated accent palettes (zero neon glare, distinct identity) ----
+  var PT_PALETTES = {
+    p:  { accent: "#2dd4bf", btn: "#0f766e", soft: "#0a1c1b", border: "rgba(45, 212, 191, 0.42)" },
+    b:  { accent: "#818cf8", btn: "#4338ca", soft: "#121528", border: "rgba(129, 140, 248, 0.44)" },
+    g:  { accent: "#4ade80", btn: "#15803d", soft: "#0b1e14", border: "rgba(74, 222, 128, 0.42)" },
+    t:  { accent: "#38bdf8", btn: "#0369a1", soft: "#0a1924", border: "rgba(56, 189, 248, 0.42)" },
+    e:  { accent: "#e879f9", btn: "#a21caf", soft: "#1e0f24", border: "rgba(232, 121, 249, 0.42)" },
+    s:  { accent: "#fbbf24", btn: "#b45309", soft: "#1f1809", border: "rgba(251, 191, 36, 0.42)" },
+    a:  { accent: "#eab308", btn: "#a16207", soft: "#1c1608", border: "rgba(234, 179, 8, 0.46)" }
+  };
+
+  var DEFAULT_PALETTE = {
+    accent: "#38bdf8",
+    btn: "#0369a1",
+    soft: "#0a1924",
+    border: "rgba(56, 189, 248, 0.40)"
+  };
+
+  function parseHexToRgb(hex) {
+    if (typeof hex !== "string") return null;
+    var s = hex.trim().toLowerCase();
+    var named = {
+      yellow: "#eab308", gold: "#eab308", white: "#94a3b8", black: "#64748b",
+      red: "#f87171", green: "#4ade80", blue: "#38bdf8", cyan: "#22d3ee",
+      purple: "#a855f7", magenta: "#e879f9", orange: "#fb923c", pink: "#f472b6",
+      aqua: "#2dd4bf", lime: "#84cc16", teal: "#2dd4bf", grey: "#94a3b8", gray: "#94a3b8"
+    };
+    if (named[s]) s = named[s];
+    var m = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/);
+    if (!m) return null;
+    var h = m[1];
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b);
+    var h = 0, s = 0, l = (max + min) / 2;
+    if (max !== min) {
+      var d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
+    }
+    return [Math.round(h * 360), Math.round(s * 100), Math.round(l * 100)];
+  }
+
+  function hslToRgba(h, s, l, a) {
+    s /= 100; l /= 100;
+    var c = (1 - Math.abs(2 * l - 1)) * s;
+    var x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    var m = l - c / 2;
+    var r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    var R = Math.round((r + m) * 255);
+    var G = Math.round((g + m) * 255);
+    var B = Math.round((b + m) * 255);
+    if (a === undefined) return "rgb(" + R + "," + G + "," + B + ")";
+    return "rgba(" + R + "," + G + "," + B + "," + a + ")";
+  }
+
+  function tmtLayerPalette(layerId) {
+    if (!layerId || tmtIsSystemId(layerId)) return DEFAULT_PALETTE;
+    if (slug === "prestige-tree" && PT_PALETTES[layerId]) return PT_PALETTES[layerId];
+    var t = window.tmp && window.tmp[layerId];
+    var rawCol = t && t.color ? String(t.color) : "";
+    var rgb = parseHexToRgb(rawCol);
+    if (!rgb) return DEFAULT_PALETTE;
+    var hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+    var hue = hsl[0];
+    var sat = hsl[1] < 16 ? 20 : Math.min(72, Math.max(46, hsl[1]));
+    return {
+      accent: hslToRgba(hue, sat, 62),
+      btn: hslToRgba(hue, Math.min(68, sat), 34),
+      soft: hslToRgba(hue, Math.min(52, sat), 11),
+      border: hslToRgba(hue, sat, 58, 0.42)
+    };
+  }
+
+  var lastPalKey = "";
+  function applyLayerPalette(layerId) {
+    if (!document.body) return;
+    var key = String(layerId || "__default__");
+    if (lastPalKey === key) return;
+    lastPalKey = key;
+    var pal = tmtLayerPalette(layerId);
+    var st = document.body.style;
+    st.setProperty("--pa-accent", pal.accent);
+    st.setProperty("--pa-accent-btn", pal.btn);
+    st.setProperty("--pa-accent-soft", pal.soft);
+    st.setProperty("--pa-accent-border", pal.border);
   }
 
   function tmtLayerIds() {
@@ -526,18 +693,106 @@
     return 0;
   }
 
+  // Synchronously update body flags for zero-flash CSS rules BEFORE Vue repaints
+  function applyTabBodyFlags(tabName) {
+    if (!document.body) return;
+    var cur = String(tabName || "none");
+    var isTree = (cur === "none" || cur === "tree" || cur === "tree-tab" || cur === "");
+    var isLayerTab = !tmtIsSystemId(cur) && !!(window.tmp && window.tmp[cur]);
+    var tCur = isLayerTab ? window.tmp[cur] : null;
+    var hasAct = isLayerTab && tCur && (tCur.type === "normal" || tCur.type === "static");
+    var isAch = isLayerTab && tCur && !!tCur.achievements;
+    setAttr(document.body, "data-pa-tmt-hud", isTree ? "0" : "1");
+    setAttr(document.body, "data-pa-tmt-layer", isLayerTab ? "1" : "0");
+    setAttr(document.body, "data-pa-tmt-act", hasAct ? "1" : "0");
+    setAttr(document.body, "data-pa-tmt-ach", isAch ? "1" : "0");
+    applyLayerPalette(isLayerTab ? cur : "");
+  }
+
   function tmtGoTab(name) {
+    paClearToast();
+    applyTabBodyFlags(name);
     try {
-      if (typeof window.showTab === "function") {
+      if (typeof window.__PA_ORIG_SHOWTAB === "function") {
+        window.__PA_ORIG_SHOWTAB(name);
+      } else if (typeof window.showTab === "function") {
         window.showTab(name);
       } else if (window.player) {
         window.player.tab = name;
       }
     } catch (_) {}
+    syncTmtMobile();
     setTimeout(function () {
       try { if (typeof window.resizeCanvas === "function") window.resizeCanvas(); } catch (_) {}
       try { syncTmtMobile(); } catch (_) {}
-    }, 40);
+    }, 16);
+  }
+
+  // Wrap upstream showTab / goBack / doReset / drawTreeBranch once available
+  function wrapTmtHooks() {
+    if (typeof window.showTab === "function" && !window.showTab.__paWrapped) {
+      var origShow = window.showTab;
+      window.__PA_ORIG_SHOWTAB = origShow;
+      var wShow = function (name) {
+        paClearToast();
+        applyTabBodyFlags(name);
+        var r = origShow.apply(this, arguments);
+        scheduleTmtSync();
+        return r;
+      };
+      wShow.__paWrapped = true;
+      window.showTab = wShow;
+    }
+    if (typeof window.goBack === "function" && !window.goBack.__paWrapped) {
+      var origBack = window.goBack;
+      var wBack = function () {
+        paClearToast();
+        var r = origBack.apply(this, arguments);
+        if (window.player) applyTabBodyFlags(window.player.tab);
+        scheduleTmtSync();
+        return r;
+      };
+      wBack.__paWrapped = true;
+      window.goBack = wBack;
+    }
+    if (typeof window.doReset === "function" && !window.doReset.__paWrapped) {
+      var origReset = window.doReset;
+      var wReset = function () {
+        var r = origReset.apply(this, arguments);
+        scheduleTmtSync();
+        return r;
+      };
+      wReset.__paWrapped = true;
+      window.doReset = wReset;
+    }
+    if (typeof window.drawTreeBranch === "function" && !window.drawTreeBranch.__paWrapped) {
+      var origBranch = window.drawTreeBranch;
+      var wBranch = function (num1, data) {
+        if (!mobileFit || window.innerWidth > 760) return origBranch.apply(this, arguments);
+        try {
+          if (!window.ctx || !document.getElementById("treeCanvas")) return;
+          var num2 = Array.isArray(data) ? data[0] : data;
+          var el1 = document.getElementById(num1);
+          var el2 = document.getElementById(num2);
+          if (!el1 || !el2) return;
+          var s = el1.getBoundingClientRect();
+          var e = el2.getBoundingClientRect();
+          if (s.width === 0 || e.width === 0) return;
+          var c = window.ctx;
+          c.save();
+          c.lineWidth = 2.5;
+          c.lineCap = "round";
+          c.strokeStyle = "rgba(148, 163, 184, 0.38)";
+          c.beginPath();
+          c.moveTo(s.left + s.width / 2, s.top + s.height / 2);
+          c.lineTo(e.left + e.width / 2, e.top + e.height / 2);
+          c.stroke();
+          c.restore();
+        } catch (_) {}
+      };
+      wBranch.__paWrapped = true;
+      window.drawTreeBranch = wBranch;
+    }
   }
 
   function tagUpgCostLines(btn) {
@@ -560,6 +815,38 @@
     }
   }
 
+  function classifyTmtMetaText() {
+    var root = document.querySelector(".col.right") || document.querySelector(".tab.fullWidth");
+    if (!root) return;
+    // Tag custom display-text ambient stat blocks (e.g. G 生成器's "你有 X GP..." / "你最多拥有 X 生成器")
+    var spans = root.querySelectorAll(".instant");
+    for (var i = 0; i < spans.length; i++) {
+      var sp = spans[i];
+      if (sp.closest && sp.closest(".upg, .buyable, .upgBig, .hChallenge, .challenge, .milestone, .milestoneDone, .achievement, .story, .opt")) continue;
+      var t = (sp.textContent || "").replace(/\s+/g, " ").trim();
+      if (!t || t.length > 140) continue;
+      if (t.indexOf("成就:") === 0 || t.indexOf("成就：") === 0 || t.indexOf("Achievements:") === 0) {
+        setCls(sp, "pa-tmt-ach-count-dup", true);
+        setCls(sp, "pa-tmt-ambient-stat", false);
+        setCls(sp, "pa-tmt-sub-callout", false);
+      } else if (t.indexOf("你最多拥有") === 0 || t.indexOf("你总共拥有") === 0 || t.indexOf("Your best") === 0 || t.indexOf("You have made a total") === 0) {
+        setCls(sp, "pa-tmt-ambient-stat", true);
+        setCls(sp, "pa-tmt-sub-callout", false);
+        var brs = sp.querySelectorAll("br");
+        for (var bi = 0; bi < brs.length; bi++) {
+          var sep = document.createElement("span");
+          sep.className = "pa-tmt-stat-sep";
+          sep.textContent = "·";
+          if (brs[bi].parentNode) brs[bi].parentNode.replaceChild(sep, brs[bi]);
+        }
+      } else if ((t.indexOf("GP") >= 0 && t.indexOf("增幅") >= 0) || (t.indexOf("GP") >= 0 && t.indexOf("boost") >= 0) || (t.indexOf("你有 ") === 0 && t.indexOf("，") >= 0)) {
+        setCls(sp, "pa-tmt-sub-callout", true);
+        setCls(sp, "pa-tmt-ambient-stat", false);
+      }
+    }
+  }
+
+  // Strictly uniform grid tagging — ZERO span2, ZERO 3-col morph, ZERO height collapse
   function normalizeTmtRows() {
     var rows = document.querySelectorAll(".upgRow");
     for (var i = 0; i < rows.length; i++) {
@@ -570,8 +857,6 @@
       if (!hasCard && !hasAch) {
         setCls(row, "pa-tmt-grid", false);
         setCls(row, "pa-tmt-ach-row", false);
-        setCls(row, "pa-tmt-row-done", false);
-        setCls(row, "pa-tmt-row-done-3", false);
         if (!hasReset && row.parentElement && row.parentElement.classList.contains("upgTable")) {
           var text = (row.textContent || "").replace(/\s+/g, "");
           var hasAnyCtrl = !!row.querySelector("button, input, select, a, img, table, canvas, .milestone, .milestoneDone, .hChallenge, .challenge, .story, .barBase, .barBorder");
@@ -585,40 +870,60 @@
       setCls(row, "pa-tmt-grid", hasCard);
       setCls(row, "pa-tmt-ach-row", !hasCard);
       var kids = row.children;
-      var visible = [];
       for (var k = 0; k < kids.length; k++) {
         var el = kids[k];
         var keep = hasCard
           ? !!el.querySelector(".upg, .buyable, .upgBig")
           : !!el.querySelector(".achievement");
         setCls(el, "pa-tmt-empty", !keep);
-        if (keep) visible.push(el);
-        else setCls(el, "pa-tmt-span2", false);
+        // Clean up any legacy span classes if ever present
+        if (el.classList.contains("pa-tmt-span2")) el.classList.remove("pa-tmt-span2");
       }
       if (hasCard) {
         var cards = row.querySelectorAll(".upg, .buyable, .upgBig");
         for (var c = 0; c < cards.length; c++) {
           tagUpgCostLines(cards[c]);
         }
-        var allBought = visible.length > 0;
-        for (var v = 0; v < visible.length; v++) {
-          if (!visible[v].querySelector(".upg.bought, .buyable.bought")) {
-            allBought = false;
-            break;
-          }
-        }
-        setCls(row, "pa-tmt-row-done", allBought);
-        setCls(row, "pa-tmt-row-done-3", allBought && visible.length >= 3);
-        var lastVis = visible.length > 0 ? visible[visible.length - 1] : null;
-        var wantSpanLast = !allBought && visible.length > 0 && (visible.length === 1 || visible.length % 2 === 1) && lastVis && !lastVis.querySelector(".bought");
-        for (var s = 0; s < visible.length; s++) {
-          setCls(visible[s], "pa-tmt-span2", wantSpanLast && visible[s] === lastVis);
-        }
-      } else {
-        setCls(row, "pa-tmt-row-done", false);
-        setCls(row, "pa-tmt-row-done-3", false);
       }
     }
+    classifyTmtMetaText();
+  }
+
+  // ---- Achievement Inspector Bar ----
+  var selectedAchEl = null;
+  function updateAchInspector(el) {
+    var bar = document.getElementById("pa-tmt-ach-bar");
+    if (!bar) return;
+    var titleEl = document.getElementById("pa-tmt-ach-title");
+    var statusEl = document.getElementById("pa-tmt-ach-status");
+    var descEl = document.getElementById("pa-tmt-ach-desc");
+    var isZh = slug === "prestige-tree";
+    if (!el || !el.isConnected) {
+      var prevSel = document.querySelector(".achievement.pa-ach-selected");
+      if (prevSel) {
+        el = prevSel;
+      } else {
+        var earned = document.querySelectorAll(".achievement.bought");
+        el = earned.length > 0 ? earned[earned.length - 1] : document.querySelector(".achievement");
+      }
+    }
+    if (!el) return;
+    if (selectedAchEl && selectedAchEl !== el) selectedAchEl.classList.remove("pa-ach-selected");
+    selectedAchEl = el;
+    setCls(el, "pa-ach-selected", true);
+    var h = el.querySelector("h3, h2");
+    var title = h ? tmtStripHtml(h.textContent) : (isZh ? "成就" : "Achievement");
+    var done = el.classList.contains("bought");
+    var tip = el.getAttribute("tooltip") || "";
+    if (!tip) {
+      var ttNode = el.querySelector(".tooltip");
+      if (ttNode) tip = ttNode.textContent || "";
+    }
+    tip = tmtStripHtml(tip);
+    setText(titleEl, (done ? "★ " : "") + title);
+    setText(statusEl, done ? (isZh ? "已达成" : "Earned") : (isZh ? "未达成" : "Locked"));
+    setCls(statusEl, "done", done);
+    setText(descEl, tip || (done ? (isZh ? "已完成此成就" : "Completed") : (isZh ? "轻点其他成就查看条件" : "Tap any badge to inspect")));
   }
 
   function ensureTmtChrome() {
@@ -631,12 +936,14 @@
       if (backBtn) {
         backBtn.addEventListener("click", function () {
           gpHaptic("select");
+          paClearToast();
           if (typeof window.goBack === "function") {
             try { window.goBack(); } catch (_) { tmtGoTab("none"); }
           } else {
             tmtGoTab("none");
           }
-          setTimeout(function () { try { syncTmtMobile(); } catch (_) {} }, 45);
+          if (window.player) applyTabBodyFlags(window.player.tab);
+          scheduleTmtSync();
         });
       }
       document.body.appendChild(hud);
@@ -655,15 +962,13 @@
         var t = window.tmp[curId];
         var isZh = slug === "prestige-tree";
         if (t.canReset && typeof window.doReset === "function") {
-          var gStr = "+" + tmtFmtWhole(t.resetGain) + (t.resource ? " " + t.resource : "");
           try { window.doReset(curId); } catch (_) {}
           gpHaptic("confirm");
-          paTriggerAnim(btn, "pa-flash-ok", 320);
-          paToast((isZh ? "重置成功 " : "Reset ") + gStr, "ok");
-          setTimeout(function () { try { syncTmtMobile(); } catch (_) {} }, 40);
+          paTriggerAnim(btn, "pa-flash-ok", 180);
+          scheduleTmtSync();
         } else {
           gpHaptic("reject");
-          paTriggerAnim(btn, "pa-shake", 260);
+          paTriggerAnim(btn, "pa-shake", 220);
           var m = document.getElementById("pa-tmt-act-main");
           var needTxt = m ? m.textContent : "";
           paToast((isZh ? "条件未满足 · " : "Locked · ") + needTxt, "warn");
@@ -672,66 +977,71 @@
       act.appendChild(btn);
       document.body.appendChild(act);
     }
+    var achBar = document.getElementById("pa-tmt-ach-bar");
+    if (!achBar) {
+      achBar = document.createElement("div");
+      achBar.id = "pa-tmt-ach-bar";
+      achBar.innerHTML = '<div id="pa-tmt-ach-card"><div id="pa-tmt-ach-head"><div id="pa-tmt-ach-title"></div><div id="pa-tmt-ach-status"></div></div><div id="pa-tmt-ach-desc"></div></div>';
+      document.body.appendChild(achBar);
+    }
     var nav = document.getElementById("pa-tmt-nav");
     if (!nav) {
       nav = document.createElement("div");
       nav.id = "pa-tmt-nav";
       nav.setAttribute("role", "navigation");
       nav.setAttribute("aria-label", "层级导航");
+      nav.addEventListener("scroll", function () { updateNavScrollFade(nav); }, { passive: true });
       document.body.appendChild(nav);
     }
-    return { hud: hud, act: act, nav: nav };
+    return { hud: hud, act: act, achBar: achBar, nav: nav };
   }
 
-  function syncTmtDedupe(layerId, hasHud, hasAct) {
+  function updateNavScrollFade(nav) {
+    if (!nav) return;
+    var sl = nav.scrollLeft || 0;
+    var maxScroll = Math.max(0, (nav.scrollWidth || 0) - (nav.clientWidth || 0));
+    setAttr(nav, "data-scroll-l", sl > 4 ? "1" : "0");
+    setAttr(nav, "data-scroll-r", (maxScroll - sl) > 4 ? "1" : "0");
+  }
+
+  function syncTreeNodes() {
+    var nodes = document.querySelectorAll(".treeNode, .treeButton, .smallNode");
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      var id = node.id;
+      if (!id || !window.tmp || !window.tmp[id]) continue;
+      var t = window.tmp[id];
+      var pal = tmtLayerPalette(id);
+      if (node.style.getPropertyValue("--pa-node-accent") !== pal.accent) {
+        node.style.setProperty("--pa-node-accent", pal.accent);
+        node.style.setProperty("--pa-node-soft", pal.soft);
+        node.style.setProperty("--pa-node-border", pal.border);
+      }
+      if (!node.classList.contains("smallNode")) {
+        var name = tmtStripHtml(t.resource || "");
+        if (!name && typeof t.tooltip === "string") {
+          var tt = tmtStripHtml(t.tooltip);
+          if (tt.length > 0 && tt.length <= 5) name = tt;
+        }
+        if (name && name.length <= 6) {
+          setAttr(node, "data-pa-name", name);
+        }
+      }
+    }
+  }
+
+  function syncTmtEffect(layerId, isLayerTab) {
     var root = document.querySelector(".col.right") || document.querySelector(".tab.fullWidth");
-    if (!root) return;
-
-    var prevResets = root.querySelectorAll(".pa-tmt-hide-dup");
-    for (var i = 0; i < prevResets.length; i++) {
-      setCls(prevResets[i], "pa-tmt-hide-dup", false);
-    }
     var effBar = document.getElementById("pa-tmt-effect");
-
-    if (hasAct && layerId) {
-      var btns = root.querySelectorAll(layerId === "ma" ? "button.reset" : "button.reset:not(.ma)");
-      if (btns.length > 0) {
-        var rbtn = btns[0];
-        setCls(rbtn, "pa-tmt-hide-dup", true);
-        var rrow = rbtn.closest ? rbtn.closest(".upgRow") : rbtn.parentElement;
-        if (rrow) {
-          var otherVisible = rrow.querySelector("button.reset:not(.pa-tmt-hide-dup)");
-          if (!otherVisible) setCls(rrow, "pa-tmt-hide-dup", true);
-        }
-      }
-    }
-
+    if (!root) return;
     var effText = "";
-    if (hasHud && layerId && window.tmp && window.tmp[layerId]) {
-      var h2s = root.querySelectorAll("h2");
-      for (var h = 0; h < h2s.length; h++) {
-        var h2 = h2s[h];
-        if (h2.closest && h2.closest(".upg, .buyable, .upgBig, .achievement, .hChallenge, .challenge, .story, .opt")) continue;
-        var wrap = h2.parentElement;
-        if (!wrap || wrap === root) continue;
-        var raw = wrap.textContent || "";
-        if (raw.indexOf("你有") >= 0 || raw.indexOf("You have") >= 0 || raw.indexOf("You ") >= 0) {
-          setCls(wrap, "pa-tmt-hide-dup", true);
-          var td = window.tmp[layerId].effectDescription;
-          if (td !== undefined && td !== null && td !== "") {
-            effText = tmtStripHtml(td);
-          } else {
-            var commaIdx = raw.indexOf(",");
-            if (commaIdx < 0) commaIdx = raw.indexOf("，");
-            if (commaIdx >= 0) {
-              effText = raw.slice(commaIdx + 1).replace(/\s+/g, " ").trim();
-            }
-          }
-          break;
-        }
+    // NEVER slice raw text at "," — ONLY read explicit tmp[layerId].effectDescription!
+    if (isLayerTab && layerId && window.tmp && window.tmp[layerId]) {
+      var td = window.tmp[layerId].effectDescription;
+      if (td !== undefined && td !== null && td !== "") {
+        effText = tmtStripHtml(td);
       }
     }
-
     if (effText) {
       if (!effBar) {
         effBar = document.createElement("div");
@@ -741,20 +1051,31 @@
         root.insertBefore(effBar, root.firstChild);
       }
       setText(effBar, effText);
-      effBar.style.display = "block";
-    } else if (effBar) {
+      if (effBar.style.display !== "block") effBar.style.display = "block";
+    } else if (effBar && effBar.style.display !== "none") {
       effBar.style.display = "none";
     }
   }
 
+  function sysTabTitle(curTab, isZh) {
+    if (curTab === "options" || curTab === "options-tab") return isZh ? "选项" : "Options";
+    if (curTab === "info" || curTab === "info-tab") return isZh ? "信息" : "Info";
+    if (curTab === "help") return isZh ? "帮助" : "Help";
+    if (curTab === "changelog" || curTab === "changelog-tab") return isZh ? "更新记录" : "Changelog";
+    return curTab;
+  }
+
   function syncTmtMobile() {
     if (!isTmtTreeSlug() || !document.body) return;
-    normalizeTmtRows();
+    wrapTmtHooks();
 
     var p = window.player;
     var curTab = p ? String(p.tab || "none") : "none";
+    var isTree = (curTab === "none" || curTab === "tree" || curTab === "tree-tab" || curTab === "");
     if (window.__PA_TMT_LAST_TAB !== curTab) {
       window.__PA_TMT_LAST_TAB = curTab;
+      paClearToast();
+      selectedAchEl = null;
       if (typeof window.resizeCanvas === "function") {
         try { window.resizeCanvas(); } catch (_) {}
       }
@@ -766,36 +1087,49 @@
     var tCur = isLayerTab ? window.tmp[curTab] : null;
     var pCur = isLayerTab && p ? p[curTab] : null;
     var hasAct = isLayerTab && tCur && (tCur.type === "normal" || tCur.type === "static");
+    var isAch = isLayerTab && tCur && !!tCur.achievements;
 
-    if (document.body.getAttribute("data-pa-tmt-hud") !== (isLayerTab ? "1" : "0")) {
-      document.body.setAttribute("data-pa-tmt-hud", isLayerTab ? "1" : "0");
-    }
-    if (document.body.getAttribute("data-pa-tmt-act") !== (hasAct ? "1" : "0")) {
-      document.body.setAttribute("data-pa-tmt-act", hasAct ? "1" : "0");
-    }
+    setAttr(document.body, "data-pa-tmt-hud", isTree ? "0" : "1");
+    setAttr(document.body, "data-pa-tmt-layer", isLayerTab ? "1" : "0");
+    setAttr(document.body, "data-pa-tmt-act", hasAct ? "1" : "0");
+    setAttr(document.body, "data-pa-tmt-ach", isAch ? "1" : "0");
+    applyLayerPalette(isLayerTab ? curTab : "");
 
-    if (isLayerTab && tCur) {
+    if (!isTree) {
       var hMain = document.getElementById("pa-tmt-hud-main");
       var hSub = document.getElementById("pa-tmt-hud-sub");
       var mainStr = "";
       var subStr = "";
-      if (pCur && pCur.points !== undefined && tCur.resource) {
-        mainStr = tmtFmtWhole(pCur.points) + " " + tmtStripHtml(tCur.resource);
-        if (tCur.baseResource && tCur.baseAmount !== undefined && tCur.type !== "none") {
-          subStr = tmtFmtWhole(tCur.baseAmount) + " " + tmtStripHtml(tCur.baseResource);
+      if (isLayerTab && tCur) {
+        if (isAch) {
+          var earnedN = (pCur && Array.isArray(pCur.achievements)) ? pCur.achievements.length : document.querySelectorAll(".achievement.bought").length;
+          var totalN = document.querySelectorAll(".achievement").length;
+          var achRoot = document.querySelector(".col.right") || document.querySelector(".tab.fullWidth");
+          var achRatio = achRoot ? (achRoot.textContent || "").match(/(\d+)\s*\/\s*(\d+)/) : null;
+          mainStr = isZh ? "★ 成就图鉴" : "★ Achievements";
+          if (achRatio) {
+            subStr = (isZh ? "已达成 " : "Earned ") + achRatio[1] + " / " + achRatio[2];
+          } else {
+            subStr = totalN > 0 ? ((isZh ? "已达成 " : "Earned ") + earnedN + " / " + totalN) : "";
+          }
+        } else if (pCur && pCur.points !== undefined && tCur.resource) {
+          mainStr = tmtFmtWhole(pCur.points) + " " + tmtStripHtml(tCur.resource);
+          if (tCur.baseResource && tCur.baseAmount !== undefined && tCur.type !== "none") {
+            subStr = tmtFmtWhole(tCur.baseAmount) + " " + tmtStripHtml(tCur.baseResource);
+          }
+        } else {
+          var tt = (typeof tCur.tooltip === "string") ? tmtStripHtml(tCur.tooltip) : "";
+          mainStr = (tt && tt.length <= 12) ? tt : (tCur.name ? tmtStripHtml(tCur.name) : tmtStripHtml(tCur.symbol || curTab.toUpperCase()));
         }
       } else {
-        var tt = (typeof tCur.tooltip === "string") ? tmtStripHtml(tCur.tooltip) : "";
-        mainStr = (tt && tt.length <= 12) ? tt : (tCur.name ? tmtStripHtml(tCur.name) : tmtStripHtml(tCur.symbol || curTab.toUpperCase()));
+        mainStr = sysTabTitle(curTab, isZh);
       }
       setText(hMain, mainStr);
       setText(hSub, subStr);
     }
 
     if (hasAct && tCur) {
-      if (ui.act.getAttribute("data-pa-layer") !== curTab) {
-        ui.act.setAttribute("data-pa-layer", curTab);
-      }
+      setAttr(ui.act, "data-pa-layer", curTab);
       var actBtn = document.getElementById("pa-tmt-action-btn");
       var aMain = document.getElementById("pa-tmt-act-main");
       var aSub = document.getElementById("pa-tmt-act-sub");
@@ -830,7 +1164,12 @@
       }
     }
 
-    syncTmtDedupe(curTab, isLayerTab, hasAct);
+    syncTmtEffect(curTab, isLayerTab && !isAch);
+    if (isTree) syncTreeNodes();
+    normalizeTmtRows();
+    if (isAch) updateAchInspector(selectedAchEl);
+
+    if (hasActiveGameNotification()) paClearToast();
 
     var ids = tmtLayerIds();
     var mainItems = [];
@@ -852,16 +1191,17 @@
         var tt2 = tmtStripHtml(t.tooltip);
         if (tt2.length > 0 && tt2.length <= 4) r = tt2;
       }
-      var label = (r && r.length <= 4) ? (sym + " " + r) : sym;
-      var item = { id: id, label: label, unlocked: unlocked, ready: ready, active: curTab === id };
+      var label = isSide
+        ? ("★ " + (r && r.length <= 4 ? r : sym))
+        : ((r && r.length <= 4) ? (sym + " " + r) : sym);
+      var item = { id: id, label: label, unlocked: unlocked, ready: ready, active: curTab === id, isSide: isSide };
       if (isSide) sideItems.push(item);
       else mainItems.push(item);
     }
 
     var allItems = mainItems.concat(sideItems);
     var treeLabel = isZh ? "声望树" : "Tree";
-    var treeActive = (curTab === "none" || curTab === "tree" || curTab === "");
-    var idKey = allItems.map(function (x) { return x.id + ":" + x.label; }).join(",");
+    var idKey = allItems.map(function (x) { return x.id + ":" + x.label + (x.isSide ? "S" : "M"); }).join(",");
 
     if (ui.nav.getAttribute("data-pa-ids") !== idKey) {
       var prevScroll = ui.nav.scrollLeft || 0;
@@ -879,12 +1219,20 @@
       });
       ui.nav.appendChild(treeBtn);
 
+      var addedSep = false;
       for (var m = 0; m < allItems.length; m++) {
         (function (entry) {
+          if (entry.isSide && !addedSep && mainItems.length > 0) {
+            addedSep = true;
+            var sep = document.createElement("div");
+            sep.className = "pa-tmt-nav-sep";
+            ui.nav.appendChild(sep);
+          }
           var btn = document.createElement("button");
           btn.type = "button";
-          btn.className = "pa-tmt-chip";
+          btn.className = "pa-tmt-chip" + (entry.isSide ? " pa-tmt-side" : "");
           btn.setAttribute("data-pa-layer", entry.id);
+          btn.style.setProperty("--pa-chip-accent", tmtLayerPalette(entry.id).accent);
           btn.textContent = entry.label;
           btn.__paEntry = entry;
           btn.addEventListener("click", function () {
@@ -894,7 +1242,7 @@
               tmtGoTab(cur.id);
             } else {
               gpHaptic("reject");
-              paTriggerAnim(btn, "pa-shake", 260);
+              paTriggerAnim(btn, "pa-shake", 220);
               var lt = window.tmp && window.tmp[cur.id];
               if (lt && lt.requires !== undefined && lt.baseResource) {
                 paToast((isZh ? "需要 " : "Req ") + tmtFmtWhole(lt.requires) + " " + tmtStripHtml(lt.baseResource) + (isZh ? " 解锁 " : " for ") + cur.label, "warn");
@@ -911,8 +1259,8 @@
 
     var tBtn = document.getElementById("pa-tmt-chip-tree");
     if (tBtn) {
-      setCls(tBtn, "active", treeActive);
-      setCls(tBtn, "ready", anyOtherReady);
+      setCls(tBtn, "active", isTree);
+      setCls(tBtn, "ready", false);
     }
     var byId = Object.create(null);
     for (var j = 0; j < allItems.length; j++) byId[allItems[j].id] = allItems[j];
@@ -926,22 +1274,45 @@
       setCls(cb, "active", en.active);
       setCls(cb, "locked", !en.unlocked);
       setCls(cb, "ready", en.ready && !en.active);
+      var palDot = tmtLayerPalette(lid).accent;
+      if (cb.style.getPropertyValue("--pa-chip-accent") !== palDot) {
+        cb.style.setProperty("--pa-chip-accent", palDot);
+      }
       var wantAria = en.label + (en.unlocked ? "" : (isZh ? " (未解锁)" : " (locked)"));
-      if (cb.getAttribute("aria-label") !== wantAria) cb.setAttribute("aria-label", wantAria);
+      setAttr(cb, "aria-label", wantAria);
     }
+    updateNavScrollFade(ui.nav);
+  }
+
+  var tmtSyncRaf = false;
+  function scheduleTmtSync() {
+    if (tmtSyncRaf) return;
+    tmtSyncRaf = true;
+    var run = function () {
+      tmtSyncRaf = false;
+      try { syncTmtMobile(); } catch (_) {}
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
+    else setTimeout(run, 16);
   }
 
   function initTmtTapFeedback() {
     if (window.__PA_TMT_TAP_BOUND) return;
     window.__PA_TMT_TAP_BOUND = true;
     document.addEventListener("click", function (e) {
+      var ach = e.target && e.target.closest ? e.target.closest(".achievement") : null;
+      if (ach) {
+        gpHaptic("select");
+        updateAchInspector(ach);
+        return;
+      }
       var btn = e.target && e.target.closest ? e.target.closest(".upg, .buyable, .upgBig, .treeNode, .treeButton, .smallNode") : null;
       if (!btn) return;
       var isZh = slug === "prestige-tree";
       if (btn.classList.contains("treeNode") || btn.classList.contains("treeButton") || btn.classList.contains("smallNode")) {
         if (btn.classList.contains("locked")) {
           gpHaptic("reject");
-          paTriggerAnim(btn, "pa-shake", 260);
+          paTriggerAnim(btn, "pa-shake", 220);
           var tip = btn.getAttribute("tooltip");
           if (tip) paToast(tmtStripHtml(tip), "warn");
         } else {
@@ -949,16 +1320,13 @@
         }
         return;
       }
-      var h = btn.querySelector("h3, h2");
-      var title = h ? tmtStripHtml(h.textContent) : "";
       if (btn.classList.contains("bought")) {
         gpHaptic("select");
-        var rawB = tmtStripHtml(btn.textContent);
-        var effM = rawB.match(/(当前[:：]\s*[^价\s]+|Currently:\s*[^C\s]+)/);
-        paToast("✓ " + (title || (isZh ? "已购买" : "Owned")) + (effM ? " · " + effM[1] : ""), "note");
-      } else if (btn.classList.contains("locked") || btn.classList.contains("plocked")) {
+        return;
+      }
+      if (btn.classList.contains("locked") || btn.classList.contains("plocked")) {
         gpHaptic("reject");
-        paTriggerAnim(btn, "pa-shake", 260);
+        paTriggerAnim(btn, "pa-shake", 220);
         var costEl = btn.querySelector(".pa-tmt-cost-line");
         var costTxt = costEl ? tmtStripHtml(costEl.textContent) : "";
         paToast((isZh ? "资源不足" : "Not enough") + (costTxt ? " · " + costTxt : ""), "warn");
@@ -967,11 +1335,10 @@
         setTimeout(function () {
           if (btn.classList.contains("bought") || (btn.textContent || "") !== prevTxt) {
             gpHaptic("confirm");
-            paTriggerAnim(btn, "pa-flash-ok", 280);
-            paToast((isZh ? "已购买 · " : "Bought · ") + (title || ""), "ok");
+            paTriggerAnim(btn, "pa-flash-ok", 180);
           }
-          try { syncTmtMobile(); } catch (_) {}
-        }, 45);
+          scheduleTmtSync();
+        }, 20);
       }
     }, true);
   }
@@ -980,20 +1347,30 @@
     if (!document.body) return;
     initPressFeedback();
     initTmtTapFeedback();
+    wrapTmtHooks();
     syncTmtMobile();
+    var appEl = document.getElementById("app");
+    if (appEl && !window.__PA_TMT_OBS && typeof MutationObserver !== "undefined") {
+      var obs = new MutationObserver(function () {
+        scheduleTmtSync();
+      });
+      obs.observe(appEl, { childList: true, subtree: true });
+      window.__PA_TMT_OBS = obs;
+    }
     if (window.__PA_TMT_BOUND) return;
     window.__PA_TMT_BOUND = true;
     document.addEventListener("click", function () {
+      scheduleTmtSync();
       setTimeout(function () {
         if (typeof window.resizeCanvas === "function") {
           try { window.resizeCanvas(); } catch (_) {}
         }
-        try { syncTmtMobile(); } catch (_) {}
-      }, 45);
+        scheduleTmtSync();
+      }, 60);
     });
     window.__PA_TMT_TIMER = setInterval(function () {
       try { syncTmtMobile(); } catch (_) {}
-    }, 180);
+    }, 200);
   }
 
   function syncAdarkroom() {
@@ -1151,6 +1528,7 @@
 
   function initMobileSwitcher() {
     if (!mobileFit || !document.body) return;
+    if (slug === "gooboo") ensureGoobooDark();
     if (window.innerWidth > 760) return;
     if (slug === "adarkroom") {
       mountAdarkroomDpad();
@@ -1178,15 +1556,20 @@
         [["main", "文明"], ["res", "资源"], ["log", "日志"]],
         "main"
       );
-    } else if (slug === "prestige-tree" || slug === "god-tree" || slug === "gods-inc" || slug === "plant-tree") {
+    } else if (isTmtTreeSlug()) {
       initTmtMobile();
     }
   }
 
   document.addEventListener("DOMContentLoaded", function () {
     initMobileSwitcher();
-    setTimeout(initMobileSwitcher, 600);
-    setTimeout(initMobileSwitcher, 1800);
+    setTimeout(initMobileSwitcher, 400);
+    setTimeout(initMobileSwitcher, 1200);
+    if (slug === "gooboo" && mobileFit) {
+      setTimeout(ensureGoobooDark, 150);
+      setTimeout(ensureGoobooDark, 800);
+      setTimeout(ensureGoobooDark, 2000);
+    }
     if (slug === "cookieclicker" && mobileFit && window.innerWidth <= 760) {
       setTimeout(applyCookieClickerReset, 500);
       setTimeout(applyCookieClickerReset, 1500);

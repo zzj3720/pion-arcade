@@ -137,7 +137,12 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
             } else {
               "en"
             }
-            let injected = gp_core::inject_game_boot_html(html, slug, save_json, mobile_fit, lang)
+            let inline_css = if mobile_fit {
+              gp_read_text("adapters/_base.css") + "\n" + gp_read_text("adapters/" + slug + ".css")
+            } else {
+              ""
+            }
+            let injected = gp_core::inject_game_boot_html_with_css(html, slug, save_json, mobile_fit, lang, inline_css)
             emit(Ev::SiteAnswer(req_id, 200, "text/html; charset=utf-8", injected.to_bytes().to_imm()))
           }
         }

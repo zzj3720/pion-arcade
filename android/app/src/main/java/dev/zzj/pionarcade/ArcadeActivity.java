@@ -58,5 +58,7 @@ public final class ArcadeActivity extends MainActivity {
             android.util.Log.e("PionArcade", "Failed to set env vars", e);
         }
         super.onCreate(saved);
+        getWindow().getDecorView().setBackgroundColor(android.graphics.Color.BLACK);
+        dev.invar.PionDarkWebViewHook.install();
     }
 }
