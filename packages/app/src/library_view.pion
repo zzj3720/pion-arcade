@@ -85,9 +85,14 @@ fn build_update_banner(parent : view::View, model : AppModel) -> Unit {
         }
       }
       let sz_pfx = fn() {
-        match model.update_feed.get() {
-          Some(f) if f.size > 0L => gp_core::format_bytes(f.size.to_int()) + " · "
-          _ => ""
+        let dsz = model.update_delta_size.get()
+        if dsz > 0L {
+          "增量 " + gp_core::format_bytes(dsz.to_int()) + " · "
+        } else {
+          match model.update_feed.get() {
+            Some(f) if f.size > 0L => gp_core::format_bytes(f.size.to_int()) + " · "
+            _ => ""
+          }
         }
       }
       let tone = if phase == "ready" {
@@ -151,7 +156,7 @@ fn build_update_banner(parent : view::View, model : AppModel) -> Unit {
           ui::update_apply("增量游戏平台已更新至 " + ver)
         } else {
           match model.update_feed.get() {
-            Some(f) => ui::update_fetch(f.url, f.sha256, f.size.to_double(), f.file, true, "")
+            Some(f) => ui::update_fetch(f.url, f.sha256, f.size.to_double(), f.file, true, model.update_delta_json.get())
             None => ()
           }
         }
@@ -732,9 +737,7 @@ pub fn build_library_view(
               model.refreshing.set(true)
               let _ = worker.send(Cmd::RefreshCatalog(default_catalog_url))
               let vc = hostapi::app_version()
-              if vc > 0 {
-                let _ = worker.send(Cmd::CheckUpdate(default_update_feed_url, vc, true))
-              }
+              let _ = worker.send(Cmd::CheckUpdate(default_update_feed_url, vc, true))
             }
           })
           let _ = mobile_ui::IconButton(tr, icon="search", label="搜索游戏", on_press=fn() {

@@ -213,7 +213,7 @@ done < "$OUT/jars_list.txt"
   "$OUT/app_classes.jar" \
   "${mapfile_jars[@]}"
 
-echo "==> [6/6] Packaging, zipalign (16KB), and signing APK..."
+echo "==> [6/6] Deterministic JZlib repack (dev.invar.Delta), zipalign (16KB), and signing APK..."
 python3 - <<'PY' "$ROOT" "$OUT/res.apk" "$OUT/dex" "$OUT/unsigned.apk" "$BUNDLE_GAMES"
 import os, sys, zipfile
 
@@ -258,7 +258,8 @@ with zipfile.ZipFile(out_apk, "w", compression=zipfile.ZIP_DEFLATED, compresslev
     print(f"Packed {count} asset files (bundle_games={bundle_games}) into {out_apk}")
 PY
 
-"$BUILD_TOOLS/zipalign" -f -P 16 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
+java -cp "$OUT/classes" dev.invar.Delta repack "$OUT/unsigned.apk" "$OUT/repacked.apk"
+"$BUILD_TOOLS/zipalign" -f -P 16 4 "$OUT/repacked.apk" "$OUT/aligned.apk"
 
 if [[ ! -f "$KEYSTORE" ]]; then
   KEYSTORE="$OUT/pion-arcade.keystore"
@@ -275,11 +276,44 @@ fi
   --ks-pass pass:android \
   --key-pass pass:android \
   --ks-key-alias androiddebugkey \
+  --v1-signing-enabled false \
   --v2-signing-enabled true \
   --v3-signing-enabled true \
   --out "$FINAL_APK" \
   "$OUT/aligned.apk"
 
-python3 "$ROOT/tools/make_update_feed.py" "$FINAL_APK" "$OUT/latest.json"
-ls -lh "$FINAL_APK" "$OUT/latest.json"
+ADAPTERS_META="$(python3 "$ROOT/tools/make_adapters_pack.py" "$OUT")"
+ADAPTERS_REV="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["rev"])' "$ADAPTERS_META")"
+ADAPTERS_ZIP="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["path"])' "$ADAPTERS_META")"
+echo "Built adapters pack: $ADAPTERS_META"
+
+FEED_ARGS=(--adapters "${ADAPTERS_REV}:${ADAPTERS_ZIP}")
+if [[ -n "${DELTA_BASES:-}" ]]; then
+  FINAL_SHA="$(shasum -a 256 "$FINAL_APK" | awk '{print $1}')"
+  for spec in $DELTA_BASES; do
+    BASE_CODE="${spec%%:*}"
+    BASE_APK="${spec#*:}"
+    if [[ ! -f "$BASE_APK" ]]; then
+      echo "ERROR: delta base APK not found: $BASE_APK" >&2
+      exit 1
+    fi
+    DELTA_FILE="$OUT/pion-arcade-v${VERSION_NAME}-from-${BASE_CODE}.delta"
+    VERIFY_APK="$OUT/delta-verify-${BASE_CODE}.apk"
+    echo "==> Making SFDELTA1 delta from versionCode=${BASE_CODE} ($BASE_APK)..."
+    node "$ROOT/tools/delta.ts" make --old-apk "$BASE_APK" --new "$FINAL_APK" --out "$DELTA_FILE" --deflate-check none
+    echo "==> Verifying delta via dev.invar.Delta apply..."
+    java -cp "$OUT/classes" dev.invar.Delta apply "$BASE_APK" "$DELTA_FILE" "$VERIFY_APK"
+    MADE_SHA="$(shasum -a 256 "$VERIFY_APK" | awk '{print $1}')"
+    rm -f "$VERIFY_APK"
+    if [[ "$MADE_SHA" != "$FINAL_SHA" ]]; then
+      echo "ERROR: delta round-trip SHA-256 mismatch! made=$MADE_SHA want=$FINAL_SHA" >&2
+      exit 1
+    fi
+    echo "    VERIFIED delta SHA-256 match ($MADE_SHA) -> $(ls -lh "$DELTA_FILE" | awk '{print $5, $9}')"
+    FEED_ARGS+=(--delta "${BASE_CODE}:${DELTA_FILE}")
+  done
+fi
+
+python3 "$ROOT/tools/make_update_feed.py" "$FINAL_APK" "$OUT/latest.json" "${FEED_ARGS[@]}"
+ls -lh "$FINAL_APK" "$ADAPTERS_ZIP" "$OUT/latest.json"
 echo "APK BUILD DONE: $FINAL_APK"

@@ -24,6 +24,12 @@ extern "C" fn c_gp_install_game_zip(
   slug_ptr : Ptr, slug_len : Int64,
   sha_ptr : Ptr, sha_len : Int64,
 ) -> Int = "gp_install_game_zip"
+extern "C" fn c_gp_install_adapters_zip(
+  zip_ptr : Ptr, zip_len : Int64,
+  sha_ptr : Ptr, sha_len : Int64,
+) -> Int = "gp_install_adapters_zip"
+extern "C" fn c_gp_clear_override() -> Int = "gp_clear_override"
+extern "C" fn c_gp_read_builtin_raw(rel_ptr : Ptr, rel_len : Int64, out_len : Ptr) -> Ptr = "gp_read_builtin_raw"
 extern "C" fn c_gp_remove_game(slug_ptr : Ptr, slug_len : Int64) -> Int = "gp_remove_game"
 extern "C" fn c_gp_list_installed_raw(out_len : Ptr) -> Ptr = "gp_list_installed_raw"
 
@@ -117,6 +123,29 @@ pub fn gp_install_game_zip(zip_path : String, slug : String, expected_sha256 : S
     str_data_ptr(slug), slug.length().to_int64(),
     str_data_ptr(expected_sha256), expected_sha256.length().to_int64(),
   )
+}
+
+pub fn gp_install_adapters_zip(zip_path : String, expected_sha256 : String) -> Int {
+  c_gp_install_adapters_zip(
+    str_data_ptr(zip_path), zip_path.length().to_int64(),
+    str_data_ptr(expected_sha256), expected_sha256.length().to_int64(),
+  )
+}
+
+pub fn gp_clear_override() -> Bool {
+  c_gp_clear_override() == 0
+}
+
+pub fn gp_read_builtin_text(rel : String) -> String {
+  let len_box : FixedArray[Int64] = FixedArray::make(1, 0L)
+  let p = c_gp_read_builtin_raw(str_data_ptr(rel), rel.length().to_int64(), array_data_ptr(len_box))
+  if ptr_is_null(p) {
+    return ""
+  }
+  let n = len_box[0].to_int()
+  let b = if n > 0 { bytes_from_ptr(p, n) } else { "".to_bytes() }
+  c_gp_raw_free(p)
+  if n > 0 { b.to_string() } else { "" }
 }
 
 pub fn gp_remove_game(slug : String) -> Bool {

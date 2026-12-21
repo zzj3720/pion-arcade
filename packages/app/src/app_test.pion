@@ -131,7 +131,10 @@ test "android safe area bars, full-screen player, non-zero webview, loading stag
     sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     size: 10500000L,
     notes: "invar-mobile OLED redesign",
+    deltas: [],
+    adapters: None,
   }))
+  model.update_delta_size.set(420000L)
   t.tells_update("{\"phase\":\"ready\",\"percent\":100,\"error\":\"\",\"file\":\"pion-arcade-v2.0.0.apk\",\"away\":true}")
   let _ = t.frames(30, ms=16.0)
   mobile_audit::assert_mobile_native(t, label="update banner", android=true)

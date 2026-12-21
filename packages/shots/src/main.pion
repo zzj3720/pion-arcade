@@ -129,6 +129,8 @@ pub fn main(world : World) -> Int {
     sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     size: 10500000L,
     notes: "invar-mobile OLED redesign",
+    deltas: [],
+    adapters: None,
   }))
   if !film::picture(
     fn(root : view::View) {

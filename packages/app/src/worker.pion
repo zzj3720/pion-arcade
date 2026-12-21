@@ -31,7 +31,8 @@ pub enum Ev {
   GameUninstalled(String, String)                // slug, installed_csv
   DownloadFailed(String, String)                 // slug, err
   CatalogRefreshed(String, Bool, String)         // cat_json, ok, msg
-  UpdateFound(String, Int, String, String, String, Int64, String, Bool) // version, code, file, url, sha256, size, notes, force_now
+  UpdateFound(String, Int, String, String, String, Int64, String, String, Int64, Bool) // version, code, file, url, sha256, size, notes, delta_json, delta_size, force_now
+  AdaptersUpdated(Int, Bool)                     // rev, notify
   UpdateUpToDate(Bool, String)                   // notify, msg
 }
 
@@ -58,6 +59,11 @@ pub fn load_boot_state(
   let _ = gp_init(zip_path, prefix, assets_dir, data_dir)
   let _ = gp_mkdir(data_dir + "/saves")
   let _ = gp_mkdir(data_dir + "/installed/games")
+  let builtin_rev = gp_core::parse_adapters_rev(gp_read_builtin_text("adapters/version.json"))
+  let override_rev = gp_core::parse_adapters_rev(gp_read_file_text(data_dir + "/override/adapters/version.json"))
+  if override_rev > 0 && builtin_rev >= override_rev {
+    let _ = gp_clear_override()
+  }
   let mut thumbs_dir = if assets_dir != "" { assets_dir + "/thumbs" } else { data_dir + "/cache/thumbs" }
   if zip_path != "" {
     let dest = data_dir + "/cache/thumbs"
@@ -70,6 +76,12 @@ pub fn load_boot_state(
   let installed_csv = gp_list_installed_csv()
   let msg = if cat_json == "" { "catalog.json missing" } else { "ok" }
   (cat_json, st_json, thumbs_dir, installed_csv, msg)
+}
+
+fn current_adapters_rev(data_dir : String) -> Int {
+  let b = gp_core::parse_adapters_rev(gp_read_builtin_text("adapters/version.json"))
+  let o = gp_core::parse_adapters_rev(gp_read_file_text(data_dir + "/override/adapters/version.json"))
+  if o > b { o } else { b }
 }
 
 fn configure_req(req : fetch::Request, use_sys_proxy : Bool) -> Unit {
@@ -239,10 +251,6 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
       }
     }
     Cmd::CheckUpdate(url, current_code, force_now) => {
-      if current_code <= 0 {
-        emit(Ev::UpdateUpToDate(false, ""))
-        return
-      }
       let req = fetch::request("GET", url)
       configure_req(req, paths.use_sys_proxy)
       match fetch::send(world, req) {
@@ -251,10 +259,34 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
             let txt = fetch::text(resp)
             match gp_core::parse_update_feed(txt) {
               Some(f) => {
-                if gp_core::is_newer_update(f, current_code) {
-                  emit(Ev::UpdateFound(f.version, f.version_code, f.file, f.url, f.sha256, f.size, f.notes, force_now))
+                if current_code > 0 && gp_core::is_newer_update(f, current_code) {
+                  let (delta_json, delta_size) = gp_core::find_delta_for(f, current_code)
+                  emit(Ev::UpdateFound(f.version, f.version_code, f.file, f.url, f.sha256, f.size, f.notes, delta_json, delta_size, force_now))
                 } else {
-                  emit(Ev::UpdateUpToDate(force_now, "当前已是最新版本"))
+                  let mut did_adapters = false
+                  match gp_core::needs_adapters_update(f, current_adapters_rev(paths.data_dir)) {
+                    Some(af) => {
+                      let tmp_dir = paths.data_dir + "/tmp"
+                      let _ = gp_mkdir(tmp_dir)
+                      let tmp_zip = tmp_dir + "/adapters.zip"
+                      let areq = fetch::request("GET", af.url)
+                      configure_req(areq, paths.use_sys_proxy)
+                      match fetch::download(world, areq, tmp_zip, fn(_r : Int64, _t : Int64) { () }) {
+                        Ok(aresp) if aresp.status >= 200 && aresp.status < 300 => {
+                          let n = gp_install_adapters_zip(tmp_zip, af.sha256)
+                          if n >= 2 {
+                            did_adapters = true
+                            emit(Ev::AdaptersUpdated(af.rev, force_now))
+                          }
+                        }
+                        _ => gp_unlink(tmp_zip)
+                      }
+                    }
+                    None => ()
+                  }
+                  if !did_adapters && force_now && current_code > 0 {
+                    emit(Ev::UpdateUpToDate(true, "当前已是最新版本"))
+                  }
                 }
               }
               None => emit(Ev::UpdateUpToDate(false, ""))

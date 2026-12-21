@@ -38,9 +38,7 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
         model.booted.set(true)
         model.state_rev.set(model.state_rev.get() + 1)
         let vc = hostapi::app_version()
-        if vc > 0 {
-          let _ = worker.send(Cmd::CheckUpdate(default_update_feed_url, vc, false))
-        }
+        let _ = worker.send(Cmd::CheckUpdate(default_update_feed_url, vc, false))
       }
       Ev::SiteAnswer(req_id, status, ctype, body) => {
         match model.pending_replies.get(req_id) {
@@ -113,10 +111,17 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
         }
         model.show_toast(msg)
       }
-      Ev::UpdateFound(version, version_code, file, url, sha256, size, notes, force_now) => {
-        model.update_feed.set(Some(gp_core::UpdateFeed::{ version, version_code, file, url, sha256, size, notes }))
+      Ev::UpdateFound(version, version_code, file, url, sha256, size, notes, delta_json, delta_size, force_now) => {
+        model.update_feed.set(Some(gp_core::UpdateFeed::{ version, version_code, file, url, sha256, size, notes, deltas: [], adapters: None }))
+        model.update_delta_json.set(delta_json)
+        model.update_delta_size.set(delta_size)
         model.update_dismissed.set(false)
-        ui::update_fetch(url, sha256, size.to_double(), file, force_now, "")
+        ui::update_fetch(url, sha256, size.to_double(), file, force_now, delta_json)
+      }
+      Ev::AdaptersUpdated(rev, notify) => {
+        if notify {
+          model.show_toast("游戏适配已热更新 (r\{rev})")
+        }
       }
       Ev::UpdateUpToDate(notify, msg) => {
         if notify && msg != "" {

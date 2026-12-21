@@ -1,6 +1,23 @@
-// Pure-Pion Android self-update feed parser, validator, and host status model (zero UI/IO).
+// Pure-Pion Android self-update feed parser, delta selector, adapters hot-update model, and host status model (zero UI/IO).
 
 import "codec"
+import "collections"
+
+pub struct DeltaEntry {
+  pub from_code : Int
+  pub url : String
+  pub sha256 : String
+  pub size : Int64
+  pub makes_sha256 : String
+  pub makes_size : Int64
+}
+
+pub struct AdaptersFeed {
+  pub rev : Int
+  pub url : String
+  pub sha256 : String
+  pub size : Int64
+}
 
 pub struct UpdateFeed {
   pub version : String
@@ -10,6 +27,8 @@ pub struct UpdateFeed {
   pub sha256 : String
   pub size : Int64
   pub notes : String
+  pub deltas : Array[DeltaEntry]
+  pub adapters : Option[AdaptersFeed]
 }
 
 pub struct UpdateStatus {
@@ -18,6 +37,8 @@ pub struct UpdateStatus {
   pub error : String
   pub file : String
 }
+
+let release_dl_prefix : String = "https://github.com/zzj3720/pion-arcade/releases/download/"
 
 pub fn is_lower_hex64(s : String) -> Bool {
   if s.length() != 64 {
@@ -46,6 +67,98 @@ pub fn is_safe_apk_filename(s : String) -> Bool {
   true
 }
 
+pub fn is_safe_delta_url(s : String) -> Bool {
+  if s == "" || !s.ends_with(".delta") {
+    return false
+  }
+  if s.starts_with(release_dl_prefix) {
+    return !s.contains("\\") && !s.contains("..")
+  }
+  !s.contains("/") && !s.contains("\\") && !s.contains("..")
+}
+
+fn parse_pos_int(s : String) -> Int {
+  if s == "" {
+    return 0
+  }
+  let mut acc = 0
+  let n = s.length()
+  let mut i = 0
+  while i < n {
+    let cu = s.code_unit_at(i).to_int()
+    if cu < 48 || cu > 57 {
+      return 0
+    }
+    if acc > 200000000 {
+      return 0
+    }
+    acc = acc * 10 + (cu - 48)
+    i += 1
+  }
+  acc
+}
+
+fn parse_deltas(
+  root_m : collections::OrderedMap[String, codec::Json],
+  feed_sha256 : String,
+  feed_size : Int64,
+) -> Array[DeltaEntry] {
+  let out : Array[DeltaEntry] = []
+  let dm = match root_m.get("deltas") {
+    Some(codec::Json::Object(o)) => o
+    _ => return out
+  }
+  let it = collections::ordered_map_iter_lazy(dm)
+  while true {
+    match (it.next)() {
+      Some((k, v)) => {
+        let from_code = parse_pos_int(k)
+        match v {
+          codec::Json::Object(em) if from_code > 0 => {
+            let url = json_str(em, "url")
+            let sha256 = json_str(em, "sha256")
+            let size = json_num(em, "size").to_int64()
+            let makes_sha256 = json_str(em, "makes_sha256")
+            let makes_size = json_num(em, "makes_size").to_int64()
+            let valid = is_safe_delta_url(url) &&
+              is_lower_hex64(sha256) &&
+              size > 0L && size < feed_size &&
+              makes_sha256 == feed_sha256 &&
+              makes_size == feed_size
+            if valid {
+              out.push(DeltaEntry::{ from_code, url, sha256, size, makes_sha256, makes_size })
+            }
+          }
+          _ => ()
+        }
+      }
+      None => break
+    }
+  }
+  out
+}
+
+fn parse_adapters(root_m : collections::OrderedMap[String, codec::Json]) -> Option[AdaptersFeed] {
+  let am = match root_m.get("adapters") {
+    Some(codec::Json::Object(o)) => o
+    _ => return None
+  }
+  let rev = json_int(am, "rev")
+  let url = json_str(am, "url")
+  let sha256 = json_str(am, "sha256")
+  let size = json_num(am, "size").to_int64()
+  if rev <= 0 || size <= 0L || size > 5242880L {
+    return None
+  }
+  if !url.starts_with(release_dl_prefix) || !url.ends_with(".zip") || url.contains("\\") || url.contains("..") {
+    return None
+  }
+  if !is_lower_hex64(sha256) {
+    return None
+  }
+  Some(AdaptersFeed::{ rev, url, sha256, size })
+}
+
 pub fn parse_update_feed(text : String) -> Option[UpdateFeed] {
   if text == "" {
     return None
@@ -71,17 +184,60 @@ pub fn parse_update_feed(text : String) -> Option[UpdateFeed] {
   if !is_safe_apk_filename(file) {
     return None
   }
-  if !url.starts_with("https://github.com/zzj3720/pion-arcade/releases/download/") {
+  if !url.starts_with(release_dl_prefix) {
     return None
   }
   if !is_lower_hex64(sha256) {
     return None
   }
-  Some(UpdateFeed::{ version, version_code, file, url, sha256, size, notes })
+  let deltas = parse_deltas(m, sha256, size)
+  let adapters = parse_adapters(m)
+  Some(UpdateFeed::{ version, version_code, file, url, sha256, size, notes, deltas, adapters })
 }
 
 pub fn is_newer_update(feed : UpdateFeed, current_code : Int) -> Bool {
   current_code > 0 && feed.version_code > current_code
+}
+
+pub fn find_delta_for(feed : UpdateFeed, current_code : Int) -> (String, Int64) {
+  if current_code <= 0 {
+    return ("", 0L)
+  }
+  for d in feed.deltas {
+    if d.from_code == current_code {
+      let om : collections::OrderedMap[String, codec::Json] = collections::OrderedMap::new()
+      om.set("url", codec::Json::string(d.url))
+      om.set("sha256", codec::Json::string(d.sha256))
+      om.set("size", codec::Json::number(d.size.to_double()))
+      om.set("makes_sha256", codec::Json::string(d.makes_sha256))
+      om.set("makes_size", codec::Json::number(d.makes_size.to_double()))
+      return (codec::Json::Object(om).stringify(), d.size)
+    }
+  }
+  ("", 0L)
+}
+
+pub fn parse_adapters_rev(json_text : String) -> Int {
+  if json_text == "" {
+    return 0
+  }
+  let root = match codec::parse_json(json_text) {
+    Ok(v) => v
+    Err(_) => return 0
+  }
+  let m = match root {
+    codec::Json::Object(o) => o
+    _ => return 0
+  }
+  let r = json_int(m, "rev")
+  if r > 0 { r } else { 0 }
+}
+
+pub fn needs_adapters_update(feed : UpdateFeed, effective_rev : Int) -> Option[AdaptersFeed] {
+  match feed.adapters {
+    Some(a) if a.rev > effective_rev => Some(a)
+    _ => None
+  }
 }
 
 pub fn parse_host_update_state(json_text : String) -> UpdateStatus {

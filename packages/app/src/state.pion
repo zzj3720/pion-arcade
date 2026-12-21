@@ -65,8 +65,10 @@ pub struct AppModel {
   pub dl_error : signals::Signal[String]
   pub refreshing : signals::Signal[Bool]
 
-  // App self-update state (Invar Updates.java + latest.json)
+  // App self-update state (Invar Updates.java + latest.json + SFDELTA1 delta)
   pub update_feed : signals::Signal[Option[gp_core::UpdateFeed]]
+  pub update_delta_json : signals::Signal[String]
+  pub update_delta_size : signals::Signal[Int64]
   pub update_dismissed : signals::Signal[Bool]
 
   // Boot handshake (ensures Cmd::Boot fires strictly after worker.bind)
@@ -119,6 +121,8 @@ pub fn AppModel::new() -> AppModel {
     dl_error: signals::signal(""),
     refreshing: signals::signal(false),
     update_feed: signals::signal_by(None, same=fn(_a, _b) { false }),
+    update_delta_json: signals::signal(""),
+    update_delta_size: signals::signal(0L),
     update_dismissed: signals::signal(false),
     boot_args: None,
     boot_sent: false,

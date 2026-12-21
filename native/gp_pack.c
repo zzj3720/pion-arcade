@@ -897,6 +897,174 @@ int32_t gp_install_game_zip(const char *zip_ptr, int64_t zip_len,
   return rc;
 }
 
+static int is_allowed_adapter_entry(const char *name) {
+  if (!is_safe_zip_rel(name)) return 0;
+  if (strcmp(name, "__gp_shim.js") == 0) return 1;
+  if (strcmp(name, "adapters/version.json") == 0) return 1;
+  if (strncmp(name, "adapters/", 9) != 0) return 0;
+  const char *f = name + 9;
+  size_t fl = strlen(f);
+  if (fl <= 4 || strcmp(f + fl - 4, ".css") != 0) return 0;
+  for (size_t i = 0; i < fl - 4; i++) {
+    unsigned char c = (unsigned char)f[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_')) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+static uint8_t *gp_read_builtin_c(const char *rel_raw, size_t *out_len) {
+  *out_len = 0;
+  char rel[1024];
+  if (sanitize_rel(rel_raw, rel, sizeof(rel)) != 0) return NULL;
+  if (g_assets_dir) {
+    char path[2048];
+    if (snprintf(path, sizeof(path), "%s/%s", g_assets_dir, rel) < (int)sizeof(path)) {
+      uint8_t *b = read_file_c(path, out_len);
+      if (b) return b;
+    }
+  }
+  const GpZipEntry *e = find_entry(rel);
+  if (e) {
+    return read_zip_entry(e, out_len);
+  }
+  return NULL;
+}
+
+int32_t gp_install_adapters_zip_c(const char *zip_path, const char *expected_sha) {
+  if (!g_data_dir || !g_data_dir[0] || !zip_path || !zip_path[0]) {
+    return -1;
+  }
+  if (!expected_sha || strlen(expected_sha) != 64) {
+    unlink(zip_path);
+    return -2;
+  }
+  char actual[65];
+  if (sha256_file_hex(zip_path, actual) != 0 || !hex_eq_ci(actual, expected_sha)) {
+    unlink(zip_path);
+    return -2;
+  }
+  int zfd = -1;
+  GpZipEntry *entries = NULL;
+  size_t count = 0;
+  if (parse_zip_fd(zip_path, NULL, &zfd, &entries, &count) != 0 || count == 0) {
+    free_zip_table(entries, count);
+    if (zfd >= 0) close(zfd);
+    unlink(zip_path);
+    return -3;
+  }
+
+  char staging[1792];
+  char target[1792];
+  char old_bak[1792];
+  if (snprintf(staging, sizeof(staging), "%s/override.staging", g_data_dir) >= (int)sizeof(staging) ||
+      snprintf(target, sizeof(target), "%s/override", g_data_dir) >= (int)sizeof(target) ||
+      snprintf(old_bak, sizeof(old_bak), "%s/override.old", g_data_dir) >= (int)sizeof(old_bak)) {
+    free_zip_table(entries, count);
+    close(zfd);
+    unlink(zip_path);
+    return -4;
+  }
+  rm_rf_c(staging);
+  if (mkdir_p_c(staging) != 0) {
+    free_zip_table(entries, count);
+    close(zfd);
+    unlink(zip_path);
+    return -5;
+  }
+
+  int32_t extracted = 0;
+  int bad = 0;
+  for (size_t i = 0; i < count; i++) {
+    const GpZipEntry *e = &entries[i];
+    if (!is_allowed_adapter_entry(e->name)) {
+      bad = 1;
+      break;
+    }
+    char out_path[2048];
+    if (snprintf(out_path, sizeof(out_path), "%s/%s", staging, e->name) >= (int)sizeof(out_path)) {
+      bad = 1;
+      break;
+    }
+    size_t ulen = 0;
+    uint8_t *buf = read_zip_entry_fd(zfd, e, &ulen);
+    if (!buf) {
+      bad = 1;
+      break;
+    }
+    int wrc = write_file_direct_c(out_path, buf, ulen);
+    free(buf);
+    if (wrc != 0) {
+      bad = 1;
+      break;
+    }
+    extracted++;
+  }
+  free_zip_table(entries, count);
+  close(zfd);
+
+  char shim_p[2048], base_p[2048];
+  struct stat st1, st2;
+  int ok_req = (snprintf(shim_p, sizeof(shim_p), "%s/__gp_shim.js", staging) < (int)sizeof(shim_p) &&
+                snprintf(base_p, sizeof(base_p), "%s/adapters/_base.css", staging) < (int)sizeof(base_p) &&
+                stat(shim_p, &st1) == 0 && S_ISREG(st1.st_mode) &&
+                stat(base_p, &st2) == 0 && S_ISREG(st2.st_mode));
+  if (bad || extracted < 2 || !ok_req) {
+    rm_rf_c(staging);
+    unlink(zip_path);
+    return -3;
+  }
+  rm_rf_c(old_bak);
+  struct stat tst;
+  int had_old = (stat(target, &tst) == 0);
+  if (had_old && rename(target, old_bak) != 0) {
+    rm_rf_c(staging);
+    unlink(zip_path);
+    return -6;
+  }
+  if (rename(staging, target) != 0) {
+    if (had_old) rename(old_bak, target);
+    rm_rf_c(staging);
+    unlink(zip_path);
+    return -6;
+  }
+  if (had_old) rm_rf_c(old_bak);
+  unlink(zip_path);
+  return extracted;
+}
+
+int32_t gp_install_adapters_zip(const char *zip_ptr, int64_t zip_len,
+                                const char *sha_ptr, int64_t sha_len) {
+  char *zp = dup_range(zip_ptr, zip_len);
+  char *sh = dup_range(sha_ptr, sha_len);
+  int32_t rc = gp_install_adapters_zip_c(zp, sh);
+  free(zp); free(sh);
+  return rc;
+}
+
+int32_t gp_clear_override_c(void) {
+  if (!g_data_dir || !g_data_dir[0]) return 0;
+  char target[1792];
+  if (snprintf(target, sizeof(target), "%s/override", g_data_dir) >= (int)sizeof(target)) {
+    return -1;
+  }
+  return rm_rf_c(target);
+}
+
+int32_t gp_clear_override(void) {
+  return gp_clear_override_c();
+}
+
+void *gp_read_builtin_raw(const char *rel_ptr, int64_t rel_len, int64_t *out_len) {
+  char *r = dup_range(rel_ptr, rel_len);
+  size_t len = 0;
+  uint8_t *buf = gp_read_builtin_c(r, &len);
+  free(r);
+  if (out_len) *out_len = (int64_t)len;
+  return (void *)buf;
+}
+
 int32_t gp_remove_game_c(const char *slug) {
   if (!g_data_dir || !g_data_dir[0] || !is_valid_slug(slug)) return -1;
   char target[2048];
