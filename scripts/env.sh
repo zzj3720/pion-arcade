@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-PA_ROOT="/Users/zuozijian/.stillfail/sessions/chat/c-c0dbd804fe5b2526e13c141b1be9c6c5/workspace/pion-arcade"
+_ENV_SRC="${BASH_SOURCE[0]:-${(%):-%x}}"
+PA_ROOT="$(cd "$(dirname "$_ENV_SRC")/.." && pwd)"
 export PIONC="$PA_ROOT/.pion/out/pionc2"
 export PION_QBE="$PA_ROOT/.pion/out/qbe"
 export PION_RT_LIB="$PA_ROOT/.pion/out/libpionrt.a"

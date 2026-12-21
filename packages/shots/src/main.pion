@@ -36,7 +36,7 @@ fn make_demo_model(
 pub fn main(world : World) -> Int {
   host::install()
   let assets_dir = "assets"
-  let thumbs_dir = "/Users/zuozijian/.stillfail/sessions/chat/c-c0dbd804fe5b2526e13c141b1be9c6c5/workspace/pion-arcade/assets/thumbs"
+  let thumbs_dir = gp_app::gp_abspath("assets/thumbs")
   let _ = gp_app::gp_init("", "assets", assets_dir, "out/shots_data")
   let cat_json = gp_app::gp_read_text("catalog.json")
   if cat_json == "" {

@@ -299,10 +299,11 @@ pub fn build_overlay_drawer(
       })
 
       panel.box(fn(frow : view::View) {
-        frow.rigid().row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between).gap(10.0)
+        frow.rigid().row(true).align_items(view::Along::Middle).gap(8.0)
         frow.box(fn(rl : view::View) {
-          rl.rigid().height(36.0).padding((14.0, 0.0, 14.0, 0.0)).radius(7.0)
-            .ground(col_chip).edge((1.0, col_border))
+          rl.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
+            .height(36.0).padding((10.0, 0.0, 10.0, 0.0)).radius(8.0)
+            .ground(col_chip).edge((1.0, col_border_hi))
             .on_press(fn() {
               match model.active_nv {
                 Some(nv) => {
@@ -313,13 +314,14 @@ pub fn build_overlay_drawer(
               }
               model.overlay_open.set(false)
             })
-            .words("重新加载", look=look_at(12.0, weight=600, line=15.0))
+            .words("重新加载", look=look_at(12.5, weight=600, line=16.0))
             .words_centered(true).words_middle(true)
-            .ink(col_ink_2)
+            .ink(col_ink)
         })
         frow.box(fn(rs : view::View) {
-          rs.rigid().height(36.0).padding((14.0, 0.0, 14.0, 0.0)).radius(7.0)
-            .ground(col_danger_bg).edge((1.0, 0x6E3138FFL))
+          rs.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
+            .height(36.0).padding((10.0, 0.0, 10.0, 0.0)).radius(8.0)
+            .ground(col_danger_bg).edge((1.0, 0x8A3B44FFL))
             .on_press(fn() {
               if model.confirm_reset.get() {
                 model.confirm_reset.set(false)
@@ -334,7 +336,7 @@ pub fn build_overlay_drawer(
                 model.confirm_reset.set(true)
               }
             })
-            .words(fn() { if model.confirm_reset.get() { "再次点击确认清空" } else { "重置存档" } }, look=look_at(12.0, weight=600, line=15.0))
+            .words(fn() { if model.confirm_reset.get() { "再次点击确认清空" } else { "重置存档" } }, look=look_at(12.5, weight=600, line=16.0))
             .words_centered(true).words_middle(true)
             .ink(col_danger_ink)
         })

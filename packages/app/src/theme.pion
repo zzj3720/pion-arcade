@@ -35,8 +35,8 @@ pub let col_installed : Int64   = 0x8ED9A0FFL
 pub let col_en_bg : Int64       = 0x232A38FFL
 pub let col_en_ink : Int64      = 0xB6C1D4FFL
 pub let col_star_on : Int64     = 0xF4C44EFFL
-pub let col_danger_bg : Int64   = 0x3B1F23FFL
-pub let col_danger_ink : Int64  = 0xFF8C82FFL
+pub let col_danger_bg : Int64   = 0x451D22FFL
+pub let col_danger_ink : Int64  = 0xFFA8A0FFL
 pub let col_badge_dark : Int64  = 0x0E1117D8L
 
 // Restrained tier stamp colors

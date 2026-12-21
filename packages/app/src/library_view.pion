@@ -110,7 +110,7 @@ fn secondary_btn(
       .padding((pad_x, 0.0, pad_x, 0.0))
       .radius(8.0)
       .ground(if danger { col_danger_bg } else { col_raised })
-      .edge((1.0, if danger { 0x6E3138FFL } else { col_border_hi }))
+      .edge((1.0, if danger { 0x8A3B44FFL } else { col_border_hi }))
       .on_press(on_press)
       .words(label, look=look_at(12.5, weight=600, line=16.0))
       .words_centered(true).words_middle(true)
@@ -243,7 +243,7 @@ fn build_masthead(
               if !model.playable_only.get() {
                 "· \{all_n} 款全榜"
               } else {
-                "· \{inst_n} 已装"
+                "· 已安装 \{inst_n} 款"
               }
             }
           }, look=look_at(9.5, weight=500, line=12.0, tabular=true, max_lines=1))
@@ -657,12 +657,11 @@ fn build_filter_bar(parent : view::View, model : AppModel) -> Unit {
     action_pill(drow, fn() { "中文" }, fn() { model.zh_only.get() }, fn() {
       model.zh_only.toggle()
     })
-    drow.box(fn(dv3 : view::View) { dv3.rigid().width(1.0).height(18.0).ground(col_divider) })
     action_pill(drow, fn() { "已安装" }, fn() { model.installed_only.get() }, fn() {
       model.installed_only.toggle()
     })
   })
-  // Mobile: 2 compact fully visible rows with clear high-contrast group dividers
+  // Mobile: 2 compact fully visible rows with clear group divider
   parent.show(is_mobile, fn(mblk : view::View) {
     mblk.rigid().gap(7.0)
     mblk.box(fn(r1 : view::View) {
@@ -686,7 +685,6 @@ fn build_filter_bar(parent : view::View, model : AppModel) -> Unit {
       action_pill(r2, fn() { "中文" }, fn() { model.zh_only.get() }, fn() {
         model.zh_only.toggle()
       }, pad_x=10.0, pad_y=4.5)
-      r2.box(fn(dv2 : view::View) { dv2.rigid().width(1.0).height(16.0).ground(col_divider) })
       action_pill(r2, fn() { "已安装" }, fn() { model.installed_only.get() }, fn() {
         model.installed_only.toggle()
       }, pad_x=10.0, pad_y=4.5)
@@ -893,53 +891,56 @@ fn build_detail_modal(
         .ground(col_card).edge((1.0, col_border_hi)).clips(true)
         .on_press(fn() { () }) // absorb tap inside modal
 
-      // Full-bleed hero artwork with centered floating drag handle on mobile & vertically-aligned top bar
-      modal.box(fn(art : view::View) {
-        art.rigid().height(178.0).clips(true).ground(0x0A0C10FFL)
-          .image(fn() {
-            match g_sig() {
-              Some(g) => model.thumb_src(g)
-              None => None
-            }
-          })
-          .image_covers(true)
-
-        art.show(is_mobile, fn(hb : view::View) {
-          hb.over(true, edges=(Some(0.0), Some(8.0), Some(0.0), None))
-            .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
-          hb.box(fn(pill : view::View) {
-            pill.rigid().width(40.0).height(4.0).radius(2.0).ground(0xFFFFFFB8L)
-          })
+      // Slim dedicated drag handle strip on mobile + inset rounded cover artwork (zero overlap, zero flat seam)
+      modal.show(is_mobile, fn(hstrip : view::View) {
+        hstrip.rigid().height(16.0).ground(col_card)
+          .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
+        hstrip.box(fn(bar : view::View) {
+          bar.rigid().width(36.0).height(4.0).radius(2.0).ground(col_border_hi)
         })
+      })
 
-        art.box(fn(top_bar : view::View) {
-          top_bar.over(true, edges=(Some(12.0), Some(18.0), Some(12.0), None))
-            .height(32.0).row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between)
+      modal.box(fn(art_wrap : view::View) {
+        art_wrap.rigid().padding((10.0, 0.0, 10.0, 0.0))
+        art_wrap.box(fn(art : view::View) {
+          art.rigid().height(166.0).radius(10.0).clips(true).ground(0x0A0C10FFL)
+            .image(fn() {
+              match g_sig() {
+                Some(g) => model.thumb_src(g)
+                None => None
+              }
+            })
+            .image_covers(true)
 
-          top_bar.box(fn(tl : view::View) {
-            tl.rigid().height(28.0).padding((10.0, 0.0, 10.0, 0.0)).radius(6.0)
-              .ground(fn() {
-                match g_sig() { Some(g) => tier_bg(g.tier), None => col_raised }
-              })
-              .words(fn() {
-                match g_sig() { Some(g) => gp_core::tier_label(g.tier), None => "" }
-              }, look=look_at(11.5, weight=700, line=14.0))
-              .words_centered(true).words_middle(true)
-              .ink(fn() {
-                match g_sig() { Some(g) => tier_ink(g.tier), None => col_ink }
-              })
-          })
+          art.box(fn(top_bar : view::View) {
+            top_bar.over(true, edges=(Some(10.0), Some(10.0), Some(10.0), None))
+              .height(30.0).row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between)
 
-          top_bar.box(fn(cls : view::View) {
-            cls.rigid().width(30.0).height(30.0).radius(15.0)
-              .ground(0x181C24F2L).edge((1.0, 0xFFFFFF78L))
-              .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
-              .says(Some(view::said(view::Role::Button, label="关闭详情")))
-              .on_press(fn() {
-                model.confirm_reset.set(false)
-                model.detail_slug.set("")
-              })
-            icon_box(cls, model, fn() { "ui_close.png" }, 13.0)
+            top_bar.box(fn(tl : view::View) {
+              tl.rigid().height(28.0).padding((10.0, 0.0, 10.0, 0.0)).radius(6.0)
+                .ground(fn() {
+                  match g_sig() { Some(g) => tier_bg(g.tier), None => col_raised }
+                })
+                .words(fn() {
+                  match g_sig() { Some(g) => gp_core::tier_label(g.tier), None => "" }
+                }, look=look_at(11.5, weight=700, line=14.0))
+                .words_centered(true).words_middle(true)
+                .ink(fn() {
+                  match g_sig() { Some(g) => tier_ink(g.tier), None => col_ink }
+                })
+            })
+
+            top_bar.box(fn(cls : view::View) {
+              cls.rigid().width(30.0).height(30.0).radius(15.0)
+                .ground(0x181C24F2L).edge((1.0, 0xFFFFFF78L))
+                .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
+                .says(Some(view::said(view::Role::Button, label="关闭详情")))
+                .on_press(fn() {
+                  model.confirm_reset.set(false)
+                  model.detail_slug.set("")
+                })
+              icon_box(cls, model, fn() { "ui_close.png" }, 13.0)
+            })
           })
         })
       })
@@ -1235,30 +1236,29 @@ fn build_detail_modal(
               }, look=look_at(11.0, weight=400, line=14.5, max_lines=1)).ink(col_muted)
             })
             util_blk.box(fn(btns : view::View) {
-              btns.rigid().row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between).gap(10.0)
-              btns.box(fn(left_u : view::View) {
-                left_u.rigid()
-                left_u.show(fn() {
-                  match g_sig() {
-                    Some(g) => model.is_installed(g.slug)
-                    None => false
-                  }
-                }, fn(ub : view::View) {
-                  secondary_btn(
-                    ub,
-                    fn() { "卸载游戏" },
-                    fn() {
-                      match g_sig() {
-                        Some(g) => {
-                          let _ = worker.send(Cmd::UninstallGame(g.slug))
-                        }
-                        None => ()
+              btns.rigid().row(true).align_items(view::Along::Middle).gap(8.0)
+              btns.show(fn() {
+                match g_sig() {
+                  Some(g) => model.is_installed(g.slug)
+                  None => false
+                }
+              }, fn(ub : view::View) {
+                ub.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0).row(true)
+                secondary_btn(
+                  ub,
+                  fn() { "卸载游戏" },
+                  fn() {
+                    match g_sig() {
+                      Some(g) => {
+                        let _ = worker.send(Cmd::UninstallGame(g.slug))
                       }
-                    },
-                    height=36.0,
-                    pad_x=14.0,
-                  )
-                })
+                      None => ()
+                    }
+                  },
+                  fill_w=true,
+                  height=36.0,
+                  pad_x=10.0,
+                )
               })
               secondary_btn(
                 btns,
@@ -1277,8 +1277,9 @@ fn build_detail_modal(
                   }
                 },
                 danger=true,
+                fill_w=true,
                 height=36.0,
-                pad_x=14.0,
+                pad_x=10.0,
               )
             })
           })
@@ -1312,32 +1313,35 @@ pub fn build_library_view(
       build_spotlight(content, model, worker, on_launch)
       build_filter_bar(content, model)
 
-      // Results summary header (all filters already visible directly above)
+      // Results summary header (count beside title when filtered; compact clear CTA on far right)
       content.box(fn(res_hdr : view::View) {
         res_hdr.rigid().row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between).gap(8.0)
         res_hdr.box(fn(lt : view::View) {
           lt.rigid().words(fn() {
-            if !model.playable_only.get() {
+            let total = model.filtered_games().length()
+            if has_active_filter(model) {
+              "筛选结果 · 共 \{total} 款"
+            } else if !model.playable_only.get() {
               "130 款完整图鉴"
             } else if spotlight_visible(model) {
               "更多可玩游戏"
             } else {
               "筛选结果"
             }
-          }, look=look_at(14.5, weight=700, line=19.0))
+          }, look=look_at(14.5, weight=700, line=19.0, tabular=true))
             .ink(col_ink)
         })
         res_hdr.box(fn(rt_grp : view::View) {
-          rt_grp.rigid().row(true).align_items(view::Along::Middle).gap(12.0)
+          rt_grp.rigid().row(true).align_items(view::Along::Middle).gap(10.0)
           rt_grp.show(fn() { has_active_filter(model) }, fn(clr_all : view::View) {
-            clr_all.rigid().height(30.0).padding((11.0, 0.0, 11.0, 0.0)).radius(7.0)
+            clr_all.rigid().height(26.0).padding((9.0, 0.0, 9.0, 0.0)).radius(6.0)
               .ground(col_surface).edge((1.0, col_border_hi))
               .on_press(fn() { clear_filters(model) })
               .words("清除筛选", look=look_at(11.5, weight=600, line=14.5))
               .words_centered(true).words_middle(true)
               .ink(col_ink_2)
           })
-          rt_grp.box(fn(rt : view::View) {
+          rt_grp.show(fn() { !has_active_filter(model) }, fn(rt : view::View) {
             rt.rigid().words(fn() {
               let total = model.filtered_games().length()
               if spotlight_visible(model) && total > 1 {

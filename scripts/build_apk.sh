@@ -45,12 +45,14 @@ mkdir -p "$OUT/res-compiled" "$OUT/gen" "$OUT/classes" "$OUT/dex" "$OUT/jars"
   "$OUT/res-compiled/invar.zip"
 
 echo "==> [3/6] Gathering deduplicated runtime JARs..."
-python3 - <<'PY' "$ROOT" "$OUT/jars" "$OUT/jars_list.txt"
+COMPILE_JARS_DIR="$HOME/.cache/invar/android-compile-jars"
+python3 "$ROOT/deps/invar/scripts/fetch-android-compile-jars.py" --out "$COMPILE_JARS_DIR"
+python3 - <<'PY' "$ROOT" "$OUT/jars" "$OUT/jars_list.txt" "$COMPILE_JARS_DIR"
 import os, re, shutil, sys, zipfile
 
-root, out_dir, list_path = sys.argv[1], sys.argv[2], sys.argv[3]
+root, out_dir, list_path, cache_comp = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 m2 = os.path.expanduser("~/.cache/mbui-apk/m2")
-comp = os.path.join(root, "out/android/compile-jars")
+comp_dirs = [cache_comp, os.path.join(root, "out/android/compile-jars")]
 
 # Required runtime groups/artifacts for dev.invar.*
 WANT = {
@@ -133,16 +135,17 @@ if os.path.isdir(m2):
             found[key] = (ver, p, fn.endswith(".aar"))
 
 # Always include verified compile-jars (takes precedence for matching artifacts, esp. androidx.webkit)
-if os.path.isdir(comp):
-    for fn in os.listdir(comp):
-        if not fn.endswith(".jar"):
-            continue
-        m = re.match(r'^([^_]+)_(.+)-([0-9][^-]*)\.jar$', fn)
-        if not m:
-            continue
-        grp, art, ver = m.group(1), m.group(2), m.group(3)
-        key = f"{grp}:{art}"
-        found[key] = (ver, os.path.join(comp, fn), False)
+for comp in comp_dirs:
+    if os.path.isdir(comp):
+        for fn in os.listdir(comp):
+            if not fn.endswith(".jar"):
+                continue
+            m = re.match(r'^([^_]+)_(.+)-([0-9][^-]*)\.jar$', fn)
+            if not m:
+                continue
+            grp, art, ver = m.group(1), m.group(2), m.group(3)
+            key = f"{grp}:{art}"
+            found[key] = (ver, os.path.join(comp, fn), False)
 
 jars = []
 for key in sorted(found):
