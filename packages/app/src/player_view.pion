@@ -1,0 +1,436 @@
+// In-game NativeView::site host view with floating menu pill and overlay control drawer.
+
+import "gp_core"
+import "hostapi"
+import "ui"
+import "view"
+
+pub fn apply_zoom_script(nv : ui::NativeView, pct : Int) -> Unit {
+  let whole = pct / 100
+  let frac = pct % 100
+  let fstr = if frac < 10 { "0\{frac}" } else { "\{frac}" }
+  nv.script("try{document.documentElement.style.zoom='\{whole}.\{fstr}';}catch(e){}")
+}
+
+pub fn close_active_game(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
+  let slug = model.playing_slug.get()
+  if slug != "" {
+    let elapsed_ms = hostapi::now() - model.play_start_ms
+    let secs = if elapsed_ms > 1000.0 { (elapsed_ms / 1000.0).to_int() } else { 0 }
+    if secs > 0 {
+      let st = model.state.get()
+      st.add_playtime(slug, secs)
+      model.state.set(st)
+      model.state_rev.set(model.state_rev.get() + 1)
+      worker.send(Cmd::SaveState(gp_core::state_to_json(st)))
+    }
+  }
+  match model.active_nv {
+    Some(nv) => {
+      nv.script("window.__GP_FLUSH && window.__GP_FLUSH()")
+      nv.close()
+      model.active_nv = None
+    }
+    None => ()
+  }
+  model.pending_replies.clear()
+  if model.play_landscape.get() {
+    hostapi::set_sideways(false)
+    model.play_landscape.set(false)
+  }
+  model.overlay_open.set(false)
+  model.confirm_reset.set(false)
+  model.playing_slug.set("")
+}
+
+pub fn launch_game(model : AppModel, worker : ui::Worker[Cmd, Ev], g : gp_core::GameEntry) -> Unit {
+  if !g.playable {
+    if g.url != "" {
+      let _ = hostapi::open_url(g.url)
+    }
+    return
+  }
+  let st = model.state.get()
+  st.touch_recent(g.slug, hostapi::now())
+  let p = st.prefs_for(g.slug)
+  model.state.set(st)
+  model.state_rev.set(model.state_rev.get() + 1)
+  model.play_zoom.set(p.zoom_pct)
+  model.play_mobile_fit.set(p.mobile_fit)
+  model.play_landscape.set(p.landscape)
+  model.play_start_ms = hostapi::now()
+  model.overlay_open.set(false)
+  model.confirm_reset.set(false)
+  worker.send(Cmd::SaveState(gp_core::state_to_json(st)))
+  if p.landscape {
+    hostapi::set_sideways(true)
+  }
+  model.playing_slug.set(g.slug)
+}
+
+fn save_current_prefs(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
+  let slug = model.playing_slug.get()
+  if slug == "" { return }
+  let st = model.state.get()
+  let cur = st.prefs_for(slug)
+  st.set_prefs(slug, gp_core::GamePrefs::{
+    ..cur,
+    zoom_pct: model.play_zoom.get(),
+    mobile_fit: model.play_mobile_fit.get(),
+    landscape: model.play_landscape.get(),
+  })
+  model.state.set(st)
+  worker.send(Cmd::SaveState(gp_core::state_to_json(st)))
+}
+
+pub fn build_overlay_drawer(
+  parent : view::View,
+  model : AppModel,
+  worker : ui::Worker[Cmd, Ev],
+) -> Unit {
+  let g_sig = fn() { gp_core::find_game_by_slug(model.games.get(), model.playing_slug.get()) }
+  let is_mobile = fn() { model.win_w.get() < 640.0 }
+  parent.show(fn() { model.overlay_open.get() }, fn(scrim : view::View) {
+    scrim.over(true, edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
+      .modal(true)
+      .ground(0x05070B8CL)
+      .lies_along(fn() { if is_mobile() { view::Lies::End } else { view::Lies::Middle } })
+      .align_items(view::Along::Middle)
+      .padding(fn() {
+        if is_mobile() {
+          (0.0, 48.0, 0.0, 0.0)
+        } else {
+          (20.0, 24.0, 20.0, 24.0)
+        }
+      })
+      .takes_back(fn() {
+        model.confirm_reset.set(false)
+        model.overlay_open.set(false)
+      })
+      .on_press(fn() {
+        model.confirm_reset.set(false)
+        model.overlay_open.set(false)
+      })
+
+    scrim.box(fn(panel : view::View) {
+      panel.rigid()
+        .width(fn() { if is_mobile() { Some(model.win_w.get()) } else { Some(380.0) } })
+        .corners(fn() {
+          if is_mobile() {
+            Some((18.0, 18.0, 0.0, 0.0))
+          } else {
+            Some((14.0, 14.0, 14.0, 14.0))
+          }
+        })
+        .ground(col_overlay_bg).edge((1.0, col_border_hi))
+        .padding(fn() {
+          if is_mobile() {
+            (18.0 + model.safe_left.get(), 12.0, 18.0 + model.safe_right.get(), model.safe_bottom.get() + 34.0)
+          } else {
+            (20.0, 18.0, 20.0, 20.0)
+          }
+        })
+        .gap(15.0)
+        .on_press(fn() { () })
+
+      // Sheet drag handle on mobile
+      panel.show(is_mobile, fn(hrow : view::View) {
+        hrow.rigid().align_items(view::Along::Middle).padding((0.0, 0.0, 0.0, 2.0))
+        hrow.box(fn(hbar : view::View) {
+          hbar.rigid().width(36.0).height(4.0).radius(2.0).ground(col_border_hi)
+        })
+      })
+
+      // Header: game title + crisp centered close icon
+      panel.box(fn(hdr : view::View) {
+        hdr.rigid().row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between).gap(10.0)
+        hdr.box(fn(tt : view::View) {
+          tt.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0).gap(2.0)
+          tt.box(fn(t1 : view::View) {
+            t1.words(fn() {
+              match g_sig() {
+                Some(g) => g.display_title()
+                None => model.playing_slug.get()
+              }
+            }, look=look_at(16.5, weight=700, line=21.0, max_lines=1))
+              .ink(col_ink)
+          })
+          tt.box(fn(t2 : view::View) {
+            t2.words("本机独立存档已自动保存", look=look_at(11.0, weight=400, line=14.0, max_lines=1))
+              .ink(col_muted)
+          })
+        })
+        hdr.box(fn(x : view::View) {
+          x.rigid().width(32.0).height(32.0).radius(16.0).ground(col_raised)
+            .edge((1.0, col_border))
+            .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
+            .says(Some(view::said(view::Role::Button, label="关闭菜单")))
+            .on_press(fn() {
+              model.confirm_reset.set(false)
+              model.overlay_open.set(false)
+            })
+          x.box(fn(xi : view::View) {
+            xi.rigid().width(13.0).height(13.0)
+              .image(fn() { model.icon_src("ui_close.png") })
+              .image_covers(false)
+          })
+        })
+      })
+
+      // Primary safe action: Resume gameplay! Return to Library sits calmly alongside.
+      panel.box(fn(nav_row : view::View) {
+        nav_row.rigid().row(true).gap(10.0)
+        primary_cta(nav_row, fn() { "继续游玩" }, fn() {
+          model.confirm_reset.set(false)
+          model.overlay_open.set(false)
+        }, fill_w=true, height=40.0)
+        secondary_btn(nav_row, fn() { "返回游戏库" }, fn() {
+          close_active_game(model, worker)
+        }, height=40.0, pad_x=18.0)
+      })
+
+      // Zoom selector (unified active pill style: col_accent_dim + col_accent_line)
+      panel.box(fn(zblk : view::View) {
+        zblk.gap(6.0)
+        zblk.box(fn(zl : view::View) {
+          zl.words("画面缩放", look=look_at(11.5, weight=600, line=15.0)).ink(col_muted)
+        })
+        zblk.box(fn(zr : view::View) {
+          zr.rigid().row(true).gap(8.0)
+          for pct in [75, 90, 100, 115] {
+            let p = pct
+            zr.box(fn(zb : view::View) {
+              zb.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
+                .height(36.0).radius(8.0)
+                .ground(fn() { if model.play_zoom.get() == p { col_accent_dim } else { col_chip } })
+                .edge(fn() { if model.play_zoom.get() == p { (1.0, col_accent_line) } else { (1.0, col_border) } })
+                .on_press(fn() {
+                  model.play_zoom.set(p)
+                  save_current_prefs(model, worker)
+                  match model.active_nv {
+                    Some(nv) => apply_zoom_script(nv, p)
+                    None => ()
+                  }
+                })
+                .words("\{p}%", look=look_at(12.5, weight=600, line=16.0, tabular=true))
+                .words_centered(true).words_middle(true)
+                .ink(fn() { if model.play_zoom.get() == p { col_accent } else { col_ink_2 } })
+            })
+          }
+        })
+      })
+
+      // Display & Orientation section
+      panel.box(fn(dblk : view::View) {
+        dblk.gap(6.0)
+        dblk.box(fn(dl : view::View) {
+          dl.words("显示与方向", look=look_at(11.5, weight=600, line=15.0)).ink(col_muted)
+        })
+        dblk.box(fn(trow : view::View) {
+          trow.rigid().row(true).gap(8.0)
+          trow.box(fn(ori : view::View) {
+            ori.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
+              .height(36.0).radius(8.0)
+              .ground(fn() { if model.play_landscape.get() { col_accent_dim } else { col_chip } })
+              .edge(fn() { if model.play_landscape.get() { (1.0, col_accent_line) } else { (1.0, col_border) } })
+              .on_press(fn() {
+                let next = !model.play_landscape.get()
+                model.play_landscape.set(next)
+                hostapi::set_sideways(next)
+                save_current_prefs(model, worker)
+              })
+              .words(fn() { if model.play_landscape.get() { "横屏: 开" } else { "横屏: 关" } }, look=look_at(12.5, weight=600, line=16.0))
+              .words_centered(true).words_middle(true)
+              .ink(fn() { if model.play_landscape.get() { col_accent } else { col_ink } })
+          })
+          trow.box(fn(mf : view::View) {
+            mf.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
+              .height(36.0).radius(8.0)
+              .ground(fn() { if model.play_mobile_fit.get() { col_accent_dim } else { col_chip } })
+              .edge(fn() { if model.play_mobile_fit.get() { (1.0, col_accent_line) } else { (1.0, col_border) } })
+              .on_press(fn() {
+                model.play_mobile_fit.toggle()
+                save_current_prefs(model, worker)
+                match model.active_nv {
+                  Some(nv) => {
+                    nv.script("window.__GP_FLUSH && window.__GP_FLUSH()")
+                    nv.reload()
+                  }
+                  None => ()
+                }
+              })
+              .words(fn() { if model.play_mobile_fit.get() { "手机适配: 开" } else { "手机适配: 关" } }, look=look_at(12.5, weight=600, line=16.0))
+              .words_centered(true).words_middle(true)
+              .ink(fn() { if model.play_mobile_fit.get() { col_accent } else { col_ink_2 } })
+          })
+        })
+      })
+
+      // Save management section (separated from reload & reset)
+      panel.box(fn(sblk : view::View) {
+        sblk.gap(6.0)
+        sblk.box(fn(sl : view::View) {
+          sl.words("存档管理", look=look_at(11.5, weight=600, line=15.0)).ink(col_muted)
+        })
+        sblk.box(fn(srow : view::View) {
+          srow.rigid().row(true).gap(8.0)
+          secondary_btn(srow, fn() { "复制存档" }, fn() {
+            match model.active_nv {
+              Some(nv) => nv.script("window.__GP_EXPORT && window.__GP_EXPORT()")
+              None => ()
+            }
+          }, height=36.0, pad_x=10.0, fill_w=true)
+          secondary_btn(srow, fn() { "导入存档" }, fn() {
+            let slug = model.playing_slug.get()
+            match ui::clipboard_read() {
+              Some(r) => {
+                model.pending_clip = Some((r, slug, true))
+                model.show_toast("正在读取剪贴板...")
+              }
+              None => model.show_toast("当前环境不支持读取剪贴板")
+            }
+          }, height=36.0, pad_x=10.0, fill_w=true)
+        })
+      })
+
+      // Hairline divider separating utility / destructive actions
+      panel.box(fn(sep : view::View) {
+        sep.rigid().height(1.0).ground(col_border)
+      })
+
+      panel.box(fn(frow : view::View) {
+        frow.rigid().row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between).gap(10.0)
+        frow.box(fn(rl : view::View) {
+          rl.rigid().height(34.0).padding((12.0, 0.0, 12.0, 0.0)).radius(7.0)
+            .ground(col_chip).edge((1.0, col_border))
+            .on_press(fn() {
+              match model.active_nv {
+                Some(nv) => {
+                  nv.script("window.__GP_FLUSH && window.__GP_FLUSH()")
+                  nv.reload()
+                }
+                None => ()
+              }
+              model.overlay_open.set(false)
+            })
+            .words("重新加载", look=look_at(12.0, weight=600, line=15.0))
+            .words_centered(true).words_middle(true)
+            .ink(col_ink_2)
+        })
+        frow.box(fn(rs : view::View) {
+          rs.rigid().height(34.0).padding((12.0, 0.0, 12.0, 0.0)).radius(7.0)
+            .ground(col_danger_bg).edge((1.0, 0x6E3138FFL))
+            .on_press(fn() {
+              if model.confirm_reset.get() {
+                model.confirm_reset.set(false)
+                let slug = model.playing_slug.get()
+                worker.send(Cmd::ResetSave(slug))
+                match model.active_nv {
+                  Some(nv) => nv.script("window.__GP_RESET && window.__GP_RESET()")
+                  None => ()
+                }
+                model.overlay_open.set(false)
+              } else {
+                model.confirm_reset.set(true)
+              }
+            })
+            .words(fn() { if model.confirm_reset.get() { "再次点击确认清空" } else { "重置存档" } }, look=look_at(12.0, weight=600, line=15.0))
+            .words_centered(true).words_middle(true)
+            .ink(col_danger_ink)
+        })
+      })
+    })
+  })
+}
+
+pub fn build_player_view(
+  parent : view::View,
+  model : AppModel,
+  worker : ui::Worker[Cmd, Ev],
+) -> Unit {
+  parent.show(fn() { model.playing_slug.get() != "" }, fn(stage : view::View) {
+    let slug = model.playing_slug.get()
+    stage.fill().ground(col_ground)
+      .padding(fn() {
+        (model.safe_left.get(), model.safe_top.get(), model.safe_right.get(), model.safe_bottom.get())
+      })
+      .takes_back(fn() {
+        model.confirm_reset.set(false)
+        model.overlay_open.toggle()
+      })
+
+    // Full-screen embedded offline WebView site served from background Worker
+    let nv = ui::NativeView::site(
+      "/",
+      fn(req : ui::SiteRequest, reply : ui::SiteReply) {
+        let id = model.next_req_id
+        model.next_req_id = id + 1
+        model.pending_replies.set(id, reply)
+        let cur_slug = model.playing_slug.get()
+        let mf = model.play_mobile_fit.get()
+        worker.send(Cmd::SiteFetch(id, cur_slug, req.path, mf))
+      },
+      leave=fn(url : String) {
+        if url.starts_with("https://") || url.starts_with("http://") {
+          let _ = hostapi::open_url(url)
+        }
+      },
+      said=fn(raw : String) {
+        match gp_core::parse_host_msg(raw) {
+          gp_core::HostMsg::Save(s, data_json) => {
+            worker.send(Cmd::SaveGame(s, data_json))
+          }
+          gp_core::HostMsg::Export(_s, payload) => {
+            ui::clipboard_set(payload)
+            model.show_toast("存档已复制到剪贴板")
+          }
+          gp_core::HostMsg::Ready(_s, _t) => {
+            let z = model.play_zoom.get()
+            if z != 100 {
+              match model.active_nv {
+                Some(v) => apply_zoom_script(v, z)
+                None => ()
+              }
+            }
+          }
+          gp_core::HostMsg::Error(_s, _msg) => ()
+          gp_core::HostMsg::Unknown => ()
+        }
+      },
+      bridged=true,
+    )
+    nv.set_background(col_ground)
+    model.active_nv = Some(nv)
+
+    stage.box(fn(web_box : view::View) {
+      web_box.fill()
+      let _ = ui::native(web_box, nv)
+    })
+
+    // Subtle floating top-right menu pill (leaves >=94% pure game stage)
+    stage.box(fn(fab : view::View) {
+      fab.over(true, edges=(None, Some(8.0), Some(10.0), None))
+        .row(true).align_items(view::Along::Middle).gap(6.0)
+        .height(34.0).padding((12.0, 0.0, 12.0, 0.0)).radius(17.0)
+        .ground(0x141820DCL).edge((1.0, col_border_hi))
+        .on_press(fn() {
+          model.confirm_reset.set(false)
+          model.overlay_open.toggle()
+        })
+      fab.box(fn(dot : view::View) {
+        dot.rigid().width(6.0).height(6.0).radius(3.0).ground(col_accent)
+      })
+      let short = match gp_core::find_game_by_slug(model.games.get(), slug) {
+        Some(g) => g.display_title()
+        None => slug
+      }
+      fab.box(fn(lbl : view::View) {
+        lbl.max_width(Some(110.0)).words("☰  " + short, look=look_at(11.5, weight=600, line=14.0, max_lines=1))
+          .words_middle(true)
+          .ink(col_ink)
+      })
+    })
+
+    build_overlay_drawer(stage, model, worker)
+  })
+}

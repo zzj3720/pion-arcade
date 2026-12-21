@@ -1,0 +1,10 @@
+/* Cookie Clicker mobile touch spacing */
+@media (max-width: 760px) {
+  body {
+    padding-top: 40px !important;
+    overflow-x: auto !important;
+  }
+  #game {
+    min-width: 680px;
+  }
+}

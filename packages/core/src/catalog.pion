@@ -1,0 +1,214 @@
+// Pure-Pion game catalog types and JSON parser (zero UI/IO dependencies).
+
+import "codec"
+import "collections"
+
+pub enum GameKind {
+  Inc
+  Idle
+  Both
+}
+
+pub fn GameKind::label(self : GameKind) -> String {
+  match self {
+    GameKind::Inc => "增量"
+    GameKind::Idle => "放置"
+    GameKind::Both => "双列"
+  }
+}
+
+pub fn GameKind::from_str(s : String) -> GameKind {
+  if s == "放" || s == "idle" {
+    GameKind::Idle
+  } else if s == "双" || s == "both" {
+    GameKind::Both
+  } else {
+    GameKind::Inc
+  }
+}
+
+pub struct GameEntry {
+  pub id : Int
+  pub slug : String
+  pub name : String
+  pub cn : String
+  pub tier : Int
+  pub kind : GameKind
+  pub note : String
+  pub about : String
+  pub tags : Array[String]
+  pub url : String
+  pub thumb : String
+  pub playable : Bool
+  pub lang : String
+  pub entry : String
+  pub size_kb : Int
+  pub mobile_mode : String
+  pub pack_url : String
+  pub pack_sha256 : String
+  pub pack_size : Int
+  pub pack_rev : Int
+}
+
+pub fn GameEntry::is_downloadable(self : GameEntry) -> Bool {
+  self.playable && self.pack_url != ""
+}
+
+pub fn format_bytes(bytes : Int) -> String {
+  if bytes <= 0 {
+    ""
+  } else if bytes >= 1048576 {
+    let mb10 = (bytes.to_int64() * 10L + 524288L) / 1048576L
+    let whole = mb10 / 10L
+    let frac = mb10 % 10L
+    "\{whole}.\{frac} MB"
+  } else {
+    let kb = (bytes + 512) / 1024
+    let k = if kb < 1 { 1 } else { kb }
+    "\{k} KB"
+  }
+}
+
+pub fn GameEntry::display_title(self : GameEntry) -> String {
+  if self.cn != "" { self.cn } else { self.name }
+}
+
+pub fn GameEntry::subtitle(self : GameEntry) -> String {
+  if self.cn != "" && self.name != self.cn { self.name } else { "" }
+}
+
+pub fn GameEntry::is_zh(self : GameEntry) -> Bool {
+  self.lang == "zh"
+}
+
+pub fn GameEntry::size_label(self : GameEntry) -> String {
+  if self.size_kb <= 0 {
+    ""
+  } else if self.size_kb >= 1024 {
+    let mb10 = (self.size_kb * 10 + 512) / 1024
+    let whole = mb10 / 10
+    let frac = mb10 % 10
+    "\{whole}.\{frac} MB"
+  } else {
+    "\{self.size_kb} KB"
+  }
+}
+
+pub fn tier_label(tier : Int) -> String {
+  match tier {
+    0 => "夯"
+    1 => "顶级"
+    2 => "人上人"
+    3 => "NPC"
+    4 => "拉完了"
+    _ => "未定"
+  }
+}
+
+pub fn json_str(m : collections::OrderedMap[String, codec::Json], key : String) -> String {
+  match m.get(key) {
+    Some(codec::Json::String(s)) => s
+    _ => ""
+  }
+}
+
+pub fn json_int(m : collections::OrderedMap[String, codec::Json], key : String) -> Int {
+  match m.get(key) {
+    Some(codec::Json::Number(d, _)) => d.to_int()
+    _ => 0
+  }
+}
+
+pub fn json_num(m : collections::OrderedMap[String, codec::Json], key : String) -> Double {
+  match m.get(key) {
+    Some(codec::Json::Number(d, _)) => d
+    _ => 0.0
+  }
+}
+
+pub fn json_bool(m : collections::OrderedMap[String, codec::Json], key : String) -> Bool {
+  match m.get(key) {
+    Some(codec::Json::True) => true
+    _ => false
+  }
+}
+
+pub fn json_str_arr(m : collections::OrderedMap[String, codec::Json], key : String) -> Array[String] {
+  let out : Array[String] = []
+  match m.get(key) {
+    Some(codec::Json::Array(xs)) => {
+      for x in xs {
+        match x {
+          codec::Json::String(s) => out.push(s)
+          _ => ()
+        }
+      }
+    }
+    _ => ()
+  }
+  out
+}
+
+pub fn parse_catalog_json(text : String) -> Array[GameEntry] {
+  let out : Array[GameEntry] = []
+  let root = match codec::parse_json(text) {
+    Ok(v) => v
+    Err(_) => return out
+  }
+  let items = match root {
+    codec::Json::Array(xs) => xs
+    _ => return out
+  }
+  for item in items {
+    match item {
+      codec::Json::Object(m) => {
+        let id = json_int(m, "id")
+        let slug = json_str(m, "slug")
+        let name = json_str(m, "name")
+        if id > 0 && slug != "" && name != "" {
+          out.push(GameEntry::{
+            id,
+            slug,
+            name,
+            cn: json_str(m, "cn"),
+            tier: json_int(m, "tier"),
+            kind: GameKind::from_str(json_str(m, "kind")),
+            note: json_str(m, "note"),
+            about: json_str(m, "about"),
+            tags: json_str_arr(m, "tags"),
+            url: json_str(m, "url"),
+            thumb: json_str(m, "thumb"),
+            playable: json_bool(m, "playable"),
+            lang: json_str(m, "lang"),
+            entry: json_str(m, "entry"),
+            size_kb: json_int(m, "size_kb"),
+            mobile_mode: json_str(m, "mobile_mode"),
+            pack_url: json_str(m, "pack_url"),
+            pack_sha256: json_str(m, "pack_sha256"),
+            pack_size: json_int(m, "pack_size"),
+            pack_rev: json_int(m, "pack_rev"),
+          })
+        }
+      }
+      _ => ()
+    }
+  }
+  out
+}
+
+pub fn find_game_by_slug(games : Array[GameEntry], slug : String) -> Option[GameEntry] {
+  for g in games {
+    if g.slug == slug {
+      return Some(g)
+    }
+  }
+  None
+}
+
+pub fn count_playable(games : Array[GameEntry]) -> Int {
+  let mut n = 0
+  for g in games {
+    if g.playable { n += 1 }
+  }
+  n
+}

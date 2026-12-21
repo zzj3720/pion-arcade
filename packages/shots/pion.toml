@@ -1,0 +1,12 @@
+[package]
+name = "gp_shots"
+version = "0.1.0"
+
+[dependencies]
+gp_core = { path = "../core" }
+gp_app = { path = "../app" }
+film = { path = "../../deps/invar/packages/film" }
+host = { path = "../../deps/invar/packages/host" }
+signals = { path = "../../deps/invar/packages/signals" }
+ui = { path = "../../deps/invar/packages/ui" }
+view = { path = "../../deps/invar/packages/view" }

@@ -1,0 +1,113 @@
+// Offscreen Metal PNG screenshot generator for visual audit & blind review.
+
+import "film"
+import "gp_app"
+import "gp_core"
+import "host"
+import "ui"
+import "view"
+
+fn make_demo_model(
+  cat_json : String,
+  thumbs_dir : String,
+  w : Double,
+  h : Double,
+) -> gp_app::AppModel {
+  let m = gp_app::AppModel::new()
+  m.booted.set(true)
+  let inst : Map[String, Bool] = Map::new()
+  inst.set("paperclips", true)
+  inst.set("adarkroom", true)
+  m.installed_slugs.set(inst)
+  m.games.set(gp_core::parse_catalog_json(cat_json))
+  m.thumbs_dir.set(thumbs_dir)
+  m.win_w.set(w)
+  m.win_h.set(h)
+  let st = gp_core::PlatformState::empty()
+  st.toggle_fav("paperclips")
+  st.toggle_fav("adarkroom")
+  st.touch_recent("paperclips", 1000.0)
+  st.add_playtime("paperclips", 4320)
+  m.state.set(st)
+  m.state_rev.set(1)
+  m
+}
+
+pub fn main(world : World) -> Int {
+  host::install()
+  let assets_dir = "assets"
+  let thumbs_dir = "/Users/zuozijian/.stillfail/sessions/chat/c-c0dbd804fe5b2526e13c141b1be9c6c5/workspace/pion-arcade/assets/thumbs"
+  let _ = gp_app::gp_init("", "assets", assets_dir, "out/shots_data")
+  let cat_json = gp_app::gp_read_text("catalog.json")
+  if cat_json == "" {
+    io_eprintln(world, "ERROR: catalog.json missing")
+    return 1
+  }
+  let noop_worker = ui::Worker::inline(fn(_c : gp_app::Cmd, _e : (gp_app::Ev) -> Unit) { () })
+
+  // 1. Mobile Home (390x844 @ 3x)
+  let m1 = make_demo_model(cat_json, thumbs_dir, 390.0, 844.0)
+  let _ = film::picture(
+    fn(root : view::View) { gp_app::build_root(root, m1, noop_worker) },
+    path="out/shots/shot_mobile_home.png",
+    w=390.0, h=844.0, scale=3.0, dark=true, at=1200.0, theme=gp_app::arcade_theme,
+  )
+
+  // 2. Mobile Filtered (夯 + 中文)
+  let m2 = make_demo_model(cat_json, thumbs_dir, 390.0, 844.0)
+  m2.tier_filter.set(0)
+  m2.zh_only.set(true)
+  let _ = film::picture(
+    fn(root : view::View) { gp_app::build_root(root, m2, noop_worker) },
+    path="out/shots/shot_mobile_filter.png",
+    w=390.0, h=844.0, scale=3.0, dark=true, at=1200.0, theme=gp_app::arcade_theme,
+  )
+
+  // 3. Mobile Detail Modal
+  let m3 = make_demo_model(cat_json, thumbs_dir, 390.0, 844.0)
+  m3.detail_slug.set("paperclips")
+  let _ = film::picture(
+    fn(root : view::View) { gp_app::build_root(root, m3, noop_worker) },
+    path="out/shots/shot_mobile_detail.png",
+    w=390.0, h=844.0, scale=3.0, dark=true, at=1200.0, theme=gp_app::arcade_theme,
+  )
+
+  // 4. Mobile In-Game Overlay Drawer mockup (renders drawer over simulated game backdrop)
+  let m4 = make_demo_model(cat_json, thumbs_dir, 390.0, 844.0)
+  m4.playing_slug.set("paperclips")
+  m4.overlay_open.set(true)
+  let _ = film::picture(
+    fn(root : view::View) {
+      root.fill().ground(0x0D1117FFL)
+      root.box(fn(bg : view::View) {
+        bg.fill().padding((20.0, 72.0, 20.0, 20.0)).gap(12.0)
+        bg.box(fn(t : view::View) {
+          t.words("回形针: 1,428", look=gp_app::look_at(24.0, weight=700, line=30.0, tabular=true)).ink(0xE6EDF3FFL)
+        })
+        bg.box(fn(b : view::View) {
+          b.rigid().width(180.0).height(44.0).radius(6.0).ground(0x21262DFFL).edge((1.0, 0x30363DFFL))
+            .words("制作回形针", look=gp_app::look_at(14.0, weight=600, line=18.0))
+            .words_centered(true).words_middle(true)
+            .ink(0xE6EDF3FFL)
+        })
+        bg.box(fn(s : view::View) {
+          s.words("可用资金: $24.50   每枚售价: $0.25\n原材料库存: 842 英寸", look=gp_app::look_at(13.0, weight=400, line=20.0, wrap=true)).ink(0x8B949EFFL)
+        })
+      })
+      gp_app::build_overlay_drawer(root, m4, noop_worker)
+    },
+    path="out/shots/shot_mobile_overlay.png",
+    w=390.0, h=844.0, scale=3.0, dark=true, at=1200.0, theme=gp_app::arcade_theme,
+  )
+
+  // 5. Desktop Home (1280x800 @ 2x)
+  let m5 = make_demo_model(cat_json, thumbs_dir, 1280.0, 800.0)
+  let _ = film::picture(
+    fn(root : view::View) { gp_app::build_root(root, m5, noop_worker) },
+    path="out/shots/shot_desktop_home.png",
+    w=1280.0, h=800.0, scale=2.0, dark=true, at=1200.0, theme=gp_app::arcade_theme,
+  )
+
+  io_println(world, "SHOTS OK")
+  0
+}

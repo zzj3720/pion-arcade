@@ -1,0 +1,25 @@
+[package]
+name = "gp_app"
+version = "0.1.0"
+
+[dependencies]
+gp_core = { path = "../core" }
+fetch = { path = "../../.pion/std/fetch" }
+codec = { path = "../../deps/invar/packages/codec" }
+collections = { path = "../../deps/invar/packages/collections" }
+host = { path = "../../deps/invar/packages/host" }
+hostapi = { path = "../../deps/invar/packages/hostapi" }
+paint = { path = "../../deps/invar/packages/paint" }
+signals = { path = "../../deps/invar/packages/signals" }
+view = { path = "../../deps/invar/packages/view" }
+ui = { path = "../../deps/invar/packages/ui" }
+
+[link.macos]
+c_sources = ["../../native/gp_pack.c"]
+cc_flags = ["-O2"]
+libs = ["z"]
+
+[link.android]
+c_sources = ["../../native/gp_pack.c"]
+cc_flags = ["-O2", "-fPIC"]
+libs = ["z"]

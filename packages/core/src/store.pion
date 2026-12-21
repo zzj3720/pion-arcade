@@ -1,0 +1,205 @@
+// Per-game persistent settings, favorites, play history, and save-state JSON helpers.
+
+import "codec"
+import "collections"
+
+pub struct GamePrefs {
+  pub zoom_pct : Int       // 75, 90, 100, 115
+  pub mobile_fit : Bool
+  pub landscape : Bool
+  pub last_played_ms : Double
+  pub total_secs : Int
+}
+
+pub fn GamePrefs::default() -> GamePrefs {
+  GamePrefs::{
+    zoom_pct: 100,
+    mobile_fit: true,
+    landscape: false,
+    last_played_ms: 0.0,
+    total_secs: 0,
+  }
+}
+
+pub struct PlatformState {
+  pub favorites : Array[String]
+  pub recent : Array[String]
+  pub prefs : collections::OrderedMap[String, GamePrefs]
+}
+
+pub fn PlatformState::empty() -> PlatformState {
+  PlatformState::{
+    favorites: [],
+    recent: [],
+    prefs: collections::OrderedMap::new(),
+  }
+}
+
+pub fn PlatformState::prefs_for(self : PlatformState, slug : String) -> GamePrefs {
+  match self.prefs.get(slug) {
+    Some(p) => p
+    None => GamePrefs::default()
+  }
+}
+
+pub fn PlatformState::set_prefs(self : PlatformState, slug : String, p : GamePrefs) -> Unit {
+  self.prefs.set(slug, p)
+}
+
+pub fn PlatformState::touch_recent(self : PlatformState, slug : String, now_ms : Double) -> Unit {
+  let next : Array[String] = [slug]
+  for s in self.recent {
+    if s != slug && next.length() < 32 {
+      next.push(s)
+    }
+  }
+  self.recent.clear()
+  for s in next {
+    self.recent.push(s)
+  }
+  let cur = self.prefs_for(slug)
+  self.prefs.set(slug, GamePrefs::{ ..cur, last_played_ms: now_ms })
+}
+
+pub fn PlatformState::add_playtime(self : PlatformState, slug : String, secs : Int) -> Unit {
+  if secs <= 0 { return }
+  let cur = self.prefs_for(slug)
+  self.prefs.set(slug, GamePrefs::{ ..cur, total_secs: cur.total_secs + secs })
+}
+
+pub fn PlatformState::last_slug(self : PlatformState) -> String {
+  if self.recent.length() > 0 { self.recent[0] } else { "" }
+}
+
+pub fn PlatformState::is_fav(self : PlatformState, slug : String) -> Bool {
+  str_arr_has(self.favorites, slug)
+}
+
+pub fn PlatformState::toggle_fav(self : PlatformState, slug : String) -> Unit {
+  let next = str_arr_toggle(self.favorites, slug)
+  self.favorites.clear()
+  for s in next {
+    self.favorites.push(s)
+  }
+}
+
+pub fn format_playtime(secs : Int) -> String {
+  if secs <= 0 {
+    return "尚未游玩"
+  }
+  if secs < 60 {
+    return "已玩 \{secs} 秒"
+  }
+  let mins = secs / 60
+  if mins < 60 {
+    return "已玩 \{mins} 分钟"
+  }
+  let hrs = mins / 60
+  let rem = mins % 60
+  if rem == 0 {
+    "已玩 \{hrs} 小时"
+  } else {
+    "已玩 \{hrs} 小时 \{rem} 分"
+  }
+}
+
+pub fn state_to_json(st : PlatformState) -> String {
+  let favs : Array[codec::Json] = []
+  for f in st.favorites { favs.push(codec::Json::string(f)) }
+  let recs : Array[codec::Json] = []
+  for r in st.recent { recs.push(codec::Json::string(r)) }
+  let prefs_obj : collections::OrderedMap[String, codec::Json] = collections::OrderedMap::new()
+  let it = collections::ordered_map_iter_lazy(st.prefs)
+  while true {
+    match (it.next)() {
+      Some((slug, p)) => {
+        let pm : collections::OrderedMap[String, codec::Json] = collections::OrderedMap::new()
+        pm.set("zoom_pct", codec::Json::number(p.zoom_pct.to_double()))
+        pm.set("mobile_fit", codec::Json::boolean(p.mobile_fit))
+        pm.set("landscape", codec::Json::boolean(p.landscape))
+        pm.set("last_played_ms", codec::Json::number(p.last_played_ms))
+        pm.set("total_secs", codec::Json::number(p.total_secs.to_double()))
+        prefs_obj.set(slug, codec::Json::object(pm))
+      }
+      None => break
+    }
+  }
+  let root : collections::OrderedMap[String, codec::Json] = collections::OrderedMap::new()
+  root.set("version", codec::Json::number(1.0))
+  root.set("favorites", codec::Json::array(favs))
+  root.set("recent", codec::Json::array(recs))
+  root.set("prefs", codec::Json::object(prefs_obj))
+  codec::Json::object(root).stringify()
+}
+
+pub fn state_from_json(text : String) -> PlatformState {
+  let st = PlatformState::empty()
+  let root = match codec::parse_json(text) {
+    Ok(v) => v
+    Err(_) => return st
+  }
+  let m = match root {
+    codec::Json::Object(o) => o
+    _ => return st
+  }
+  for f in json_str_arr(m, "favorites") {
+    if f != "" && !str_arr_has(st.favorites, f) {
+      st.favorites.push(f)
+    }
+  }
+  for r in json_str_arr(m, "recent") {
+    if r != "" && !str_arr_has(st.recent, r) {
+      st.recent.push(r)
+    }
+  }
+  match m.get("prefs") {
+    Some(codec::Json::Object(pmap)) => {
+      let it = collections::ordered_map_iter_lazy(pmap)
+      while true {
+        match (it.next)() {
+          Some((slug, codec::Json::Object(pm))) => {
+            let z = json_int(pm, "zoom_pct")
+            let zoom_pct = if z >= 50 && z <= 200 { z } else { 100 }
+            let mobile_fit = match pm.get("mobile_fit") {
+              Some(codec::Json::False) => false
+              _ => true
+            }
+            let landscape = json_bool(pm, "landscape")
+            let last_played_ms = json_num(pm, "last_played_ms")
+            let total_secs = json_int(pm, "total_secs")
+            st.prefs.set(slug, GamePrefs::{
+              zoom_pct,
+              mobile_fit,
+              landscape,
+              last_played_ms,
+              total_secs: if total_secs > 0 { total_secs } else { 0 },
+            })
+          }
+          Some(_) => ()
+          None => break
+        }
+      }
+    }
+    _ => ()
+  }
+  st
+}
+
+/// Validates an imported save payload (accepts either wrapped `{gp_slug, data}` or plain key->value JSON object).
+pub fn normalize_save_json(raw : String) -> Option[String] {
+  let trimmed = raw.trim()
+  if trimmed == "" { return None }
+  let parsed = match codec::parse_json(trimmed) {
+    Ok(v) => v
+    Err(_) => return None
+  }
+  match parsed {
+    codec::Json::Object(m) => {
+      match m.get("data") {
+        Some(codec::Json::Object(inner)) => Some(codec::Json::object(inner).stringify())
+        _ => Some(codec::Json::object(m).stringify())
+      }
+    }
+    _ => None
+  }
+}

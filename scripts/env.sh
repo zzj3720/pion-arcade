@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+PA_ROOT="/Users/zuozijian/.stillfail/sessions/chat/c-c0dbd804fe5b2526e13c141b1be9c6c5/workspace/pion-arcade"
+export PIONC="$PA_ROOT/.pion/out/pionc2"
+export PION_QBE="$PA_ROOT/.pion/out/qbe"
+export PION_RT_LIB="$PA_ROOT/.pion/out/libpionrt.a"
+export PION_STD="$PA_ROOT/.pion/std"
+export PION_RUNTIME_DIR="$PA_ROOT/.pion/runtime"
+export PATH="$PA_ROOT/.pion/out:$PATH"
+export ANDROID_SDK="$HOME/Library/Android/sdk"
+export ANDROID_HOME="$ANDROID_SDK"
+export ANDROID_NDK="$ANDROID_SDK/ndk/28.2.13676358"
+export ANDROID_NDK_HOME="$ANDROID_NDK"

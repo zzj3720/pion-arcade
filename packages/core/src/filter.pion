@@ -1,0 +1,217 @@
+// Deterministic game library filtering and sorting.
+
+pub struct FilterSpec {
+  pub playable_only : Bool
+  pub installed_only : Bool
+  pub tier : Int          // -1 = all, 0..4 = specific tier
+  pub kind_filter : Int   // 0 = all, 1 = 增量(incl 双), 2 = 放置(incl 双), 3 = 双列
+  pub zh_only : Bool
+  pub fav_only : Bool
+  pub query : String
+}
+
+pub fn FilterSpec::default_playable() -> FilterSpec {
+  FilterSpec::{
+    playable_only: true,
+    installed_only: false,
+    tier: -1,
+    kind_filter: 0,
+    zh_only: false,
+    fav_only: false,
+    query: "",
+  }
+}
+
+fn ascii_lower(s : String) -> String {
+  let out = StringBuilder::new()
+  let mut i = 0
+  let n = s.length()
+  while i < n {
+    let cu = s.code_unit_at(i).to_int()
+    if cu >= 65 && cu <= 90 {
+      out.write_byte((cu + 32).to_byte())
+    } else if cu < 128 {
+      out.write_byte(cu.to_byte())
+    } else {
+      out.write_char(cu.unsafe_to_char())
+    }
+    i += 1
+  }
+  out.to_string()
+}
+
+pub fn str_contains_ci(haystack : String, needle : String) -> Bool {
+  if needle == "" {
+    return true
+  }
+  let h = ascii_lower(haystack)
+  let nd = ascii_lower(needle)
+  h.contains(nd)
+}
+
+pub fn matches_kind(g : GameEntry, kind_filter : Int) -> Bool {
+  if kind_filter == 0 {
+    true
+  } else if kind_filter == 1 {
+    match g.kind {
+      GameKind::Inc | GameKind::Both => true
+      GameKind::Idle => false
+    }
+  } else if kind_filter == 2 {
+    match g.kind {
+      GameKind::Idle | GameKind::Both => true
+      GameKind::Inc => false
+    }
+  } else if kind_filter == 3 {
+    match g.kind {
+      GameKind::Both => true
+      _ => false
+    }
+  } else {
+    true
+  }
+}
+
+pub fn matches_query(g : GameEntry, query : String) -> Bool {
+  let q = query.trim()
+  if q == "" {
+    return true
+  }
+  if str_contains_ci(g.name, q) { return true }
+  if str_contains_ci(g.cn, q) { return true }
+  if str_contains_ci(g.slug, q) { return true }
+  if str_contains_ci(g.note, q) { return true }
+  for tag in g.tags {
+    if str_contains_ci(tag, q) { return true }
+  }
+  false
+}
+
+fn is_installed_in(installed : Map[String, Bool], slug : String) -> Bool {
+  match installed.get(slug) {
+    Some(v) => v
+    None => false
+  }
+}
+
+pub fn filter_games(
+  games : Array[GameEntry],
+  spec : FilterSpec,
+  favorites : Array[String],
+  recent_slugs : Array[String],
+  installed : Map[String, Bool],
+) -> Array[GameEntry] {
+  let matched : Array[GameEntry] = []
+  for g in games {
+    if spec.playable_only && !g.playable { continue }
+    if spec.installed_only && !is_installed_in(installed, g.slug) { continue }
+    if spec.tier >= 0 && g.tier != spec.tier { continue }
+    if !matches_kind(g, spec.kind_filter) { continue }
+    if spec.zh_only && !g.is_zh() { continue }
+    if spec.fav_only && !str_arr_has(favorites, g.slug) { continue }
+    if !matches_query(g, spec.query) { continue }
+    matched.push(g)
+  }
+  // Sort: playable first, then installed first, then recent order, then tier ascending, then id ascending
+  sort_games(matched, recent_slugs, installed)
+  matched
+}
+
+fn recent_rank(slug : String, recent_slugs : Array[String]) -> Int {
+  let mut i = 0
+  while i < recent_slugs.length() {
+    if recent_slugs[i] == slug {
+      return i
+    }
+    i += 1
+  }
+  999999
+}
+
+fn game_comes_before(
+  a : GameEntry,
+  b : GameEntry,
+  recent_slugs : Array[String],
+  installed : Map[String, Bool],
+) -> Bool {
+  if a.playable != b.playable {
+    return a.playable
+  }
+  let ia = is_installed_in(installed, a.slug)
+  let ib = is_installed_in(installed, b.slug)
+  if ia != ib {
+    return ia
+  }
+  if a.tier != b.tier {
+    return a.tier < b.tier
+  }
+  let ra = recent_rank(a.slug, recent_slugs)
+  let rb = recent_rank(b.slug, recent_slugs)
+  if ra != rb {
+    return ra < rb
+  }
+  a.id < b.id
+}
+
+fn sort_games(arr : Array[GameEntry], recent_slugs : Array[String], installed : Map[String, Bool]) -> Unit {
+  let n = arr.length()
+  let mut i = 1
+  while i < n {
+    let cur = arr[i]
+    let mut j = i
+    while j > 0 && game_comes_before(cur, arr[j - 1], recent_slugs, installed) {
+      arr[j] = arr[j - 1]
+      j -= 1
+    }
+    arr[j] = cur
+    i += 1
+  }
+}
+
+pub fn str_arr_has(xs : Array[String], target : String) -> Bool {
+  for x in xs {
+    if x == target { return true }
+  }
+  false
+}
+
+pub fn str_arr_toggle(xs : Array[String], target : String) -> Array[String] {
+  let out : Array[String] = []
+  let mut found = false
+  for x in xs {
+    if x == target {
+      found = true
+    } else {
+      out.push(x)
+    }
+  }
+  if !found {
+    out.push(target)
+  }
+  out
+}
+
+pub fn pick_spotlight(
+  games : Array[GameEntry],
+  last_slug : String,
+  installed : Map[String, Bool],
+) -> Option[GameEntry] {
+  if last_slug != "" {
+    match find_game_by_slug(games, last_slug) {
+      Some(g) => if g.playable && is_installed_in(installed, g.slug) { return Some(g) }
+      None => ()
+    }
+  }
+  for g in games {
+    if g.playable && is_installed_in(installed, g.slug) { return Some(g) }
+  }
+  // Default spotlight: Universal Paperclips (zh), else first playable game
+  match find_game_by_slug(games, "paperclips") {
+    Some(g) => if g.playable { return Some(g) }
+    None => ()
+  }
+  for g in games {
+    if g.playable { return Some(g) }
+  }
+  None
+}

@@ -1,0 +1,79 @@
+// Headless UI & layout craft audit tests for Pion Arcade (zero liquid glass / zero lg).
+
+import "gp_core"
+import "ui"
+import "view"
+
+test "library renders cleanly on mobile and desktop with zero scroll faults" {
+  let raw = "[{\"id\":11,\"slug\":\"paperclips\",\"name\":\"Universal Paperclips\",\"cn\":\"宇宙回形针\",\"tier\":0,\"kind\":\"增\",\"note\":\"从手工制作一枚回形针开始，一步步走向宇宙。\",\"about\":\"3-5 小时短流程神作\",\"tags\":[\"剧情\"],\"url\":\"https://example.com\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"index.html\",\"size_kb\":330,\"mobile_mode\":\"native\"},{\"id\":1,\"slug\":\"adarkroom\",\"name\":\"A Dark Room\",\"cn\":\"小黑屋\",\"tier\":0,\"kind\":\"增\",\"note\":\"生火建村探索荒野。\",\"about\":\"文字生存经典\",\"tags\":[\"文字\"],\"url\":\"https://example.com\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"index.html\",\"size_kb\":1100,\"mobile_mode\":\"fit\"}]"
+  let model = AppModel::new()
+  model.booted.set(true)
+  let inst : Map[String, Bool] = Map::new()
+  inst.set("paperclips", true)
+  model.installed_slugs.set(inst)
+  model.games.set(gp_core::parse_catalog_json(raw))
+  model.win_w.set(390.0)
+  model.win_h.set(844.0)
+  let worker = ui::Worker::inline(fn(_c : Cmd, _e : (Ev) -> Unit) { () })
+  let t = ui::Tester::tree(
+    fn(root : view::View) { build_root(root, model, worker) },
+    w=390.0,
+    h=844.0,
+    theme=arcade_theme,
+  )
+  t.frame(ms=50.0)
+  debug_assert(t.scroll_faults().length() == 0, "expected 0 scroll faults on mobile")
+  t.assert_ui_craft()
+  model.detail_slug.set("paperclips")
+  t.frame(ms=50.0)
+  t.assert_ui_craft()
+  t.back()
+  t.frame(ms=50.0)
+  debug_assert(model.detail_slug.get() == "", "expected Android Back to close detail modal")
+  worker.close()
+  t.dispose()
+}
+
+test "desktop library and overlay drawer pass ui craft checks" {
+  let raw = "[{\"id\":11,\"slug\":\"paperclips\",\"name\":\"Universal Paperclips\",\"cn\":\"宇宙回形针\",\"tier\":0,\"kind\":\"增\",\"note\":\"从手工制作一枚回形针开始，一步步走向宇宙。\",\"about\":\"3-5 小时短流程神作\",\"tags\":[\"剧情\"],\"url\":\"https://example.com\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"index.html\",\"size_kb\":330,\"mobile_mode\":\"native\"},{\"id\":1,\"slug\":\"adarkroom\",\"name\":\"A Dark Room\",\"cn\":\"小黑屋\",\"tier\":0,\"kind\":\"增\",\"note\":\"生火建村探索荒野。\",\"about\":\"文字生存经典\",\"tags\":[\"文字\"],\"url\":\"https://example.com\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"index.html\",\"size_kb\":1100,\"mobile_mode\":\"fit\"}]"
+  let model = AppModel::new()
+  model.booted.set(true)
+  let inst : Map[String, Bool] = Map::new()
+  inst.set("paperclips", true)
+  model.installed_slugs.set(inst)
+  model.games.set(gp_core::parse_catalog_json(raw))
+  model.win_w.set(1280.0)
+  model.win_h.set(800.0)
+  let worker = ui::Worker::inline(fn(_c : Cmd, _e : (Ev) -> Unit) { () })
+  let td = ui::Tester::tree(
+    fn(root : view::View) { build_root(root, model, worker) },
+    w=1280.0,
+    h=800.0,
+    theme=arcade_theme,
+  )
+  td.frame(ms=50.0)
+  debug_assert(td.scroll_faults().length() == 0, "expected 0 scroll faults on desktop")
+  td.assert_ui_craft()
+  td.dispose()
+
+  let mo = AppModel::new()
+  mo.games.set(gp_core::parse_catalog_json(raw))
+  mo.playing_slug.set("paperclips")
+  mo.overlay_open.set(true)
+  let to = ui::Tester::tree(
+    fn(root : view::View) {
+      root.fill().ground(col_ground)
+      build_overlay_drawer(root, mo, worker)
+    },
+    w=390.0,
+    h=844.0,
+    theme=arcade_theme,
+  )
+  to.frame(ms=50.0)
+  to.assert_ui_craft()
+  to.back()
+  to.frame(ms=50.0)
+  debug_assert(!mo.overlay_open.get(), "expected Android Back to close overlay drawer")
+  worker.close()
+  to.dispose()
+}

@@ -1,0 +1,60 @@
+// MIME type mapping and safe path normalization for offline virtual game hosting.
+
+import "codec"
+
+pub fn ends_with_ci(s : String, suf : String) -> Bool {
+  let ls = ascii_lower(s)
+  let lf = ascii_lower(suf)
+  ls.ends_with(lf)
+}
+
+pub fn mime_for_path(path : String) -> String {
+  if ends_with_ci(path, ".html") || ends_with_ci(path, ".htm") { "text/html; charset=utf-8" }
+  else if ends_with_ci(path, ".js") || ends_with_ci(path, ".mjs") { "application/javascript; charset=utf-8" }
+  else if ends_with_ci(path, ".css") { "text/css; charset=utf-8" }
+  else if ends_with_ci(path, ".json") { "application/json; charset=utf-8" }
+  else if ends_with_ci(path, ".webmanifest") { "application/manifest+json; charset=utf-8" }
+  else if ends_with_ci(path, ".png") { "image/png" }
+  else if ends_with_ci(path, ".jpg") || ends_with_ci(path, ".jpeg") { "image/jpeg" }
+  else if ends_with_ci(path, ".gif") { "image/gif" }
+  else if ends_with_ci(path, ".svg") { "image/svg+xml" }
+  else if ends_with_ci(path, ".webp") { "image/webp" }
+  else if ends_with_ci(path, ".ico") { "image/x-icon" }
+  else if ends_with_ci(path, ".woff2") { "font/woff2" }
+  else if ends_with_ci(path, ".woff") { "font/woff" }
+  else if ends_with_ci(path, ".ttf") { "font/ttf" }
+  else if ends_with_ci(path, ".otf") { "font/otf" }
+  else if ends_with_ci(path, ".eot") { "application/vnd.ms-fontobject" }
+  else if ends_with_ci(path, ".mp3") { "audio/mpeg" }
+  else if ends_with_ci(path, ".ogg") { "audio/ogg" }
+  else if ends_with_ci(path, ".wav") { "audio/wav" }
+  else if ends_with_ci(path, ".wasm") { "application/wasm" }
+  else if ends_with_ci(path, ".xml") { "application/xml" }
+  else if ends_with_ci(path, ".txt") || ends_with_ci(path, ".csv") { "text/plain; charset=utf-8" }
+  else { "application/octet-stream" }
+}
+
+pub fn strip_query_and_decode(raw_path : String) -> String {
+  let hi = raw_path.index_of("#")
+  let no_hash = if hi >= 0 { raw_path.slice(0, hi) } else { raw_path }
+  let qi = no_hash.index_of("?")
+  let no_q = if qi >= 0 { no_hash.slice(0, qi) } else { no_hash }
+  codec::percent_decoded(no_q)
+}
+
+pub fn is_safe_rel_path(rel : String) -> Bool {
+  if rel == "" { return false }
+  if rel.contains("..") { return false }
+  if rel.contains("\\") { return false }
+  if rel.contains("\u{0}") { return false }
+  true
+}
+
+pub fn trim_leading_slashes(s : String) -> String {
+  let mut i = 0
+  let n = s.length()
+  while i < n && s.code_unit_at(i).to_int() == 47 {
+    i += 1
+  }
+  if i == 0 { s } else { s.slice(i, n) }
+}

@@ -1,0 +1,9 @@
+/* Trimps mobile safe area spacing */
+@media (max-width: 760px) {
+  body {
+    padding-top: 40px !important;
+  }
+  #wrapper {
+    min-width: 760px;
+  }
+}

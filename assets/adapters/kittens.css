@@ -1,0 +1,12 @@
+/* Kittens Game mobile touch padding */
+@media (max-width: 760px) {
+  body {
+    padding-top: 40px !important;
+  }
+  #gamePageContainer {
+    min-width: 720px;
+  }
+  .btnContent {
+    min-height: 32px;
+  }
+}

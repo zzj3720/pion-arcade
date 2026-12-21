@@ -1,0 +1,15 @@
+/* Candy Box 2 mobile adaptation: fit ASCII canvas neatly with pinch/scroll */
+@media (max-width: 760px) {
+  body {
+    padding-top: 40px !important;
+    overflow-x: auto !important;
+  }
+  pre {
+    font-size: 9px !important;
+    line-height: 1.05 !important;
+  }
+  button {
+    min-height: 34px;
+    padding: 4px 8px;
+  }
+}

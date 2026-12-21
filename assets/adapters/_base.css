@@ -1,0 +1,17 @@
+/* Base mobile CSS adapter injected when mobileFit is enabled */
+html, body {
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: auto;
+  max-width: 100vw;
+}
+button, input, select, textarea, a {
+  touch-action: manipulation;
+}
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+img, canvas, svg, video {
+  max-width: 100%;
+}

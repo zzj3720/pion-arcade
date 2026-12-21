@@ -1,0 +1,184 @@
+// Render-thread reactive state shared across library, detail sheet, and in-game player views.
+
+import "collections"
+import "gp_core"
+import "hostapi"
+import "signals"
+import "ui"
+
+pub fn parse_installed_csv(csv : String) -> Map[String, Bool] {
+  let m : Map[String, Bool] = Map::new()
+  if csv == "" {
+    return m
+  }
+  let mut start = 0
+  let n = csv.length()
+  let mut i = 0
+  while i <= n {
+    let at_end = i == n
+    let is_sep = !at_end && csv.code_unit_at(i).to_int() == 10
+    if at_end || is_sep {
+      if i > start {
+        let s = csv.slice(start, i).trim()
+        if s != "" {
+          m.set(s, true)
+        }
+      }
+      start = i + 1
+    }
+    i += 1
+  }
+  m
+}
+
+pub struct AppModel {
+  pub booted : signals::Signal[Bool]
+  pub games : signals::Signal[Array[gp_core::GameEntry]]
+  pub state : signals::Signal[gp_core::PlatformState]
+  pub installed_slugs : signals::Signal[Map[String, Bool]]
+  pub thumbs_dir : signals::Signal[String]
+  pub safe_top : signals::Signal[Double]
+  pub safe_bottom : signals::Signal[Double]
+  pub safe_left : signals::Signal[Double]
+  pub safe_right : signals::Signal[Double]
+  pub win_w : signals::Signal[Double]
+  pub win_h : signals::Signal[Double]
+
+  // Library filters
+  pub playable_only : signals::Signal[Bool]
+  pub installed_only : signals::Signal[Bool]
+  pub tier_filter : signals::Signal[Int]      // -1 all, 0..4
+  pub kind_filter : signals::Signal[Int]      // 0 all, 1 增量, 2 放置, 3 双列
+  pub zh_only : signals::Signal[Bool]
+  pub fav_only : signals::Signal[Bool]
+  pub search_open : signals::Signal[Bool]
+  pub query : signals::Signal[String]
+  pub search_field : ui::Field
+
+  // Dynamic download & catalog refresh state
+  pub dl_slug : signals::Signal[String]
+  pub dl_pct : signals::Signal[Int]           // 0..100, -1 verifying/extracting
+  pub dl_label : signals::Signal[String]
+  pub refreshing : signals::Signal[Bool]
+
+  // Boot handshake (ensures Cmd::Boot fires strictly after worker.bind)
+  pub mut boot_args : Option[(String, String, String, String)]
+  pub mut boot_sent : Bool
+
+  // Navigation / modals
+  pub detail_slug : signals::Signal[String]
+  pub playing_slug : signals::Signal[String]
+  pub overlay_open : signals::Signal[Bool]
+  pub confirm_reset : signals::Signal[Bool]
+  pub toast : signals::Signal[String]
+  pub toast_seq : signals::Signal[Int]
+  pub mut toast_until_ms : Double
+
+  // Active NativeView & session tracking (render-thread only)
+  pub mut active_nv : Option[ui::NativeView]
+  pub pending_replies : collections::OrderedMap[Int, ui::SiteReply]
+  pub mut next_req_id : Int
+  pub mut play_start_ms : Double
+  pub mut pending_clip : Option[(ui::ClipboardRead, String, Bool)]
+  pub play_zoom : signals::Signal[Int]
+  pub play_mobile_fit : signals::Signal[Bool]
+  pub play_landscape : signals::Signal[Bool]
+  pub state_rev : signals::Signal[Int]
+}
+
+pub fn AppModel::new() -> AppModel {
+  AppModel::{
+    booted: signals::signal(false),
+    games: signals::signal_by([], same=fn(_a, _b) { false }),
+    state: signals::signal_by(gp_core::PlatformState::empty(), same=fn(_a, _b) { false }),
+    installed_slugs: signals::signal_by(Map::new(), same=fn(_a, _b) { false }),
+    thumbs_dir: signals::signal(""),
+    safe_top: signals::signal(0.0),
+    safe_bottom: signals::signal(0.0),
+    safe_left: signals::signal(0.0),
+    safe_right: signals::signal(0.0),
+    win_w: signals::signal(390.0),
+    win_h: signals::signal(844.0),
+    playable_only: signals::signal(true),
+    installed_only: signals::signal(false),
+    tier_filter: signals::signal(-1),
+    kind_filter: signals::signal(0),
+    zh_only: signals::signal(false),
+    fav_only: signals::signal(false),
+    search_open: signals::signal(false),
+    query: signals::signal(""),
+    search_field: ui::Field::new(),
+    dl_slug: signals::signal(""),
+    dl_pct: signals::signal(0),
+    dl_label: signals::signal(""),
+    refreshing: signals::signal(false),
+    boot_args: None,
+    boot_sent: false,
+    detail_slug: signals::signal(""),
+    playing_slug: signals::signal(""),
+    overlay_open: signals::signal(false),
+    confirm_reset: signals::signal(false),
+    toast: signals::signal(""),
+    toast_seq: signals::signal(0),
+    toast_until_ms: 0.0,
+    active_nv: None,
+    pending_replies: collections::OrderedMap::new(),
+    next_req_id: 1,
+    play_start_ms: 0.0,
+    pending_clip: None,
+    play_zoom: signals::signal(100),
+    play_mobile_fit: signals::signal(true),
+    play_landscape: signals::signal(false),
+    state_rev: signals::signal(0),
+  }
+}
+
+pub fn AppModel::show_toast(self : AppModel, msg : String) -> Unit {
+  self.toast.set(msg)
+  self.toast_seq.set(self.toast_seq.get() + 1)
+  self.toast_until_ms = hostapi::now() + 2600.0
+}
+
+pub fn AppModel::is_installed(self : AppModel, slug : String) -> Bool {
+  match self.installed_slugs.get().get(slug) {
+    Some(v) => v
+    None => false
+  }
+}
+
+pub fn AppModel::installed_count(self : AppModel) -> Int {
+  self.installed_slugs.get().length()
+}
+
+pub fn AppModel::thumb_src(self : AppModel, g : gp_core::GameEntry) -> Option[(String, String, Int)] {
+  let dir = self.thumbs_dir.get()
+  if dir == "" || g.thumb == "" {
+    None
+  } else {
+    let fname = match g.thumb.index_of("thumbs/") {
+      0 => g.thumb.slice(7, g.thumb.length())
+      _ => g.thumb
+    }
+    Some(("file://" + dir + "/" + fname, "", 560))
+  }
+}
+
+pub fn AppModel::icon_src(self : AppModel, fname : String) -> Option[(String, String, Int)] {
+  let dir = self.thumbs_dir.get()
+  if dir == "" { None } else { Some(("file://" + dir + "/" + fname, "", 96)) }
+}
+
+pub fn AppModel::filtered_games(self : AppModel) -> Array[gp_core::GameEntry] {
+  let spec = gp_core::FilterSpec::{
+    playable_only: self.playable_only.get(),
+    installed_only: self.installed_only.get(),
+    tier: self.tier_filter.get(),
+    kind_filter: self.kind_filter.get(),
+    zh_only: self.zh_only.get(),
+    fav_only: self.fav_only.get(),
+    query: self.query.get(),
+  }
+  let _ = self.state_rev.get()
+  let st = self.state.get()
+  gp_core::filter_games(self.games.get(), spec, st.favorites, st.recent, self.installed_slugs.get())
+}

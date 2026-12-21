@@ -1,0 +1,111 @@
+// Virtual host routing, HTML boot shim injection, and host-bridge message parsing.
+
+import "codec"
+import "collections"
+
+pub enum HostMsg {
+  Save(String, String)      // slug, data_json
+  Export(String, String)    // slug, full_payload_json
+  Ready(String, String)     // slug, title
+  Error(String, String)     // slug, message
+  Unknown
+}
+
+pub fn parse_host_msg(raw : String) -> HostMsg {
+  let parsed = match codec::parse_json(raw) {
+    Ok(v) => v
+    Err(_) => return HostMsg::Unknown
+  }
+  let m = match parsed {
+    codec::Json::Object(o) => o
+    _ => return HostMsg::Unknown
+  }
+  let typ = json_str(m, "type")
+  let slug = json_str(m, "slug")
+  if typ == "save" && slug != "" {
+    match m.get("data") {
+      Some(codec::Json::Object(d)) => HostMsg::Save(slug, codec::Json::object(d).stringify())
+      _ => HostMsg::Unknown
+    }
+  } else if typ == "export" && slug != "" {
+    HostMsg::Export(slug, json_str(m, "payload"))
+  } else if typ == "ready" && slug != "" {
+    HostMsg::Ready(slug, json_str(m, "title"))
+  } else if typ == "error" {
+    HostMsg::Error(slug, json_str(m, "msg"))
+  } else {
+    HostMsg::Unknown
+  }
+}
+
+pub enum RouteTarget {
+  ShimJs
+  MobileCss
+  Noop
+  GameIndex
+  GameFile(String)   // relative path inside games/<slug>/
+  BadRequest
+}
+
+pub fn route_request(raw_path : String) -> RouteTarget {
+  let clean = strip_query_and_decode(raw_path)
+  if clean == "/__gp/shim.js" {
+    RouteTarget::ShimJs
+  } else if clean == "/__gp/mobile.css" {
+    RouteTarget::MobileCss
+  } else if clean.starts_with("/__gp/noop/") || clean == "/__gp/noop" {
+    RouteTarget::Noop
+  } else if clean == "" || clean == "/" || clean == "/index.html" {
+    RouteTarget::GameIndex
+  } else {
+    let rel = trim_leading_slashes(clean)
+    if !is_safe_rel_path(rel) {
+      RouteTarget::BadRequest
+    } else if rel.ends_with("/") {
+      RouteTarget::GameFile(rel + "index.html")
+    } else {
+      RouteTarget::GameFile(rel)
+    }
+  }
+}
+
+/// Escape `</` inside embedded JSON so `</script>` cannot prematurely close the script tag.
+fn escape_script_json(s : String) -> String {
+  s.replace("</", "<\\/")
+}
+
+fn find_head_insert_pos(html : String) -> Int {
+  let low = ascii_lower(html)
+  let start = low.index_of("<head")
+  if start < 0 {
+    return 0
+  }
+  let rest = low.slice(start, low.length())
+  let gt = rest.index_of(">")
+  if gt < 0 { 0 } else { start + gt + 1 }
+}
+
+pub fn inject_game_boot_html(
+  html : String,
+  slug : String,
+  save_json : String,
+  mobile_fit : Bool,
+  default_lang : String,
+) -> String {
+  let safe_save = match normalize_save_json(save_json) {
+    Some(s) => s
+    None => "{}"
+  }
+  let lang_json = codec::Json::string(default_lang).stringify()
+  let slug_json = codec::Json::string(slug).stringify()
+  let mf_str = if mobile_fit { "true" } else { "false" }
+  let boot = "{\"slug\":" + slug_json + ",\"save\":" + safe_save + ",\"mobileFit\":" + mf_str + ",\"defaultLang\":" + lang_json + "}"
+  let css_link = if mobile_fit { "<link rel=\"stylesheet\" href=\"/__gp/mobile.css\">" } else { "" }
+  let tags = "<script>window.__GP_BOOT=" + escape_script_json(boot) + ";</script><script src=\"/__gp/shim.js\"></script>" + css_link
+  let pos = find_head_insert_pos(html)
+  if pos <= 0 {
+    tags + html
+  } else {
+    html.slice(0, pos) + tags + html.slice(pos, html.length())
+  }
+}

@@ -1,0 +1,11 @@
+.pion/
+deps/
+out/
+assets/games/
+android/app/src/main/jniLibs/
+*.so
+*.apk
+.gp_data/
+.DS_Store
+__pycache__/
+*.pyc

@@ -1,0 +1,136 @@
+// Native asset/ZIP/APK pack, dynamic installer, detached worker & file IO FFI bindings (native/gp_pack.c).
+// Only call IO/install functions from the background Worker thread or startup initialization.
+
+extern "C" fn c_gp_spawn_detached(fn_ptr : Ptr) -> Unit = "gp_spawn_detached"
+
+extern "C" fn c_gp_pack_init(
+  zip_ptr : Ptr, zip_len : Int64,
+  pfx_ptr : Ptr, pfx_len : Int64,
+  assets_ptr : Ptr, assets_len : Int64,
+  data_ptr : Ptr, data_len : Int64,
+) -> Int = "gp_pack_init"
+
+extern "C" fn c_gp_pack_read_raw(rel_ptr : Ptr, rel_len : Int64, out_len : Ptr) -> Ptr = "gp_pack_read_raw"
+extern "C" fn c_gp_read_file_raw(path_ptr : Ptr, path_len : Int64, out_len : Ptr) -> Ptr = "gp_read_file_raw"
+extern "C" fn c_gp_raw_free(p : Ptr) -> Unit = "gp_raw_free"
+extern "C" fn c_gp_pack_exists(rel_ptr : Ptr, rel_len : Int64) -> Int = "gp_pack_exists"
+extern "C" fn c_gp_pack_extract_prefix(pfx_ptr : Ptr, pfx_len : Int64, dest_ptr : Ptr, dest_len : Int64) -> Int = "gp_pack_extract_prefix"
+extern "C" fn c_gp_write_file(path_ptr : Ptr, path_len : Int64, data_ptr : Ptr, data_len : Int64) -> Int = "gp_write_file"
+extern "C" fn c_gp_unlink_file(path_ptr : Ptr, path_len : Int64) -> Int = "gp_unlink_file"
+extern "C" fn c_gp_mkdir_p(path_ptr : Ptr, path_len : Int64) -> Int = "gp_mkdir_p"
+extern "C" fn c_gp_abspath_raw(path_ptr : Ptr, path_len : Int64, out_len : Ptr) -> Ptr = "gp_abspath_raw"
+extern "C" fn c_gp_install_game_zip(
+  zip_ptr : Ptr, zip_len : Int64,
+  slug_ptr : Ptr, slug_len : Int64,
+  sha_ptr : Ptr, sha_len : Int64,
+) -> Int = "gp_install_game_zip"
+extern "C" fn c_gp_remove_game(slug_ptr : Ptr, slug_len : Int64) -> Int = "gp_remove_game"
+extern "C" fn c_gp_list_installed_raw(out_len : Ptr) -> Ptr = "gp_list_installed_raw"
+
+pub fn gp_spawn_detached(fn_ptr : Ptr) -> Unit {
+  c_gp_spawn_detached(fn_ptr)
+}
+
+pub fn gp_init(zip_path : String, prefix : String, assets_dir : String, data_dir : String) -> Int {
+  c_gp_pack_init(
+    str_data_ptr(zip_path), zip_path.length().to_int64(),
+    str_data_ptr(prefix), prefix.length().to_int64(),
+    str_data_ptr(assets_dir), assets_dir.length().to_int64(),
+    str_data_ptr(data_dir), data_dir.length().to_int64(),
+  )
+}
+
+pub fn gp_exists(rel : String) -> Bool {
+  c_gp_pack_exists(str_data_ptr(rel), rel.length().to_int64()) != 0
+}
+
+pub fn gp_read(rel : String) -> Bytes {
+  let len_box : FixedArray[Int64] = FixedArray::make(1, 0L)
+  let p = c_gp_pack_read_raw(str_data_ptr(rel), rel.length().to_int64(), array_data_ptr(len_box))
+  if ptr_is_null(p) {
+    return "".to_bytes()
+  }
+  let n = len_box[0].to_int()
+  let b = if n > 0 { bytes_from_ptr(p, n) } else { "".to_bytes() }
+  c_gp_raw_free(p)
+  b
+}
+
+pub fn gp_read_text(rel : String) -> String {
+  let b = gp_read(rel)
+  if b.length() == 0 { "" } else { b.to_string() }
+}
+
+pub fn gp_extract_thumbs(prefix : String, dest_dir : String) -> Int {
+  c_gp_pack_extract_prefix(
+    str_data_ptr(prefix), prefix.length().to_int64(),
+    str_data_ptr(dest_dir), dest_dir.length().to_int64(),
+  )
+}
+
+pub fn gp_write_bytes(path : String, data : Bytes) -> Bool {
+  c_gp_write_file(
+    str_data_ptr(path), path.length().to_int64(),
+    bytes_data_ptr(data), data.length().to_int64(),
+  ) == 0
+}
+
+pub fn gp_write_text(path : String, text : String) -> Bool {
+  gp_write_bytes(path, text.to_bytes())
+}
+
+pub fn gp_unlink(path : String) -> Unit {
+  let _ = c_gp_unlink_file(str_data_ptr(path), path.length().to_int64())
+}
+
+pub fn gp_read_file_text(path : String) -> String {
+  let len_box : FixedArray[Int64] = FixedArray::make(1, 0L)
+  let p = c_gp_read_file_raw(str_data_ptr(path), path.length().to_int64(), array_data_ptr(len_box))
+  if ptr_is_null(p) {
+    return ""
+  }
+  let n = len_box[0].to_int()
+  let b = if n > 0 { bytes_from_ptr(p, n) } else { "".to_bytes() }
+  c_gp_raw_free(p)
+  b.to_string()
+}
+
+pub fn gp_mkdir(path : String) -> Bool {
+  c_gp_mkdir_p(str_data_ptr(path), path.length().to_int64()) == 0
+}
+
+pub fn gp_abspath(path : String) -> String {
+  let len_box : FixedArray[Int64] = FixedArray::make(1, 0L)
+  let p = c_gp_abspath_raw(str_data_ptr(path), path.length().to_int64(), array_data_ptr(len_box))
+  if ptr_is_null(p) {
+    return path
+  }
+  let n = len_box[0].to_int()
+  let b = if n > 0 { bytes_from_ptr(p, n) } else { "".to_bytes() }
+  c_gp_raw_free(p)
+  if n > 0 { b.to_string() } else { path }
+}
+
+pub fn gp_install_game_zip(zip_path : String, slug : String, expected_sha256 : String) -> Int {
+  c_gp_install_game_zip(
+    str_data_ptr(zip_path), zip_path.length().to_int64(),
+    str_data_ptr(slug), slug.length().to_int64(),
+    str_data_ptr(expected_sha256), expected_sha256.length().to_int64(),
+  )
+}
+
+pub fn gp_remove_game(slug : String) -> Bool {
+  c_gp_remove_game(str_data_ptr(slug), slug.length().to_int64()) == 0
+}
+
+pub fn gp_list_installed_csv() -> String {
+  let len_box : FixedArray[Int64] = FixedArray::make(1, 0L)
+  let p = c_gp_list_installed_raw(array_data_ptr(len_box))
+  if ptr_is_null(p) {
+    return ""
+  }
+  let n = len_box[0].to_int()
+  let b = if n > 0 { bytes_from_ptr(p, n) } else { "".to_bytes() }
+  c_gp_raw_free(p)
+  b.to_string()
+}

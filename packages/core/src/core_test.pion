@@ -1,0 +1,117 @@
+fn assert_eq_int(a : Int, b : Int) -> Unit {
+  if a != b { panic("int mismatch: \{a} != \{b}") }
+}
+
+fn assert_eq_str(a : String, b : String) -> Unit {
+  if a != b { panic("str mismatch: [\{a}] != [\{b}]") }
+}
+
+fn assert_eq_bool(a : Bool, b : Bool) -> Unit {
+  if a != b { panic("bool mismatch: \{a} != \{b}") }
+}
+
+test "catalog parses games and computes display labels" {
+  let raw = "[{\"id\":11,\"slug\":\"paperclips\",\"name\":\"Universal Paperclips\",\"cn\":\"宇宙回形针\",\"tier\":0,\"kind\":\"增\",\"note\":\"回形针\",\"about\":\"短流程\",\"tags\":[\"剧情\"],\"url\":\"https://example.com\",\"thumb\":\"thumbs/g011.jpg\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"index.html\",\"size_kb\":1536,\"mobile_mode\":\"native\"},{\"id\":99,\"slug\":\"g099\",\"name\":\"Test Steam\",\"cn\":\"\",\"tier\":3,\"kind\":\"放\",\"note\":\"蒸汽\",\"about\":\"长线\",\"tags\":[],\"url\":\"https://store.steampowered.com/app/1/\",\"thumb\":\"\",\"playable\":false,\"lang\":\"\",\"entry\":\"\",\"size_kb\":0,\"mobile_mode\":\"\"}]"
+  let games = parse_catalog_json(raw)
+  assert_eq_int(games.length(), 2)
+  assert_eq_int(count_playable(games), 1)
+  assert_eq_str(games[0].display_title(), "宇宙回形针")
+  assert_eq_str(games[0].subtitle(), "Universal Paperclips")
+  assert_eq_str(games[0].size_label(), "1.5 MB")
+  assert_eq_bool(games[0].is_zh(), true)
+  assert_eq_str(games[1].display_title(), "Test Steam")
+  assert_eq_bool(games[1].playable, false)
+  assert_eq_str(tier_label(games[0].tier), "夯")
+}
+
+test "filter sorts by playable, tier, recent and filters query case-insensitively" {
+  let raw = "[{\"id\":1,\"slug\":\"adr\",\"name\":\"A Dark Room\",\"cn\":\"小黑屋\",\"tier\":0,\"kind\":\"增\",\"note\":\"生火\",\"about\":\"\",\"tags\":[\"文字\"],\"url\":\"\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"index.html\",\"size_kb\":500,\"mobile_mode\":\"fit\",\"pack_url\":\"https://example.com/adr.zip\",\"pack_sha256\":\"abc\",\"pack_size\":512000,\"pack_rev\":1},{\"id\":2,\"slug\":\"ad\",\"name\":\"Antimatter Dimensions\",\"cn\":\"反物质维度\",\"tier\":0,\"kind\":\"增\",\"note\":\"大数\",\"about\":\"\",\"tags\":[\"转生\"],\"url\":\"\",\"thumb\":\"\",\"playable\":true,\"lang\":\"en\",\"entry\":\"index.html\",\"size_kb\":2000,\"mobile_mode\":\"fit\"},{\"id\":20,\"slug\":\"gooboo\",\"name\":\"Gooboo\",\"cn\":\"咕布放置\",\"tier\":1,\"kind\":\"放\",\"note\":\"放置\",\"about\":\"\",\"tags\":[],\"url\":\"\",\"thumb\":\"\",\"playable\":true,\"lang\":\"en\",\"entry\":\"index.html\",\"size_kb\":3000,\"mobile_mode\":\"native\"}]"
+  let games = parse_catalog_json(raw)
+  assert_eq_bool(games[0].is_downloadable(), true)
+  assert_eq_bool(games[1].is_downloadable(), false)
+  assert_eq_str(format_bytes(1572864), "1.5 MB")
+  let spec = FilterSpec::default_playable()
+  let empty_inst : Map[String, Bool] = Map::new()
+  let res = filter_games(games, spec, [], ["ad"], empty_inst)
+  assert_eq_int(res.length(), 3)
+  assert_eq_str(res[0].slug, "ad")
+  assert_eq_str(res[1].slug, "adr")
+  assert_eq_str(res[2].slug, "gooboo")
+
+  let inst : Map[String, Bool] = Map::new()
+  inst.set("gooboo", true)
+  let inst_first = filter_games(games, spec, [], ["ad"], inst)
+  assert_eq_str(inst_first[0].slug, "gooboo")
+  let inst_only = filter_games(games, FilterSpec::{ ..spec, installed_only: true }, [], [], inst)
+  assert_eq_int(inst_only.length(), 1)
+  assert_eq_str(inst_only[0].slug, "gooboo")
+
+  let zh = filter_games(games, FilterSpec::{ ..spec, zh_only: true }, [], [], empty_inst)
+  assert_eq_int(zh.length(), 1)
+  assert_eq_str(zh[0].slug, "adr")
+
+  let q = filter_games(games, FilterSpec::{ ..spec, query: "ANTI" }, [], [], empty_inst)
+  assert_eq_int(q.length(), 1)
+  assert_eq_str(q[0].slug, "ad")
+
+  let fav = filter_games(games, FilterSpec::{ ..spec, fav_only: true }, ["gooboo"], [], empty_inst)
+  assert_eq_int(fav.length(), 1)
+  assert_eq_str(fav[0].slug, "gooboo")
+}
+
+test "store roundtrips json and formats playtime" {
+  let st = PlatformState::empty()
+  st.toggle_fav("paperclips")
+  st.touch_recent("paperclips", 1000.0)
+  st.add_playtime("paperclips", 3900)
+  st.set_prefs("paperclips", GamePrefs::{ zoom_pct: 115, mobile_fit: false, landscape: true, last_played_ms: 1000.0, total_secs: 3900 })
+  let encoded = state_to_json(st)
+  let decoded = state_from_json(encoded)
+  assert_eq_bool(decoded.is_fav("paperclips"), true)
+  assert_eq_str(decoded.last_slug(), "paperclips")
+  let p = decoded.prefs_for("paperclips")
+  assert_eq_int(p.zoom_pct, 115)
+  assert_eq_bool(p.mobile_fit, false)
+  assert_eq_bool(p.landscape, true)
+  assert_eq_int(p.total_secs, 3900)
+  assert_eq_str(format_playtime(0), "尚未游玩")
+  assert_eq_str(format_playtime(3900), "已玩 1 小时 5 分")
+}
+
+test "routing, mime, html boot injection, and host msg parsing" {
+  assert_eq_str(mime_for_path("app.JS"), "application/javascript; charset=utf-8")
+  assert_eq_str(mime_for_path("a/b/c.wasm"), "application/wasm")
+  assert_eq_str(strip_query_and_decode("/js/app%201.js?v=2#top"), "/js/app 1.js")
+
+  match route_request("/__gp/shim.js?x=1") {
+    RouteTarget::ShimJs => ()
+    _ => panic("expected ShimJs")
+  }
+  match route_request("/__gp/noop/jquery.min.js") {
+    RouteTarget::Noop => ()
+    _ => panic("expected Noop")
+  }
+  match route_request("/../secret") {
+    RouteTarget::BadRequest => ()
+    _ => panic("expected BadRequest")
+  }
+  match route_request("/js/main.js?v=1") {
+    RouteTarget::GameFile(p) => assert_eq_str(p, "js/main.js")
+    _ => panic("expected GameFile")
+  }
+
+  let html = "<!doctype html><html><head><title>X</title></head><body>Hi</body></html>"
+  let out = inject_game_boot_html(html, "paperclips", "{\"k\":\"</script>\"}", true, "zh")
+  assert_eq_bool(out.contains("__GP_BOOT="), true)
+  assert_eq_bool(out.contains("<\\/script>"), true)
+  assert_eq_bool(out.contains("/__gp/shim.js"), true)
+  assert_eq_bool(out.contains("/__gp/mobile.css"), true)
+
+  match parse_host_msg("{\"type\":\"save\",\"slug\":\"ad\",\"data\":{\"a\":\"1\"}}") {
+    HostMsg::Save(slug, data) => {
+      assert_eq_str(slug, "ad")
+      assert_eq_str(data, "{\"a\":\"1\"}")
+    }
+    _ => panic("expected Save")
+  }
+}

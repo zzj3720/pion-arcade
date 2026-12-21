@@ -1,0 +1,242 @@
+// Background Worker commands/events keeping 100% of disk/ZIP/network IO off the render thread.
+
+import "fetch"
+import "gp_core"
+import "ui"
+
+pub let default_catalog_url : String = "https://github.com/zzj3720/pion-arcade/releases/download/games-v1/catalog.json"
+
+pub enum Cmd {
+  Boot(String, String, String, String)         // zip_path, prefix, assets_dir, data_dir
+  SiteFetch(Int, String, String, Bool)         // req_id, slug, req_path, mobile_fit
+  SaveGame(String, String)                     // slug, save_json
+  SaveState(String)                            // state_json
+  LoadSaveForExport(String)                    // slug
+  ImportSave(String, String)                   // slug, normalized_json
+  ResetSave(String)                            // slug
+  DownloadGame(String, String, String, Int, Bool) // slug, url, sha256, rev, auto_launch
+  UninstallGame(String)                        // slug
+  RefreshCatalog(String)                       // url
+}
+
+pub enum Ev {
+  Booted(String, String, String, String, String) // catalog_json, state_json, thumbs_dir, installed_csv, status
+  SiteAnswer(Int, Int, String, ImmBytes)         // req_id, status, content_type, body
+  ExportReady(String, String)                    // slug, save_json
+  Toast(String)
+  DownloadProgress(String, Int, String)          // slug, pct (-1 extracting), label
+  GameInstalled(String, Int, String, Bool)       // slug, rev, installed_csv, auto_launch
+  GameUninstalled(String, String)                // slug, installed_csv
+  DownloadFailed(String, String)                 // slug, err
+  CatalogRefreshed(String, Bool, String)         // cat_json, ok, msg
+}
+
+pub struct WorkerPaths {
+  pub mut data_dir : String
+  pub mut thumbs_dir : String
+  pub mut use_sys_proxy : Bool
+}
+
+fn save_path(data_dir : String, slug : String) -> String {
+  data_dir + "/saves/" + slug + ".json"
+}
+
+fn state_path(data_dir : String) -> String {
+  data_dir + "/state.json"
+}
+
+pub fn load_boot_state(
+  zip_path : String,
+  prefix : String,
+  assets_dir : String,
+  data_dir : String,
+) -> (String, String, String, String, String) {
+  let _ = gp_init(zip_path, prefix, assets_dir, data_dir)
+  let _ = gp_mkdir(data_dir + "/saves")
+  let _ = gp_mkdir(data_dir + "/installed/games")
+  let mut thumbs_dir = if assets_dir != "" { assets_dir + "/thumbs" } else { data_dir + "/cache/thumbs" }
+  if zip_path != "" {
+    let dest = data_dir + "/cache/thumbs"
+    let _ = gp_extract_thumbs("thumbs", dest)
+    thumbs_dir = dest
+  }
+  thumbs_dir = gp_abspath(thumbs_dir)
+  let cat_json = gp_read_text("catalog.json")
+  let st_json = gp_read_file_text(state_path(data_dir))
+  let installed_csv = gp_list_installed_csv()
+  let msg = if cat_json == "" { "catalog.json missing" } else { "ok" }
+  (cat_json, st_json, thumbs_dir, installed_csv, msg)
+}
+
+fn configure_req(req : fetch::Request, use_sys_proxy : Bool) -> Unit {
+  fetch::follow_redirects(req, 8)
+  if use_sys_proxy {
+    fetch::use_system_proxy(req)
+  } else {
+    fetch::use_env_proxy(req)
+  }
+}
+
+struct ProgState {
+  mut last_pct : Int
+  mut last_bytes : Int64
+}
+
+pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> Unit) -> Unit {
+  match cmd {
+    Cmd::Boot(zip_path, prefix, assets_dir, data_dir) => {
+      paths.data_dir = data_dir
+      let (cat_json, st_json, tdir, inst_csv, msg) = load_boot_state(zip_path, prefix, assets_dir, data_dir)
+      paths.thumbs_dir = tdir
+      emit(Ev::Booted(cat_json, st_json, tdir, inst_csv, msg))
+    }
+    Cmd::SiteFetch(req_id, slug, req_path, mobile_fit) => {
+      match gp_core::route_request(req_path) {
+        gp_core::RouteTarget::ShimJs => {
+          let b = gp_read("__gp_shim.js")
+          emit(Ev::SiteAnswer(req_id, 200, "application/javascript; charset=utf-8", b.to_imm()))
+        }
+        gp_core::RouteTarget::MobileCss => {
+          if !mobile_fit {
+            emit(Ev::SiteAnswer(req_id, 200, "text/css; charset=utf-8", "".to_bytes().to_imm()))
+          } else {
+            let base = gp_read_text("adapters/_base.css")
+            let specific = gp_read_text("adapters/" + slug + ".css")
+            let css = base + "\n" + specific
+            emit(Ev::SiteAnswer(req_id, 200, "text/css; charset=utf-8", css.to_bytes().to_imm()))
+          }
+        }
+        gp_core::RouteTarget::Noop => {
+          emit(Ev::SiteAnswer(req_id, 204, "text/plain; charset=utf-8", "".to_bytes().to_imm()))
+        }
+        gp_core::RouteTarget::GameIndex => {
+          let html = gp_read_text("games/" + slug + "/index.html")
+          if html == "" {
+            emit(Ev::SiteAnswer(req_id, 404, "text/plain; charset=utf-8", "Game not installed".to_bytes().to_imm()))
+          } else {
+            let save_json = gp_read_file_text(save_path(paths.data_dir, slug))
+            let lang = if slug == "adarkroom" || slug == "evolve" || slug == "kittens" || slug == "cookieclicker" || slug == "synergism" || slug == "paperclips" || slug == "candybox2" || slug == "prestige-tree" || slug == "imr" {
+              "zh"
+            } else {
+              "en"
+            }
+            let injected = gp_core::inject_game_boot_html(html, slug, save_json, mobile_fit, lang)
+            emit(Ev::SiteAnswer(req_id, 200, "text/html; charset=utf-8", injected.to_bytes().to_imm()))
+          }
+        }
+        gp_core::RouteTarget::GameFile(rel) => {
+          let full = "games/" + slug + "/" + rel
+          if !gp_exists(full) {
+            emit(Ev::SiteAnswer(req_id, 404, "text/plain; charset=utf-8", "Not found".to_bytes().to_imm()))
+          } else {
+            let body = gp_read(full)
+            emit(Ev::SiteAnswer(req_id, 200, gp_core::mime_for_path(rel), body.to_imm()))
+          }
+        }
+        gp_core::RouteTarget::BadRequest => {
+          emit(Ev::SiteAnswer(req_id, 403, "text/plain; charset=utf-8", "Forbidden".to_bytes().to_imm()))
+        }
+      }
+    }
+    Cmd::SaveGame(slug, save_json) => {
+      let _ = gp_write_text(save_path(paths.data_dir, slug), save_json)
+    }
+    Cmd::SaveState(st_json) => {
+      let _ = gp_write_text(state_path(paths.data_dir), st_json)
+    }
+    Cmd::LoadSaveForExport(slug) => {
+      let raw = gp_read_file_text(save_path(paths.data_dir, slug))
+      let data = match gp_core::normalize_save_json(raw) {
+        Some(s) => s
+        None => "{}"
+      }
+      let payload = "{\"gp_slug\":\"" + slug + "\",\"version\":1,\"data\":" + data + "}"
+      emit(Ev::ExportReady(slug, payload))
+    }
+    Cmd::ImportSave(slug, normalized_json) => {
+      let ok = gp_write_text(save_path(paths.data_dir, slug), normalized_json)
+      emit(Ev::Toast(if ok { "存档已导入" } else { "存档写入失败" }))
+    }
+    Cmd::ResetSave(slug) => {
+      let ok = gp_write_text(save_path(paths.data_dir, slug), "{}")
+      emit(Ev::Toast(if ok { "存档已清空" } else { "重置失败" }))
+    }
+    Cmd::DownloadGame(slug, url, sha256, rev, auto_launch) => {
+      let tmp_dir = paths.data_dir + "/tmp"
+      let _ = gp_mkdir(tmp_dir)
+      let tmp_zip = tmp_dir + "/" + slug + ".zip"
+      emit(Ev::DownloadProgress(slug, 0, "连接下载中..."))
+      let req = fetch::request("GET", url)
+      configure_req(req, paths.use_sys_proxy)
+      let prog = ProgState::{ last_pct: -1, last_bytes: 0L }
+      let res = fetch::download(world, req, tmp_zip, fn(received : Int64, total : Int64) {
+        if total > 0L {
+          let pct = ((received * 100L) / total).to_int()
+          let clamped = if pct < 0 { 0 } else if pct > 99 { 99 } else { pct }
+          if clamped >= prog.last_pct + 2 || received - prog.last_bytes >= 65536L {
+            prog.last_pct = clamped
+            prog.last_bytes = received
+            emit(Ev::DownloadProgress(slug, clamped, "下载中 \{clamped}%"))
+          }
+        } else if received - prog.last_bytes >= 65536L {
+          prog.last_bytes = received
+          let kb = (received / 1024L).to_int()
+          emit(Ev::DownloadProgress(slug, 0, "已下载 \{kb} KB"))
+        }
+      })
+      match res {
+        Ok(resp) => {
+          if resp.status < 200 || resp.status >= 300 {
+            gp_unlink(tmp_zip)
+            emit(Ev::DownloadFailed(slug, "HTTP \{resp.status}"))
+          } else {
+            emit(Ev::DownloadProgress(slug, -1, "校验解压中..."))
+            let n = gp_install_game_zip(tmp_zip, slug, sha256)
+            if n > 0 {
+              emit(Ev::GameInstalled(slug, rev, gp_list_installed_csv(), auto_launch))
+            } else if n == -2 {
+              emit(Ev::DownloadFailed(slug, "校验失败，请重试"))
+            } else {
+              emit(Ev::DownloadFailed(slug, "解压失败 (\{n})"))
+            }
+          }
+        }
+        Err(e) => {
+          gp_unlink(tmp_zip)
+          emit(Ev::DownloadFailed(slug, "下载失败: " + e.to_string()))
+        }
+      }
+    }
+    Cmd::UninstallGame(slug) => {
+      let _ = gp_remove_game(slug)
+      emit(Ev::GameUninstalled(slug, gp_list_installed_csv()))
+    }
+    Cmd::RefreshCatalog(url) => {
+      let req = fetch::request("GET", url)
+      configure_req(req, paths.use_sys_proxy)
+      match fetch::send(world, req) {
+        Ok(resp) => {
+          if resp.status >= 200 && resp.status < 300 {
+            let txt = fetch::text(resp)
+            if gp_core::parse_catalog_json(txt).length() > 0 {
+              let _ = gp_mkdir(paths.data_dir + "/installed")
+              let _ = gp_write_text(paths.data_dir + "/installed/catalog.json", txt)
+              emit(Ev::CatalogRefreshed(txt, true, "游戏目录已更新"))
+            } else {
+              emit(Ev::CatalogRefreshed("", false, "目录格式无效"))
+            }
+          } else {
+            emit(Ev::CatalogRefreshed("", false, "目录刷新失败 (HTTP \{resp.status})"))
+          }
+        }
+        Err(_) => {
+          emit(Ev::CatalogRefreshed("", false, "网络不可用，已保持本地目录"))
+        }
+      }
+    }
+  }
+}
+
+pub fn make_worker_paths(data_dir : String, use_sys_proxy : Bool) -> WorkerPaths {
+  WorkerPaths::{ data_dir, thumbs_dir: "", use_sys_proxy }
+}

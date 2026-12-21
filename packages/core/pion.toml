@@ -1,0 +1,7 @@
+[package]
+name = "gp_core"
+version = "0.1.0"
+
+[dependencies]
+codec = { path = "../../deps/invar/packages/codec" }
+collections = { path = "../../deps/invar/packages/collections" }

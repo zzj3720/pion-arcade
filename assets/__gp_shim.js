@@ -1,0 +1,323 @@
+/* Pion Arcade universal offline game runtime shim (/__gp/shim.js)
+ * Injected synchronously before any game script runs.
+ * Provides:
+ *   1. Per-game isolated localStorage & sessionStorage backed by window.__GP_BOOT.save
+ *      and persisted to native Pion via window.mbuiHost.post({type:"save",...}).
+ *   2. Guaranteed mobile viewport meta tag.
+ *   3. window.__GP_FLUSH() & window.__GP_IMPORT(obj) & window.__GP_EXPORT() hooks.
+ *   4. Optional default Chinese locale hints for games that read localStorage on boot.
+ *   5. Non-fatal error forwarding to native host logs.
+ */
+(function () {
+  "use strict";
+  var boot = window.__GP_BOOT || { slug: "unknown", save: {}, mobileFit: true, defaultLang: "zh" };
+  var slug = String(boot.slug || "unknown");
+  var prefix = "__gp__" + slug + "::";
+  var origLS = null;
+  var origSS = null;
+
+  try { origLS = window.localStorage; } catch (_) {}
+  try { origSS = window.sessionStorage; } catch (_) {}
+
+  var mem = Object.create(null);
+  var initSave = (boot.save && typeof boot.save === "object") ? boot.save : {};
+  var initKeys = Object.keys(initSave);
+  for (var i = 0; i < initKeys.length; i++) {
+    var k = initKeys[i];
+    if (initSave[k] !== undefined && initSave[k] !== null) {
+      mem[k] = String(initSave[k]);
+    }
+  }
+
+  // Apply default language seeds ONLY on fresh save (no keys yet)
+  if (initKeys.length === 0 && boot.defaultLang === "zh") {
+    if (slug === "adarkroom") {
+      mem["lang"] = "zh_cn";
+    } else if (slug === "evolve") {
+      mem["evolveLocale"] = "zh-CN";
+    } else if (slug === "kittens") {
+      mem["com.nuclearunicorn.kittensgame.language"] = "zh";
+    } else if (slug === "cookieclicker") {
+      mem["CookieClickerLang"] = "ZH-CN";
+    } else if (slug === "synergism") {
+      mem["language"] = "zh";
+    }
+  }
+
+  // Mirror hydrated keys into real Storage under isolated prefix when possible
+  var protoGet = null, protoSet = null, protoRemove = null, protoClear = null, protoKey = null, protoLenDesc = null;
+  if (typeof Storage !== "undefined" && Storage.prototype) {
+    protoGet = Storage.prototype.getItem;
+    protoSet = Storage.prototype.setItem;
+    protoRemove = Storage.prototype.removeItem;
+    protoClear = Storage.prototype.clear;
+    protoKey = Storage.prototype.key;
+    protoLenDesc = Object.getOwnPropertyDescriptor(Storage.prototype, "length");
+  }
+
+  function postHost(obj) {
+    try {
+      if (window.mbuiHost && typeof window.mbuiHost.post === "function") {
+        window.mbuiHost.post(JSON.stringify(obj));
+      }
+    } catch (_) {}
+  }
+
+  var flushTimer = null;
+  var dirty = false;
+
+  function snapshot() {
+    var out = Object.create(null);
+    var ks = Object.keys(mem);
+    for (var j = 0; j < ks.length; j++) {
+      out[ks[j]] = mem[ks[j]];
+    }
+    return out;
+  }
+
+  function flushNow(force) {
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+    if (!dirty && !force) return;
+    dirty = false;
+    postHost({ type: "save", slug: slug, data: snapshot() });
+  }
+
+  function scheduleFlush() {
+    dirty = true;
+    if (flushTimer) return;
+    flushTimer = setTimeout(function () {
+      flushTimer = null;
+      flushNow(false);
+    }, 450);
+  }
+
+  // Intercept Storage.prototype for localStorage ONLY (sessionStorage passes through cleanly)
+  function isTargetLS(self) {
+    return origLS && self === origLS;
+  }
+
+  if (typeof Storage !== "undefined" && Storage.prototype && protoGet) {
+    try {
+      Storage.prototype.getItem = function (key) {
+        if (isTargetLS(this)) {
+          var sk = String(key);
+          return Object.prototype.hasOwnProperty.call(mem, sk) ? mem[sk] : null;
+        }
+        return protoGet.apply(this, arguments);
+      };
+      Storage.prototype.setItem = function (key, val) {
+        if (isTargetLS(this)) {
+          var sk = String(key);
+          var sv = String(val);
+          if (mem[sk] !== sv) {
+            mem[sk] = sv;
+            scheduleFlush();
+          }
+          try { protoSet.call(this, prefix + sk, sv); } catch (_) {}
+          return;
+        }
+        return protoSet.apply(this, arguments);
+      };
+      Storage.prototype.removeItem = function (key) {
+        if (isTargetLS(this)) {
+          var sk = String(key);
+          if (Object.prototype.hasOwnProperty.call(mem, sk)) {
+            delete mem[sk];
+            scheduleFlush();
+          }
+          try { protoRemove.call(this, prefix + sk); } catch (_) {}
+          return;
+        }
+        return protoRemove.apply(this, arguments);
+      };
+      Storage.prototype.clear = function () {
+        if (isTargetLS(this)) {
+          var ks = Object.keys(mem);
+          if (ks.length > 0) {
+            for (var j = 0; j < ks.length; j++) {
+              try { protoRemove.call(this, prefix + ks[j]); } catch (_) {}
+            }
+            mem = Object.create(null);
+            scheduleFlush();
+          }
+          return;
+        }
+        return protoClear.apply(this, arguments);
+      };
+      Storage.prototype.key = function (idx) {
+        if (isTargetLS(this)) {
+          var ks = Object.keys(mem);
+          var n = idx | 0;
+          return (n >= 0 && n < ks.length) ? ks[n] : null;
+        }
+        return protoKey.apply(this, arguments);
+      };
+      if (protoLenDesc && protoLenDesc.configurable) {
+        Object.defineProperty(Storage.prototype, "length", {
+          configurable: true,
+          enumerable: protoLenDesc.enumerable,
+          get: function () {
+            if (isTargetLS(this)) {
+              return Object.keys(mem).length;
+            }
+            return protoLenDesc.get.call(this);
+          }
+        });
+      }
+    } catch (e) {
+      postHost({ type: "error", slug: slug, msg: "storage-patch: " + String(e) });
+    }
+  }
+
+  // Also try overriding window.localStorage getter with a Proxy so direct property
+  // access (localStorage.foo = bar, Object.keys(localStorage), 'foo' in localStorage) works too!
+  try {
+    var desc = Object.getOwnPropertyDescriptor(window, "localStorage");
+    if (desc && desc.configurable && typeof Proxy !== "undefined") {
+      var methods = {
+        getItem: function (k) {
+          var sk = String(k);
+          return Object.prototype.hasOwnProperty.call(mem, sk) ? mem[sk] : null;
+        },
+        setItem: function (k, v) {
+          var sk = String(k), sv = String(v);
+          if (mem[sk] !== sv) { mem[sk] = sv; scheduleFlush(); }
+          try { if (origLS && protoSet) protoSet.call(origLS, prefix + sk, sv); } catch (_) {}
+        },
+        removeItem: function (k) {
+          var sk = String(k);
+          if (Object.prototype.hasOwnProperty.call(mem, sk)) { delete mem[sk]; scheduleFlush(); }
+          try { if (origLS && protoRemove) protoRemove.call(origLS, prefix + sk); } catch (_) {}
+        },
+        clear: function () {
+          var ks = Object.keys(mem);
+          if (ks.length > 0) {
+            for (var j = 0; j < ks.length; j++) {
+              try { if (origLS && protoRemove) protoRemove.call(origLS, prefix + ks[j]); } catch (_) {}
+            }
+            mem = Object.create(null);
+            scheduleFlush();
+          }
+        },
+        key: function (idx) {
+          var ks = Object.keys(mem);
+          var n = idx | 0;
+          return (n >= 0 && n < ks.length) ? ks[n] : null;
+        }
+      };
+      var lsProxy = new Proxy(Object.create(null), {
+        get: function (_t, prop) {
+          if (prop === "length") return Object.keys(mem).length;
+          if (Object.prototype.hasOwnProperty.call(methods, prop)) return methods[prop];
+          if (typeof prop === "symbol") return undefined;
+          return Object.prototype.hasOwnProperty.call(mem, prop) ? mem[prop] : undefined;
+        },
+        set: function (_t, prop, val) {
+          if (typeof prop === "symbol") return false;
+          if (Object.prototype.hasOwnProperty.call(methods, prop) || prop === "length") return false;
+          methods.setItem(String(prop), String(val));
+          return true;
+        },
+        deleteProperty: function (_t, prop) {
+          if (typeof prop === "string") methods.removeItem(prop);
+          return true;
+        },
+        has: function (_t, prop) {
+          if (prop === "length" || Object.prototype.hasOwnProperty.call(methods, prop)) return true;
+          return typeof prop === "string" && Object.prototype.hasOwnProperty.call(mem, prop);
+        },
+        ownKeys: function () {
+          return Object.keys(mem);
+        },
+        getOwnPropertyDescriptor: function (_t, prop) {
+          if (typeof prop === "string" && Object.prototype.hasOwnProperty.call(mem, prop)) {
+            return { enumerable: true, configurable: true, writable: true, value: mem[prop] };
+          }
+          return undefined;
+        }
+      });
+      Object.defineProperty(window, "localStorage", {
+        configurable: true,
+        enumerable: true,
+        get: function () { return lsProxy; }
+      });
+    }
+  } catch (_) {}
+
+  // Ensure mobile viewport meta tag exists (if not already present)
+  function ensureViewport() {
+    if (!document.head) return;
+    var existing = document.querySelector('meta[name="viewport"]');
+    if (!existing) {
+      var m = document.createElement("meta");
+      m.name = "viewport";
+      m.content = "width=device-width, initial-scale=1, maximum-scale=3, user-scalable=yes, viewport-fit=cover";
+      document.head.appendChild(m);
+    }
+  }
+  if (document.head) ensureViewport();
+  document.addEventListener("DOMContentLoaded", ensureViewport);
+
+  // Lifecycle flushes
+  window.addEventListener("pagehide", function () { flushNow(true); });
+  window.addEventListener("beforeunload", function () { flushNow(true); });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") flushNow(true);
+  });
+
+  // Explicit hooks invoked by Pion Arcade native overlay menu
+  window.__GP_FLUSH = function () {
+    flushNow(true);
+    return true;
+  };
+  window.__GP_EXPORT = function () {
+    var payload = JSON.stringify({ gp_slug: slug, version: 1, data: snapshot() });
+    postHost({ type: "export", slug: slug, payload: payload });
+    return payload;
+  };
+  window.__GP_IMPORT = function (obj) {
+    try {
+      var parsed = (typeof obj === "string") ? JSON.parse(obj) : obj;
+      var data = (parsed && parsed.data && typeof parsed.data === "object") ? parsed.data : parsed;
+      if (!data || typeof data !== "object") return false;
+      mem = Object.create(null);
+      var ks = Object.keys(data);
+      for (var j = 0; j < ks.length; j++) {
+        if (data[ks[j]] !== undefined && data[ks[j]] !== null) {
+          mem[ks[j]] = String(data[ks[j]]);
+        }
+      }
+      flushNow(true);
+      location.reload();
+      return true;
+    } catch (e) {
+      postHost({ type: "error", slug: slug, msg: "import: " + String(e) });
+      return false;
+    }
+  };
+  window.__GP_RESET = function () {
+    mem = Object.create(null);
+    flushNow(true);
+    location.reload();
+    return true;
+  };
+
+  // Block noisy external network beacons / ads cleanly
+  window.addEventListener("error", function (ev) {
+    var msg = ev && ev.message ? String(ev.message) : "error";
+    if (msg.indexOf("Script error") === 0) return;
+    postHost({ type: "error", slug: slug, msg: msg + (ev.filename ? " @" + ev.filename + ":" + ev.lineno : "") });
+  });
+  window.addEventListener("unhandledrejection", function (ev) {
+    var r = ev && ev.reason ? String(ev.reason) : "rejection";
+    postHost({ type: "error", slug: slug, msg: "reject: " + r });
+  });
+
+  // Notify host once ready
+  document.addEventListener("DOMContentLoaded", function () {
+    postHost({ type: "ready", slug: slug, title: document.title || "" });
+  });
+})();

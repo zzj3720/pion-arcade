@@ -1,0 +1,281 @@
+// Pion Arcade application entry point (shared macOS desktop + Android APK).
+
+import "gp_core"
+import "host"
+import "hostapi"
+import "ui"
+import "view"
+
+// One-shot handoff so the detached OS worker thread survives main() returning on Android.
+let bg_boot_ch : Channel[(World, ui::WorkerCtx[Cmd, Ev], String, Bool)] = Channel::new(1)
+
+extern "C" fn gp_worker_entry(_env : Ptr) -> Unit = "gp_worker_entry" {
+  match bg_boot_ch.recv() {
+    Some((w, ctx, data_dir, use_sys_proxy)) => {
+      let paths = make_worker_paths(data_dir, use_sys_proxy)
+      ctx.run_loop(fn(cmd : Cmd, emit : (Ev) -> Unit) -> Unit {
+        handle_cmd(w, paths, cmd, emit)
+      })
+    }
+    None => ()
+  }
+}
+
+pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
+  worker.bind(fn(ev : Ev) -> Unit {
+    match ev {
+      Ev::Booted(cat_json, st_json, tdir, inst_csv, _status) => {
+        if cat_json != "" {
+          model.games.set(gp_core::parse_catalog_json(cat_json))
+        }
+        if st_json != "" {
+          model.state.set(gp_core::state_from_json(st_json))
+        }
+        model.thumbs_dir.set(tdir)
+        model.installed_slugs.set(parse_installed_csv(inst_csv))
+        model.booted.set(true)
+        model.state_rev.set(model.state_rev.get() + 1)
+      }
+      Ev::SiteAnswer(req_id, status, ctype, body) => {
+        match model.pending_replies.get(req_id) {
+          Some(reply) => {
+            model.pending_replies.remove(req_id)
+            if !reply.gone() {
+              let headers : Array[(String, String)] = [
+                ("Content-Type", ctype),
+                ("Cache-Control", "no-store"),
+              ]
+              reply.head(status, headers)
+              if body.length() > 0 {
+                let mut_b = body.to_bytes()
+                reply.chunk(mut_b)
+              }
+              reply.end()
+            }
+          }
+          None => ()
+        }
+      }
+      Ev::ExportReady(_slug, payload) => {
+        ui::clipboard_set(payload)
+        model.show_toast("存档已复制到剪贴板")
+      }
+      Ev::Toast(msg) => model.show_toast(msg)
+      Ev::DownloadProgress(slug, pct, label) => {
+        model.dl_slug.set(slug)
+        model.dl_pct.set(pct)
+        model.dl_label.set(label)
+      }
+      Ev::GameInstalled(slug, _rev, inst_csv, auto_launch) => {
+        model.dl_slug.set("")
+        model.dl_pct.set(0)
+        model.dl_label.set("")
+        model.installed_slugs.set(parse_installed_csv(inst_csv))
+        model.state_rev.set(model.state_rev.get() + 1)
+        model.show_toast("已安装")
+        if auto_launch {
+          match gp_core::find_game_by_slug(model.games.get(), slug) {
+            Some(g) => {
+              if model.detail_slug.get() == slug {
+                model.detail_slug.set("")
+              }
+              launch_game(model, worker, g)
+            }
+            None => ()
+          }
+        }
+      }
+      Ev::GameUninstalled(_slug, inst_csv) => {
+        model.installed_slugs.set(parse_installed_csv(inst_csv))
+        model.state_rev.set(model.state_rev.get() + 1)
+        model.show_toast("已卸载（存档已保留）")
+      }
+      Ev::DownloadFailed(_slug, err) => {
+        model.dl_slug.set("")
+        model.dl_pct.set(0)
+        model.dl_label.set("")
+        model.show_toast(err)
+      }
+      Ev::CatalogRefreshed(cat_json, ok, msg) => {
+        model.refreshing.set(false)
+        if ok && cat_json != "" {
+          model.games.set(gp_core::parse_catalog_json(cat_json))
+          model.state_rev.set(model.state_rev.get() + 1)
+        }
+        model.show_toast(msg)
+      }
+    }
+  })
+}
+
+pub fn build_root(root : view::View, model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
+  hostapi::set_dark(true)
+  bind_worker(model, worker)
+
+  // Send Cmd::Boot strictly AFTER worker.bind so Booted event cannot race before the UI hook attaches.
+  if !model.boot_sent {
+    match model.boot_args {
+      Some((apk_path, assets_prefix, assets_dir, data_dir)) => {
+        model.boot_sent = true
+        let _ = worker.send(Cmd::Boot(apk_path, assets_prefix, assets_dir, data_dir))
+      }
+      None => ()
+    }
+  }
+
+  // Track window dimensions reactively and complete pending clipboard reads
+  ui::on_before_frame(fn() {
+    let (w, h) = root.laid_size()
+    if w > 0.0 && w != model.win_w.untracked() {
+      model.win_w.set(w)
+    }
+    if h > 0.0 && h != model.win_h.untracked() {
+      model.win_h.set(h)
+    }
+    if model.toast.untracked() != "" && hostapi::now() >= model.toast_until_ms {
+      model.toast.set("")
+    }
+    match model.pending_clip {
+      Some((r, slug, reload_live)) => {
+        match r.got() {
+          Some(clip) => {
+            model.pending_clip = None
+            match gp_core::normalize_save_json(clip.text) {
+              Some(norm) => {
+                worker.send(Cmd::ImportSave(slug, norm))
+                if reload_live {
+                  match model.active_nv {
+                    Some(nv) => nv.script("window.__GP_IMPORT && window.__GP_IMPORT(" + norm + ")")
+                    None => ()
+                  }
+                  model.overlay_open.set(false)
+                }
+              }
+              None => model.show_toast("剪贴板中没有有效 JSON 存档")
+            }
+          }
+          None => ()
+        }
+      }
+      None => ()
+    }
+  })
+
+  // Listen to Android/iOS safe-area system bar insets
+  ui::on_message(hostapi::system_channel, fn(json : String, _b : Option[Bytes]) {
+    for ev in hostapi::system_said(json) {
+      match ev {
+        hostapi::SystemSaid::Bars(t, b, l, r) => {
+          model.safe_top.set(t)
+          model.safe_bottom.set(b)
+          model.safe_left.set(l)
+          model.safe_right.set(r)
+        }
+        _ => ()
+      }
+    }
+  })
+
+  root.fill().ground(col_ground)
+    .on_key(fn(k : view::Key) -> Bool {
+      // Escape toggles overlay while playing, or closes detail modal
+      if k.code == 53 || k.code == 41 || k.code == 27 {
+        if model.playing_slug.get() != "" {
+          model.overlay_open.toggle()
+          return true
+        } else if model.detail_slug.get() != "" {
+          model.detail_slug.set("")
+          return true
+        }
+      }
+      false
+    })
+
+  let on_launch = fn(g : gp_core::GameEntry) {
+    if !g.playable {
+      if g.url != "" {
+        let _ = hostapi::open_url(g.url)
+      }
+      return
+    }
+    if model.is_installed(g.slug) {
+      model.detail_slug.set("")
+      launch_game(model, worker, g)
+    } else if model.dl_slug.get() != "" {
+      if model.dl_slug.get() == g.slug {
+        model.show_toast("正在下载中，请稍候...")
+      } else {
+        model.show_toast("另一个游戏正在下载中")
+      }
+    } else if g.is_downloadable() {
+      model.dl_slug.set(g.slug)
+      model.dl_pct.set(0)
+      model.dl_label.set("连接下载中...")
+      let _ = worker.send(Cmd::DownloadGame(g.slug, g.pack_url, g.pack_sha256, g.pack_rev, true))
+    } else {
+      model.show_toast("未找到游戏包下载地址")
+    }
+  }
+
+  build_library_view(root, model, worker, on_launch)
+  build_player_view(root, model, worker)
+
+  // Transient toast pill at bottom safe area
+  root.show(fn() { model.toast.get() != "" }, fn(tv : view::View) {
+    tv.over(true, edges=(Some(20.0), None, Some(20.0), Some(28.0)))
+      .lies_along(view::Lies::Middle)
+      .align_items(view::Along::Middle)
+      .on_press(fn() { model.toast.set("") })
+    tv.box(fn(pill : view::View) {
+      pill.rigid().padding((16.0, 8.0, 16.0, 8.0)).radius(18.0)
+        .ground(0x1E2532F0L).edge((1.0, col_accent_line))
+        .words(model.toast, look=look_at(12.5, weight=600, line=16.0))
+        .words_centered(true).words_middle(true)
+        .ink(col_ink)
+    })
+  })
+}
+
+pub fn main(world : World) -> Int {
+  host::install()
+  let apk_path = hostapi::env("GP_APK_PATH")
+  let assets_prefix = {
+    let p = hostapi::env("GP_ASSETS_PREFIX")
+    if p != "" { p } else { "assets" }
+  }
+  let assets_dir = {
+    let d = hostapi::env("GP_ASSETS_DIR")
+    if d != "" { d } else { "assets" }
+  }
+  let data_dir = {
+    let d = hostapi::env("GP_DATA_DIR")
+    if d != "" { d } else { "./.gp_data" }
+  }
+
+  let use_sys_proxy =
+    hostapi::env("HTTPS_PROXY") == "" &&
+    hostapi::env("HTTP_PROXY") == "" &&
+    hostapi::env("https_proxy") == "" &&
+    hostapi::env("http_proxy") == ""
+
+  let model = AppModel::new()
+  model.boot_args = Some((apk_path, assets_prefix, assets_dir, data_dir))
+  let (worker, ctx) : (ui::Worker[Cmd, Ev], ui::WorkerCtx[Cmd, Ev]) = ui::Worker::pair()
+
+  // Spawn persistent detached worker thread (outlives invar_main on Android where mb_host_run is non-blocking).
+  let _ = bg_boot_ch.send((world, ctx, data_dir, use_sys_proxy))
+  gp_spawn_detached(c_fn_ptr(gp_worker_entry))
+
+  ui::run(
+    "Pion Arcade",
+    fn(root : view::View) -> Unit {
+      build_root(root, model, worker)
+    },
+    theme=arcade_theme,
+  )
+  // On macOS ui::run blocks until window closes; on Android it returns immediately so keep worker alive.
+  if apk_path == "" {
+    worker.close()
+  }
+  0
+}
