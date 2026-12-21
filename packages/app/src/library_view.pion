@@ -236,7 +236,7 @@ fn build_spotlight_card(
       let _ = mobile_ui::Surface(
         d,
         kind=mobile_ui::SurfaceKind::Well,
-        tone=mobile_tokens::SurfaceTone::Wash(.Accent),
+        tone=mobile_tokens::SurfaceTone::Kind,
         children=fn(card : view::View) -> Unit {
           let _ = mobile_ui::Padded(card, x=mobile_tokens::Spacing::Lg, y=mobile_tokens::Spacing::Lg, children=fn(inner : view::View) -> Unit {
             let _ = mobile_ui::Thumbnail(

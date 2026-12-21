@@ -1,8 +1,8 @@
-/* Incremental Mass Rewritten (IMR) — OLED Mobile Adaptation */
+/* Incremental Mass Rewritten (IMR) — Scheme B Matte Tabletop Adaptation (r7) */
 @media (max-width: 760px) {
   html, body {
-    background: #050507 !important;
-    color: #f0f2f5 !important;
+    background-color: #1a2622 !important;
+    color: #f4efe4 !important;
     margin: 0 !important;
     padding: 0 !important;
     width: 100vw !important;
@@ -25,7 +25,7 @@
     height: auto !important;
     min-height: 0 !important;
     border-right: none !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border-bottom: 2px solid #0b110f !important;
     display: flex !important;
     flex-direction: row !important;
     flex-wrap: wrap !important;
@@ -40,29 +40,30 @@
   #tabs .btn_tab {
     width: 100% !important;
     height: 40px !important;
-    border-radius: 10px !important;
-    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    border-radius: 3px !important;
+    border: 2px solid #0b110f !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
     padding: 0 12px !important;
-    background: #16181a !important;
+    background: #20302a !important;
+    box-shadow: 0 2px 0 #0b110f !important;
   }
   /* Neutralize blinding full-screen white/orange/red reset & secret flashes */
   body, #sc {
     animation: none !important;
   }
   @keyframes fin {
-    0%, 100% { background-color: #050507; }
+    0%, 100% { background-color: #1a2622; }
   }
   @keyframes hurt {
-    0%, 100% { background-color: #1a0c0e; }
+    0%, 100% { background-color: #2b1a18; }
   }
   @keyframes inf_reset_1 {
-    0%, 100% { background-color: #050507; opacity: 1; transform: none; filter: none; }
+    0%, 100% { background-color: #1a2622; opacity: 1; transform: none; filter: none; }
   }
   @keyframes inf_reset_2 {
-    0%, 100% { background-color: #050507; opacity: 1; }
+    0%, 100% { background-color: #1a2622; opacity: 1; }
   }
   #tabs .btn_tab > div {
     position: static !important;
@@ -72,9 +73,10 @@
     font-size: 14px !important;
   }
   #tabs .btn_tab.choosed {
-    border-left-width: 1px !important;
-    border-color: #3d9bff !important;
-    background: rgba(61, 155, 255, 0.18) !important;
+    border-left-width: 2px !important;
+    border-color: #df9f38 !important;
+    background: #df9f38 !important;
+    color: #121b18 !important;
   }
   #tabs .btn_tab > iconify-icon {
     display: none !important;
@@ -103,7 +105,7 @@
   }
   button {
     min-height: 38px !important;
-    border-radius: 10px !important;
+    border-radius: 3px !important;
     max-width: 100% !important;
   }
   table {
@@ -116,11 +118,11 @@
     max-width: 400px !important;
     max-height: 78vh !important;
     overflow-y: auto !important;
-    border-radius: 16px !important;
-    background: #16181a !important;
-    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    border-radius: 3px !important;
+    background: #20302a !important;
+    border: 2px solid #0b110f !important;
     padding: 16px !important;
-    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.85) !important;
+    box-shadow: 0 4px 0 #0b110f !important;
   }
   .popup > input {
     width: 100% !important;

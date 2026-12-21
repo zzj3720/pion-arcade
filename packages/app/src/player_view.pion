@@ -236,7 +236,7 @@ pub fn build_ingame_sheet(
       let _ = mobile_ui::PageInset(body, children=fn(d : view::View) -> Unit {
         let _ = mobile_ui::Button(
           d,
-          label=fn() { "继续游戏" },
+          label=fn() { "继续游玩" },
           icon="play-filled",
           fill=true,
           on_press=fn() { model.sheet_host.close() },
@@ -458,7 +458,7 @@ pub fn build_player_view(
       },
       bridged=true,
     )
-    nv.set_background(mobile_tokens::Theme::from_preset(arcade_look()).canvas)
+    nv.set_background(arcade_mobile_theme().canvas)
     model.active_nv = Some(nv)
 
     stage.box(fn(web_box : view::View) {

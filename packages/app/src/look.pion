@@ -1,18 +1,69 @@
 ///| Pion Arcade Layer B look definition (the ONE file that names presets and root theme mapping).
-///| Zero bare color, radius, shadow, or spring literals anywhere outside this file.
+///| Scheme B (approved): Balatro x Tower Wizard matte deep-green baize tabletop + ochre-gold tactile 3D keys.
 
 import "mobile_tokens"
 import "ui"
 import "view"
 
-///| Scheme A (approved): OLED dark handheld console with docked named tab bar, bold figures, snappy springs.
+///| Scheme B preset: Tactile3D hard press lips, crisp chamfered corners, crisp 2pt borders, docked named tab bar, bold figures, snappy springs.
 pub fn arcade_look() -> mobile_tokens::MobilePreset {
-  mobile_tokens::MobilePreset::oled_banking()
+  mobile_tokens::MobilePreset::{
+    ..mobile_tokens::MobilePreset::default(),
+    accent: mobile_tokens::MobileAccent::Amber,
+    brand: Some(0xDF9F38FFL),
+    neutral: mobile_tokens::NeutralChroma::Soft,
+    cta: mobile_tokens::MobileCta::Accent,
+    roundness: mobile_tokens::Roundness::Crisp,
+    finish: mobile_tokens::MobileFinish::Tactile3D,
+    feel: mobile_tokens::MobileFeel::Snappy,
+    material: mobile_tokens::SurfaceMaterial::Solid,
+    dark: true,
+    fill: mobile_tokens::AccentFill::Vivid,
+    brand_on: Some(0x121B18FFL),
+    canvas: mobile_tokens::CanvasTone::Standard,
+    tab_bar: mobile_tokens::TabBarStyle::Docked,
+    tab_labels: true,
+    button_shape: mobile_tokens::MobileButtonShape::Rounded,
+    edge: mobile_tokens::MobileEdge::Crisp,
+    display_weight: mobile_tokens::DisplayWeight::Bold,
+  }
 }
 
-///| Derive `ui::Theme` from the single `MobilePreset` so native window ground & inputs match frame 1.
+///| Exact Scheme B matte green baize mobile theme (harmonized with in-game adapters r7, WCAG AA contrast, 0px-blur hard press shadows).
+pub fn arcade_mobile_theme() -> mobile_tokens::Theme {
+  let base = mobile_tokens::Theme::from_preset(arcade_look())
+  mobile_tokens::Theme::{
+    ..base,
+    canvas: 0x1A2622FFL,
+    sheet: 0x121B18FFL,
+    well: 0x20302AFFL,
+    floating: 0x24362FFFL,
+    menu: 0x1E2D27FFL,
+    pill: 0x293D35FFL,
+    pill_on_well: 0x2E443BFFL,
+    rule: 0x0B110FFFL,
+    rim: 0x344B42FFL,
+    ink: 0xF4EFE4FFL,
+    ink2: 0xA8BEB5FFL,
+    ink3: 0x7A9389FFL,
+    accent: 0xDF9F38FFL,
+    on_accent: 0x121B18FFL,
+    accent_fill: 0xDF9F38FFL,
+    on_accent_fill: 0x121B18FFL,
+    cta: 0xDF9F38FFL,
+    on_cta: 0x121B18FFL,
+    danger: 0xF2796BFFL,
+    positive: 0x5C9E78FFL,
+    warning: 0xDF9F38FFL,
+    shadow_raised: mobile_tokens::Shadow::{ blur: 0.0, dy: 3.0, ink: 0x0B110FFFL },
+    shadow_float: mobile_tokens::Shadow::{ blur: 0.0, dy: 4.0, ink: 0x0B110FFFL },
+    shadow_overlay: mobile_tokens::Shadow::{ blur: 0.0, dy: 6.0, ink: 0x0B110FFFL },
+  }
+}
+
+///| Derive `ui::Theme` from the Scheme B mobile theme so native window ground & inputs match frame 1.
 pub fn arcade_theme() -> ui::Theme {
-  let mt = mobile_tokens::Theme::from_preset(arcade_look())
+  let mt = arcade_mobile_theme()
   let base = ui::Theme::dark()
   ui::Theme::{
     ..base,
@@ -35,10 +86,11 @@ pub fn arcade_theme() -> ui::Theme {
   }
 }
 
-///| Provide `arcade_look()` and platform conventions on a view subtree.
+///| Provide `arcade_look()`, the Scheme B `mobile_tokens::Theme`, and platform conventions on a view subtree.
 #render_thread
 pub fn provide_arcade_look(root : view::View, is_android : Bool) -> Unit {
   mobile_tokens::provide_preset(root, fn() { arcade_look() })
+  mobile_tokens::theme_ctx.provide_by(root, fn() { arcade_mobile_theme() })
   mobile_tokens::provide_platform(
     root,
     if is_android { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios },

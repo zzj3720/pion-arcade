@@ -138,7 +138,7 @@ pub fn inject_game_boot_html_with_css(
   let slug_json = codec::Json::string(slug).stringify()
   let mf_str = if mobile_fit { "true" } else { "false" }
   let boot = "{\"slug\":" + slug_json + ",\"save\":" + safe_save + ",\"mobileFit\":" + mf_str + ",\"defaultLang\":" + lang_json + "}"
-  let early_dark = "<meta name=\"color-scheme\" content=\"dark\"><style id=\"__gp_early_dark\">html,body{background:#000!important;background-color:#000!important;color:#f3f4f4;color-scheme:dark!important;}</style>"
+  let early_dark = "<meta name=\"color-scheme\" content=\"dark\"><style id=\"__gp_early_dark\">html,body{background:#1a2622!important;background-color:#1a2622!important;color:#f4efe4;color-scheme:dark!important;}</style>"
   let boot_tags = early_dark + "<script>window.__GP_BOOT=" + escape_script_json(boot) + ";</script><script src=\"/__gp/shim.js\"></script>"
   let css_tag = if !mobile_fit {
     ""

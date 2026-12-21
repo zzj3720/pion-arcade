@@ -1,28 +1,38 @@
-/* Pion Arcade Design DNA v2 — Universal OLED Mobile Base Adapter (r6) */
+/* Pion Arcade — Scheme B Matte Tabletop Baize Base Adapter (r7) */
 :root {
   color-scheme: dark;
-  --pa-bg: #000000;
-  --pa-card: #11161f;
-  --pa-elev: #1a212c;
-  --pa-border: rgba(255, 255, 255, 0.09);
-  --pa-ink: #f3f4f6;
-  --pa-ink2: #949ca8;
-  --pa-accent: #38bdf8;
-  --pa-accent-btn: #0369a1;
-  --pa-accent-soft: rgba(56, 189, 248, 0.14);
-  --pa-accent-border: rgba(56, 189, 248, 0.36);
-  --pa-gold: #eab308;
-  --pa-gold-soft: rgba(234, 179, 8, 0.14);
-  --pa-gold-border: rgba(234, 179, 8, 0.45);
-  --pa-emerald: #34d399;
-  --pa-on-accent: #f8fafc;
-  --pa-radius-card: 12px;
-  --pa-radius-btn: 12px;
+  --pa-bg: #1a2622;
+  --pa-sheet: #111b18;
+  --pa-card: #20302a;
+  --pa-elev: #24362f;
+  --pa-outline: #0b110f;
+  --pa-border: #0b110f;
+  --pa-divider: #2a3b34;
+  --pa-ink: #f4efe4;
+  --pa-ink2: #9bb2a9;
+  --pa-ink3: #7e978d;
+  --pa-accent: #df9f38;
+  --pa-accent-btn: #df9f38;
+  --pa-accent-lip: #8a5e14;
+  --pa-accent-soft: #20302a;
+  --pa-accent-border: #df9f38;
+  --pa-gold: #df9f38;
+  --pa-gold-lip: #8a5e14;
+  --pa-emerald: #52b076;
+  --pa-danger: #d95a4c;
+  --pa-cobalt: #4992d6;
+  --pa-on-accent: #121b18;
+  --pa-radius-card: 3px;
+  --pa-radius-btn: 3px;
 }
 
 html, body {
   color-scheme: dark !important;
-  background-color: #000000 !important;
+  background-color: #1a2622 !important;
+  background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPSc4JyBoZWlnaHQ9JzgnPjxwYXRoIGQ9J00wIDBoNHY0SDB6TTQgNGg0djRINHonIGZpbGw9JyNmZmZmZmYnIGZpbGwtb3BhY2l0eT0nMC4wMTgnLz48cGF0aCBkPSdNMCA0aDhNNCAwdjgnIHN0cm9rZT0nIzAwMDAwMCcgc3Ryb2tlLW9wYWNpdHk9JzAuMDQ1JyBzdHJva2Utd2lkdGg9JzEnLz48L3N2Zz4=");
+  background-repeat: repeat;
+  background-size: 8px 8px;
+  color: #f4efe4;
   -webkit-text-size-adjust: 100%;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
@@ -44,339 +54,80 @@ html, body {
     max-width: 100%;
   }
 
-  /* Universal anti-white modal backdrop */
+  /* Universal matte dark modal backdrop */
   .modal-backdrop, .popupBlocker {
-    background: rgba(0, 0, 0, 0.74) !important;
-    background-color: rgba(0, 0, 0, 0.74) !important;
+    background: rgba(11, 17, 15, 0.80) !important;
+    background-color: rgba(11, 17, 15, 0.80) !important;
   }
 
-  /* Unified native-styled bottom tab bar for multi-column desktop games */
+  /* Slim 48px flat text-first bottom tab strip for multi-column desktop games */
   #pa-mob-tabs {
     position: fixed !important;
     left: 0 !important;
     right: 0 !important;
     bottom: 0 !important;
-    height: calc(64px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
-    padding: 6px 12px max(12px, env(safe-area-inset-bottom, 0px)) 12px !important;
-    background: #080a0e !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.10) !important;
+    height: calc(48px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
+    padding: 0 6px max(8px, env(safe-area-inset-bottom, 0px)) 6px !important;
+    background: #111b18 !important;
+    border-top: 2px solid #0b110f !important;
     display: flex !important;
-    align-items: center !important;
+    flex-direction: row !important;
+    align-items: stretch !important;
     justify-content: space-around !important;
-    gap: 8px !important;
+    gap: 2px !important;
     z-index: 2147483000 !important;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
+    box-shadow: none !important;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif !important;
   }
   #pa-mob-tabs button {
-    flex: 1 !important;
-    height: 44px !important;
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    height: 100% !important;
     margin: 0 !important;
-    padding: 0 10px !important;
+    padding: 0 4px !important;
     border: none !important;
-    border-radius: 12px !important;
+    border-top: 3px solid transparent !important;
+    border-radius: 0px !important;
     background: transparent !important;
-    color: #949ca8 !important;
-    font-size: 14px !important;
-    font-weight: 600 !important;
+    color: #8da29a !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
     cursor: pointer !important;
     box-shadow: none !important;
+    text-shadow: none !important;
+    white-space: nowrap !important;
   }
   #pa-mob-tabs button.active {
-    background: rgba(56, 189, 248, 0.16) !important;
-    color: #38bdf8 !important;
+    background: #20302a !important;
+    border-top: 3px solid #df9f38 !important;
+    color: #f4efe4 !important;
   }
 
-  /* Docked OLED quick-switch layer bar for TMT tree games (fixed height, zero scrollLeft jump) */
-  #pa-tmt-nav {
-    position: fixed !important;
-    left: 0 !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    height: calc(58px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
-    padding: 8px 10px max(10px, env(safe-area-inset-bottom, 0px)) 10px !important;
-    background: #06080c !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.09) !important;
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    justify-content: flex-start !important;
-    gap: 6px !important;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
-    -webkit-overflow-scrolling: touch !important;
-    scroll-behavior: auto !important;
-    scrollbar-width: none !important;
-    z-index: 2147483000 !important;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
-    box-sizing: border-box !important;
-  }
-  #pa-tmt-nav[data-scroll-r="1"]:not([data-scroll-l="1"]) {
-    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 28px), transparent 100%) !important;
-    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 28px), transparent 100%) !important;
-  }
-  #pa-tmt-nav[data-scroll-l="1"]:not([data-scroll-r="1"]) {
-    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 100%) !important;
-    mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 100%) !important;
-  }
-  #pa-tmt-nav[data-scroll-l="1"][data-scroll-r="1"] {
-    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%) !important;
-    mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%) !important;
-  }
-  #pa-tmt-nav::-webkit-scrollbar {
-    display: none !important;
-  }
-  .pa-tmt-chip {
-    position: relative !important;
-    flex: 1 0 auto !important;
-    min-width: 58px !important;
-    height: 40px !important;
-    margin: 0 !important;
-    padding: 0 13px !important;
-    border-radius: 10px !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    background: #10141b !important;
-    color: #b7c0cc !important;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
-    font-size: 12px !important;
-    font-weight: 600 !important;
-    line-height: 1 !important;
-    letter-spacing: -0.01em !important;
-    white-space: nowrap !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    cursor: pointer !important;
-    box-shadow: none !important;
-    text-shadow: none !important;
-    transition: transform 60ms ease-out, opacity 60ms ease-out !important;
-  }
-  .pa-tmt-chip.active {
-    background: var(--pa-accent-soft) !important;
-    border-color: var(--pa-accent) !important;
-    color: var(--pa-accent) !important;
-  }
-  .pa-tmt-chip.pa-tmt-side {
-    margin-left: 6px !important;
-    border-color: rgba(234, 179, 8, 0.28) !important;
-    color: #d4b96a !important;
-  }
-  .pa-tmt-chip.pa-tmt-side.active {
-    background: var(--pa-gold-soft) !important;
-    border-color: var(--pa-gold) !important;
-    color: #fde68a !important;
-  }
-  .pa-tmt-chip.locked {
-    background: transparent !important;
-    border: 1px dashed rgba(255, 255, 255, 0.14) !important;
-    color: #5f6875 !important;
-  }
-  .pa-tmt-chip.ready::after {
-    content: "" !important;
-    position: absolute !important;
-    top: 4px !important;
-    right: 4px !important;
-    width: 5.5px !important;
-    height: 5.5px !important;
-    border-radius: 999px !important;
-    background: var(--pa-chip-accent, var(--pa-accent)) !important;
-    pointer-events: none !important;
-  }
-  .pa-tmt-nav-sep {
-    flex: 0 0 1px !important;
-    width: 1px !important;
-    height: 22px !important;
-    margin: 0 2px !important;
-    background: rgba(255, 255, 255, 0.14) !important;
-    pointer-events: none !important;
-  }
-
-  /* Pinned Top Layer HUD (fixed height 56px, zero layout shift) */
-  #pa-tmt-hud {
-    position: fixed !important;
-    top: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    height: 56px !important;
-    padding: 0 60px !important;
-    background: #06080c !important;
-    border-bottom: 1px solid var(--pa-accent-border) !important;
-    display: none !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 2px !important;
-    z-index: 380000 !important;
-    pointer-events: none !important;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
-    font-variant-numeric: tabular-nums !important;
-    box-sizing: border-box !important;
-  }
-  #pa-tmt-hud *, #pa-tmt-action *, #pa-tmt-toast *, #pa-tmt-ach-bar * {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
-    font-variant-numeric: tabular-nums !important;
-    box-sizing: border-box !important;
-  }
-  #pa-tmt-back {
-    position: absolute !important;
-    left: 12px !important;
-    top: 8px !important;
-    width: 40px !important;
-    height: 40px !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border-radius: 999px !important;
-    border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    background: #121720 !important;
-    color: #f3f4f6 !important;
-    font-size: 18px !important;
-    font-weight: 600 !important;
-    line-height: 1 !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    pointer-events: auto !important;
-    cursor: pointer !important;
-    box-shadow: none !important;
-    text-shadow: none !important;
-    transition: transform 60ms ease-out, opacity 60ms ease-out !important;
-  }
-  body[data-pa-tmt-hud="1"] .col.right .back,
-  body[data-pa-tmt-hud="1"] .tab.fullWidth .back,
-  body[data-pa-tmt-hud="1"] .col.right .other-back,
-  body[data-pa-tmt-hud="1"] .tab.fullWidth .other-back {
-    display: none !important;
-  }
-  body[data-pa-tmt-hud="1"] .col.right div[style*="height: 50px"],
-  body[data-pa-tmt-hud="1"] .tab.fullWidth div[style*="height: 50px"] {
-    display: none !important;
-  }
-  body[data-pa-tmt-hud="1"] #pa-tmt-hud {
-    display: flex !important;
-  }
-  #pa-tmt-hud-main {
-    color: #f3f4f6 !important;
-    font-size: 17px !important;
-    font-weight: 700 !important;
-    line-height: 1.15 !important;
-    letter-spacing: -0.02em !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    max-width: 100% !important;
-  }
-  #pa-tmt-hud-sub {
-    color: #8f98a6 !important;
-    font-size: 11.5px !important;
-    font-weight: 500 !important;
-    line-height: 1.15 !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    max-width: 100% !important;
-  }
-  #pa-tmt-hud-sub:empty {
-    display: none !important;
-  }
-
-  /* Pinned Bottom Thumb Action Dock (fixed height 58px right above #pa-tmt-nav, solid opaque surface) */
-  #pa-tmt-action {
-    position: fixed !important;
-    left: 0 !important;
-    right: 0 !important;
-    bottom: calc(58px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
-    height: 58px !important;
-    padding: 6px 14px !important;
-    background: #06080c !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
-    display: none !important;
-    align-items: center !important;
-    justify-content: center !important;
-    z-index: 2147482900 !important;
-    box-sizing: border-box !important;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
-  }
-  body[data-pa-tmt-act="1"] #pa-tmt-action {
-    display: flex !important;
-  }
-  #pa-tmt-action-btn {
-    position: relative !important;
-    width: 100% !important;
-    height: 46px !important;
-    margin: 0 !important;
-    padding: 0 16px !important;
-    border-radius: 12px !important;
-    border: 1px solid rgba(255, 255, 255, 0.10) !important;
-    background: #10151d !important;
-    color: #8f98a6 !important;
-    overflow: hidden !important;
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    gap: 10px !important;
-    cursor: pointer !important;
-    box-shadow: none !important;
-    text-shadow: none !important;
-    font-variant-numeric: tabular-nums !important;
-    transition: transform 60ms ease-out, opacity 60ms ease-out !important;
-  }
-  #pa-tmt-action-btn.can {
-    background: var(--pa-accent-btn) !important;
-    border-color: var(--pa-accent-border) !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
-    color: #f8fafc !important;
-  }
-  #pa-tmt-act-main {
-    font-size: 14.5px !important;
-    font-weight: 700 !important;
-    letter-spacing: -0.01em !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    z-index: 2 !important;
-  }
-  #pa-tmt-act-sub {
-    font-size: 12px !important;
-    font-weight: 600 !important;
-    opacity: 0.90 !important;
-    white-space: nowrap !important;
-    flex: 0 0 auto !important;
-    z-index: 2 !important;
-  }
-  #pa-tmt-act-bar {
-    position: absolute !important;
-    left: 0 !important;
-    bottom: 0 !important;
-    height: 3px !important;
-    width: 0% !important;
-    background: var(--pa-accent) !important;
-    pointer-events: none !important;
-    z-index: 1 !important;
-  }
-  #pa-tmt-action-btn.can #pa-tmt-act-bar {
-    opacity: 0 !important;
-  }
-
-  /* Pinned Achievement Inspector Dock (fixed height 78px above #pa-tmt-nav, inner card aligned with 14px grid) */
+  /* Pinned Achievement Inspector Dock (Scheme B flat matte, zero left stripe, zero pills) */
   #pa-tmt-ach-bar {
     position: fixed !important;
     left: 0 !important;
     right: 0 !important;
-    bottom: calc(58px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
+    bottom: calc(48px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
     height: 78px !important;
     padding: 8px 14px !important;
-    background: #06080c !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+    background: #111b18 !important;
+    border-top: 2px solid #0b110f !important;
     box-shadow: none !important;
     display: none !important;
     align-items: stretch !important;
     justify-content: center !important;
     z-index: 2147482950 !important;
     box-sizing: border-box !important;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif !important;
+  }
+  #pa-tmt-ach-bar *, #pa-tmt-toast * {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif !important;
+    font-variant-numeric: tabular-nums !important;
+    box-sizing: border-box !important;
   }
   body[data-pa-tmt-ach="1"] #pa-tmt-ach-bar {
     display: flex !important;
@@ -385,11 +136,11 @@ html, body {
     position: relative !important;
     width: 100% !important;
     height: 100% !important;
-    padding: 7px 12px 7px 15px !important;
-    border-radius: 10px !important;
-    background: #10141c !important;
-    border: 1px solid rgba(234, 179, 8, 0.28) !important;
-    box-shadow: none !important;
+    padding: 7px 12px !important;
+    border-radius: 3px !important;
+    background: #20302a !important;
+    border: 2px solid #0b110f !important;
+    box-shadow: 0 2px 0 #0b110f !important;
     display: flex !important;
     flex-direction: column !important;
     justify-content: center !important;
@@ -397,15 +148,8 @@ html, body {
     overflow: hidden !important;
   }
   #pa-tmt-ach-card::before {
-    content: "" !important;
-    position: absolute !important;
-    left: 0 !important;
-    top: 9px !important;
-    bottom: 9px !important;
-    width: 3px !important;
-    border-radius: 0 2px 2px 0 !important;
-    background: #eab308 !important;
-    pointer-events: none !important;
+    display: none !important;
+    content: none !important;
   }
   #pa-tmt-ach-head {
     display: flex !important;
@@ -414,106 +158,90 @@ html, body {
     gap: 8px !important;
   }
   #pa-tmt-ach-title {
-    font-size: 13.5px !important;
-    font-weight: 700 !important;
-    color: #fde68a !important;
+    font-size: 13px !important;
+    font-weight: 800 !important;
+    color: #f4efe4 !important;
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
   }
   #pa-tmt-ach-status {
     font-size: 11px !important;
-    font-weight: 600 !important;
-    padding: 2px 8px !important;
-    border-radius: 999px !important;
-    background: rgba(255, 255, 255, 0.06) !important;
-    color: #949ca8 !important;
+    font-weight: 700 !important;
+    padding: 0 !important;
+    border-radius: 0px !important;
+    background: transparent !important;
+    color: #8ca59b !important;
     flex: 0 0 auto !important;
   }
   #pa-tmt-ach-status.done {
-    background: rgba(234, 179, 8, 0.16) !important;
-    color: #fde047 !important;
+    background: transparent !important;
+    color: #df9f38 !important;
   }
   #pa-tmt-ach-desc {
-    font-size: 12px !important;
-    font-weight: 400 !important;
-    line-height: 1.32 !important;
-    color: #b7c0cc !important;
+    font-size: 11.5px !important;
+    font-weight: 500 !important;
+    line-height: 1.3 !important;
+    color: #b7cbc2 !important;
     display: -webkit-box !important;
     -webkit-line-clamp: 2 !important;
     -webkit-box-orient: vertical !important;
     overflow: hidden !important;
   }
 
-  /* Compact layer effect strip (whisper-quiet accent text, zero stacked box noise) */
-  #pa-tmt-effect {
-    width: 100% !important;
-    margin: 0 auto 8px auto !important;
-    padding: 4px 8px 6px 8px !important;
-    border: none !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    color: var(--pa-accent) !important;
-    font-size: 12.5px !important;
-    font-weight: 600 !important;
-    line-height: 1.35 !important;
-    text-align: center !important;
-    font-variant-numeric: tabular-nums !important;
-  }
-
-  /* Non-blocking micro-feedback toast (bottom zone above docks, ONLY for locked rejections) */
+  /* Non-blocking micro-feedback notice (Scheme B chamfered tile, zero blur shadow) */
   #pa-tmt-toast {
     position: fixed !important;
     top: auto !important;
-    bottom: calc(68px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
+    bottom: calc(58px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
     left: 50% !important;
     transform: translate(-50%, 6px) !important;
     opacity: 0 !important;
     pointer-events: none !important;
     max-width: calc(100vw - 32px) !important;
     padding: 7px 14px !important;
-    border-radius: 999px !important;
-    background: #151b24 !important;
-    border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    color: #e5eaf1 !important;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", sans-serif !important;
+    border-radius: 3px !important;
+    background: #111b18 !important;
+    border: 2px solid #0b110f !important;
+    color: #f4efe4 !important;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif !important;
     font-size: 12px !important;
-    font-weight: 600 !important;
+    font-weight: 700 !important;
     line-height: 1.25 !important;
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
     z-index: 2147483500 !important;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55) !important;
+    box-shadow: 0 3px 0 #0b110f !important;
     transition: opacity 110ms ease-out, transform 120ms ease-out !important;
   }
   body[data-pa-tmt-act="1"] #pa-tmt-toast {
-    bottom: calc(126px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
+    bottom: calc(112px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
   }
   body[data-pa-tmt-ach="1"] #pa-tmt-toast {
-    bottom: calc(146px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
+    bottom: calc(136px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
   }
   #pa-tmt-toast.show {
     opacity: 1 !important;
     transform: translate(-50%, 0) !important;
   }
   #pa-tmt-toast[data-tone="ok"] {
-    border-color: rgba(52, 211, 153, 0.40) !important;
-    color: #6ee7b7 !important;
+    border-color: #52b076 !important;
+    color: #f4efe4 !important;
   }
   #pa-tmt-toast[data-tone="warn"] {
-    border-color: rgba(248, 113, 113, 0.42) !important;
-    color: #fca5a5 !important;
+    border-color: #d95a4c !important;
+    color: #f4efe4 !important;
   }
 
-  /* Restrained OLED-safe tactile press feedback (ZERO brightness spikes, ZERO layout shift) */
+  /* Tactile flat press feedback (zero brightness spikes, zero layout shift) */
   .pa-pressed {
-    transform: scale(0.975) !important;
-    opacity: 0.88 !important;
+    transform: translateY(1px) !important;
+    opacity: 0.90 !important;
     transition: transform 60ms ease-out, opacity 60ms ease-out !important;
   }
   @keyframes paFlashOk {
-    0% { opacity: 0.78; }
+    0% { opacity: 0.80; }
     100% { opacity: 1; }
   }
   @keyframes paShake {

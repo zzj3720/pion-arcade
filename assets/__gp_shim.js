@@ -1,4 +1,4 @@
-/* Pion Arcade universal offline game runtime shim (/__gp/shim.js) — r6
+/* Pion Arcade universal offline game runtime shim (/__gp/shim.js) — r7 (Scheme B Tabletop Baize)
  * Injected synchronously before any game script runs.
  * Provides:
  *   1. Per-game isolated localStorage & sessionStorage backed by window.__GP_BOOT.save
@@ -281,7 +281,7 @@
       root.setAttribute("data-gp-mobile", "1");
       root.setAttribute("data-gp-slug", slug);
       root.style.colorScheme = "dark";
-      root.style.backgroundColor = "#000000";
+      root.style.backgroundColor = "#1a2622";
       if (slug === "synergism") {
         root.setAttribute("data-mobile", "true");
       }
@@ -519,22 +519,22 @@
     return slug === "prestige-tree" || slug === "god-tree" || slug === "gods-inc" || slug === "plant-tree";
   }
 
-  // ---- Per-layer OLED-calibrated accent palettes (zero neon glare, distinct identity) ----
+  // ---- Per-layer Scheme B matte tabletop palettes (Balatro x Tower Wizard, zero neon/glow) ----
   var PT_PALETTES = {
-    p:  { accent: "#2dd4bf", btn: "#0f766e", soft: "#0a1c1b", border: "rgba(45, 212, 191, 0.42)" },
-    b:  { accent: "#818cf8", btn: "#4338ca", soft: "#121528", border: "rgba(129, 140, 248, 0.44)" },
-    g:  { accent: "#4ade80", btn: "#15803d", soft: "#0b1e14", border: "rgba(74, 222, 128, 0.42)" },
-    t:  { accent: "#38bdf8", btn: "#0369a1", soft: "#0a1924", border: "rgba(56, 189, 248, 0.42)" },
-    e:  { accent: "#e879f9", btn: "#a21caf", soft: "#1e0f24", border: "rgba(232, 121, 249, 0.42)" },
-    s:  { accent: "#fbbf24", btn: "#b45309", soft: "#1f1809", border: "rgba(251, 191, 36, 0.42)" },
-    a:  { accent: "#eab308", btn: "#a16207", soft: "#1c1608", border: "rgba(234, 179, 8, 0.46)" }
+    p:  { accent: "#4992d6", btn: "#4992d6", soft: "#20302a", border: "#4992d6" },
+    b:  { accent: "#d95a4c", btn: "#d95a4c", soft: "#20302a", border: "#d95a4c" },
+    g:  { accent: "#df9f38", btn: "#df9f38", soft: "#20302a", border: "#df9f38" },
+    t:  { accent: "#56b4c8", btn: "#56b4c8", soft: "#20302a", border: "#56b4c8" },
+    e:  { accent: "#b57edc", btn: "#b57edc", soft: "#20302a", border: "#b57edc" },
+    s:  { accent: "#d6a346", btn: "#d6a346", soft: "#20302a", border: "#d6a346" },
+    a:  { accent: "#df9f38", btn: "#df9f38", soft: "#20302a", border: "#df9f38" }
   };
 
   var DEFAULT_PALETTE = {
-    accent: "#38bdf8",
-    btn: "#0369a1",
-    soft: "#0a1924",
-    border: "rgba(56, 189, 248, 0.40)"
+    accent: "#df9f38",
+    btn: "#df9f38",
+    soft: "#20302a",
+    border: "#efe8d6"
   };
 
   function parseHexToRgb(hex) {
@@ -597,12 +597,13 @@
     if (!rgb) return DEFAULT_PALETTE;
     var hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]);
     var hue = hsl[0];
-    var sat = hsl[1] < 16 ? 20 : Math.min(72, Math.max(46, hsl[1]));
+    var sat = hsl[1] < 16 ? 18 : Math.min(58, Math.max(36, hsl[1]));
+    var acc = hslToRgba(hue, sat, 58);
     return {
-      accent: hslToRgba(hue, sat, 62),
-      btn: hslToRgba(hue, Math.min(68, sat), 34),
-      soft: hslToRgba(hue, Math.min(52, sat), 11),
-      border: hslToRgba(hue, sat, 58, 0.42)
+      accent: acc,
+      btn: acc,
+      soft: "#20302a",
+      border: acc
     };
   }
 
@@ -777,16 +778,33 @@
           if (!el1 || !el2) return;
           var s = el1.getBoundingClientRect();
           var e = el2.getBoundingClientRect();
-          if (s.width === 0 || e.width === 0) return;
+          if (!s.width || !e.width) return;
+          var x1 = s.left + s.width / 2, y1 = s.top + s.height / 2;
+          var x2 = e.left + e.width / 2, y2 = e.top + e.height / 2;
+          var dx = x2 - x1, dy = y2 - y1;
+          var hw1 = s.width / 2 + 3, hh1 = s.height / 2 + 3;
+          var hw2 = e.width / 2 + 3, hh2 = e.height / 2 + 3;
+          var t1 = Math.min(Math.abs(dx) > 1e-4 ? hw1 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-4 ? hh1 / Math.abs(dy) : Infinity);
+          var t2 = Math.min(Math.abs(dx) > 1e-4 ? hw2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-4 ? hh2 / Math.abs(dy) : Infinity);
+          if (t1 + t2 >= 0.96) return;
+          var sx = x1 + dx * t1, sy = y1 + dy * t1;
+          var ex = x2 - dx * t2, ey = y2 - dy * t2;
+          var unlocked = !el1.classList.contains("locked") && !el2.classList.contains("locked");
           var c = window.ctx;
           c.save();
-          c.lineWidth = 2.5;
-          c.lineCap = "round";
-          c.strokeStyle = "rgba(148, 163, 184, 0.38)";
-          c.beginPath();
-          c.moveTo(s.left + s.width / 2, s.top + s.height / 2);
-          c.lineTo(e.left + e.width / 2, e.top + e.height / 2);
-          c.stroke();
+          if (unlocked) {
+            c.strokeStyle = "#0b110f";
+            c.lineWidth = 5;
+            c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.stroke();
+            c.strokeStyle = "#d8cfbe";
+            c.lineWidth = 2.2;
+            c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.stroke();
+          } else {
+            c.setLineDash([5, 5]);
+            c.strokeStyle = "#6c887d";
+            c.lineWidth = 1.6;
+            c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.stroke();
+          }
           c.restore();
         } catch (_) {}
       };
@@ -926,12 +944,163 @@
     setText(descEl, tip || (done ? (isZh ? "已完成此成就" : "Completed") : (isZh ? "轻点其他成就查看条件" : "Tap any badge to inspect")));
   }
 
+  function tmtFmtCompact(val) {
+    try {
+      if (val === undefined || val === null) return "0";
+      var n = (typeof val.toNumber === "function") ? val.toNumber() : Number(val);
+      if (isFinite(n)) {
+        if (Math.abs(n) >= 1e9) return tmtFmtWhole(val);
+        if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(1) + "M";
+        if (Math.abs(n) >= 1e4) return (n / 1e3).toFixed(1) + "K";
+        if (Math.abs(n) >= 1000) return Math.round(n).toLocaleString("en-US");
+        if (Math.floor(n) === n) return String(n);
+        return n.toFixed(Math.abs(n) < 10 ? 2 : 1);
+      }
+      return tmtFmtWhole(val);
+    } catch (_) { return "0"; }
+  }
+
+  function tmtPolishCopy(s) {
+    return String(s || "")
+      .replace("点数获取基于你已购买的声望升级更快", "已购声望升级越多，点数获取越快")
+      .replace("允许最大购买生成器", "解锁生成器一键最大购买")
+      .replace("最多生成器加成声望获取", "按最高生成器数量加成声望获取");
+  }
+
+  function tmtParseCostNum(costStr) {
+    var m = String(costStr || "").replace(/,/g, "").match(/([0-9]+(?:\.[0-9]+)?(?:e[+\-]?[0-9]+)?)/i);
+    if (!m) return 0;
+    var n = Number(m[1]);
+    return isFinite(n) ? n : 0;
+  }
+
+  function tmtSetHtml(el, html) {
+    if (!el) return;
+    if (el.__paH !== html) {
+      el.__paH = html;
+      el.innerHTML = html;
+    }
+  }
+
+  function tmtParseUpg(btn, isZh) {
+    var clone = btn.cloneNode(true);
+    var old = clone.querySelectorAll(".pa-n-upg");
+    for (var oi = 0; oi < old.length; oi++) old[oi].remove();
+    var h = clone.querySelector("h3, h2");
+    var title = h ? h.textContent.replace(/\s+/g, " ").trim() : (isZh ? "升级" : "Upgrade");
+    if (h) h.remove();
+    var raw = clone.textContent.replace(/\s+/g, " ").trim();
+    var stat = "", cost = "", desc = raw;
+    var cm = raw.match(/(?:价格|Cost|费用)\s*[:：]\s*(.+)$/i);
+    if (cm) {
+      cost = cm[1].trim();
+      desc = raw.slice(0, cm.index).trim();
+    }
+    var sm = desc.match(/(?:当前|Currently|Effect|效果)\s*[:：]\s*([+\-x×]?[0-9.,eE+]+[x×%]?)/i);
+    if (sm) {
+      var sVal = sm[1].trim();
+      if (sVal.slice(-1) === "x" || sVal.slice(-1) === "X") sVal = "×" + sVal.slice(0, -1);
+      stat = sVal;
+      desc = desc.slice(0, sm.index).trim();
+    }
+    desc = desc.replace(/[。，；.;,]+$/, "").trim() || (isZh ? "基础能力提升" : "Passive boost");
+    if (isZh) desc = tmtPolishCopy(desc);
+    return { title: title, desc: desc, stat: stat, cost: cost };
+  }
+
+  function tmtParseMs(td, isZh) {
+    var clone = td.cloneNode(true);
+    var old = clone.querySelectorAll(".pa-n-ms, .smallUpg");
+    for (var oi = 0; oi < old.length; oi++) old[oi].remove();
+    var h = clone.querySelector("h3, h2");
+    var title = h ? h.textContent.replace(/\s+/g, " ").trim() : "";
+    if (h) h.remove();
+    var desc = clone.textContent.replace(/\s+/g, " ").trim().replace(/[。.]$/, "");
+    if (isZh) desc = tmtPolishCopy(desc);
+    var m = title.match(/(\d+(?:\.\d+)?)/);
+    return { title: title, desc: desc, target: m ? Number(m[1]) : 0 };
+  }
+
+  function tmtShortTabLabel(id, isZh) {
+    if (id === "tree") return isZh ? "星图" : "Tree";
+    if (isZh) {
+      var zhMap = { p: "声望", b: "增幅器", g: "生成器", t: "时间", e: "增强", s: "空间", a: "成就" };
+      if (zhMap[id]) return zhMap[id];
+    }
+    var t = window.tmp && window.tmp[id];
+    if (t) {
+      if (t.achievements) return isZh ? "成就" : "Ach";
+      var res = tmtStripHtml(t.resource || "");
+      if (res && res.length <= 8) return res;
+      var sym = tmtStripHtml(t.symbol || "");
+      if (sym && sym.length <= 6) return sym;
+    }
+    return String(id || "").toUpperCase();
+  }
+
+  function tmtNodeName(id, isZh) {
+    if (isZh) {
+      var zhNames = { p: "声望", b: "增幅器", g: "生成器", t: "时间胶囊", e: "增强", s: "空间能量" };
+      if (zhNames[id]) return zhNames[id];
+    }
+    var t = window.tmp && window.tmp[id];
+    if (t) {
+      var r = tmtStripHtml(t.resource || "");
+      if (r && r.length <= 12) return r;
+      if (typeof t.name === "string" && t.name.length <= 12) return tmtStripHtml(t.name);
+      if (typeof t.tooltip === "string") {
+        var tt = tmtStripHtml(t.tooltip);
+        if (tt.length > 0 && tt.length <= 12) return tt;
+      }
+    }
+    return String(id || "").toUpperCase();
+  }
+
+  function tmtLayerRoot() {
+    return document.querySelector(".col.right") || document.querySelector(".tab.fullWidth");
+  }
+
   function ensureTmtChrome() {
+    var isZh = slug === "prestige-tree";
+    var treeHud = document.getElementById("pa-ns-tree-hud");
+    if (!treeHud) {
+      treeHud = document.createElement("div");
+      treeHud.id = "pa-ns-tree-hud";
+      treeHud.innerHTML =
+        '<div class="pa-nth-left">' +
+          '<div class="pa-nth-lbl">' + (isZh ? "点数" : "POINTS") + '</div>' +
+          '<div class="pa-nth-numline"><span id="pa-nth-pts">0</span><span id="pa-nth-rate">+0/s</span></div>' +
+        '</div>' +
+        '<div class="pa-nth-utils">' +
+          '<button type="button" class="pa-n-util" data-fwd="optionWheel">' + (isZh ? "设置" : "Opt") + '</button>' +
+          '<button type="button" class="pa-n-util" data-fwd="info">' + (isZh ? "说明" : "Info") + '</button>' +
+        '</div>';
+      var utils = treeHud.querySelectorAll(".pa-n-util");
+      for (var ui = 0; ui < utils.length; ui++) {
+        (function (ub) {
+          ub.addEventListener("click", function () {
+            gpHaptic("select");
+            var tgt = document.getElementById(ub.getAttribute("data-fwd"));
+            if (tgt) tgt.click();
+          });
+        })(utils[ui]);
+      }
+      document.body.appendChild(treeHud);
+    }
+    var infoBtn = treeHud.querySelector('[data-fwd="info"]');
+    if (infoBtn) {
+      var hasInfo = !!document.getElementById("info");
+      if (infoBtn.style.display !== (hasInfo ? "" : "none")) infoBtn.style.display = hasInfo ? "" : "none";
+    }
+
     var hud = document.getElementById("pa-tmt-hud");
     if (!hud) {
       hud = document.createElement("div");
       hud.id = "pa-tmt-hud";
-      hud.innerHTML = '<button type="button" id="pa-tmt-back" aria-label="返回">←</button><div id="pa-tmt-hud-main"></div><div id="pa-tmt-hud-sub"></div>';
+      hud.innerHTML =
+        '<button type="button" id="pa-tmt-back" aria-label="' + (isZh ? "返回" : "Back") + '">←</button>' +
+        '<div id="pa-nh-title"></div>' +
+        '<div id="pa-nh-pts"></div>';
       var backBtn = hud.querySelector("#pa-tmt-back");
       if (backBtn) {
         backBtn.addEventListener("click", function () {
@@ -947,36 +1116,47 @@
         });
       }
       document.body.appendChild(hud);
+    } else if (!document.getElementById("pa-nh-title")) {
+      var rt = document.createElement("div");
+      rt.id = "pa-nh-title";
+      var rp = document.createElement("div");
+      rp.id = "pa-nh-pts";
+      hud.appendChild(rt);
+      hud.appendChild(rp);
     }
+
     var act = document.getElementById("pa-tmt-action");
     if (!act) {
       act = document.createElement("div");
       act.id = "pa-tmt-action";
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.id = "pa-tmt-action-btn";
-      btn.innerHTML = '<span id="pa-tmt-act-main"></span><span id="pa-tmt-act-sub"></span><span id="pa-tmt-act-bar"></span>';
-      btn.addEventListener("click", function () {
-        var curId = act.getAttribute("data-pa-layer") || "";
-        if (!curId || !window.tmp || !window.tmp[curId]) return;
-        var t = window.tmp[curId];
-        var isZh = slug === "prestige-tree";
-        if (t.canReset && typeof window.doReset === "function") {
-          try { window.doReset(curId); } catch (_) {}
-          gpHaptic("confirm");
-          paTriggerAnim(btn, "pa-flash-ok", 180);
-          scheduleTmtSync();
-        } else {
-          gpHaptic("reject");
-          paTriggerAnim(btn, "pa-shake", 220);
-          var m = document.getElementById("pa-tmt-act-main");
-          var needTxt = m ? m.textContent : "";
-          paToast((isZh ? "条件未满足 · " : "Locked · ") + needTxt, "warn");
-        }
-      });
-      act.appendChild(btn);
+      act.innerHTML =
+        '<div id="pa-na-bar">' +
+          '<div class="pa-na-info"><div id="pa-na-main"></div><div id="pa-na-sub"></div></div>' +
+          '<button type="button" id="pa-na-btn">' + (isZh ? "立即重置" : "Reset") + '</button>' +
+        '</div>';
+      var rBtn = act.querySelector("#pa-na-btn");
+      if (rBtn) {
+        rBtn.addEventListener("click", function () {
+          var curId = act.getAttribute("data-pa-layer") || "";
+          if (!curId || !window.tmp || !window.tmp[curId]) return;
+          var t = window.tmp[curId];
+          if (t.canReset && typeof window.doReset === "function") {
+            try { window.doReset(curId); } catch (_) {}
+            gpHaptic("confirm");
+            paTriggerAnim(rBtn, "pa-flash-ok", 180);
+            scheduleTmtSync();
+          } else {
+            gpHaptic("reject");
+            paTriggerAnim(rBtn, "pa-shake", 220);
+            var m = document.getElementById("pa-na-main");
+            var needTxt = m ? m.textContent : "";
+            paToast((isZh ? "条件未满足 · " : "Locked · ") + needTxt, "warn");
+          }
+        });
+      }
       document.body.appendChild(act);
     }
+
     var achBar = document.getElementById("pa-tmt-ach-bar");
     if (!achBar) {
       achBar = document.createElement("div");
@@ -984,82 +1164,62 @@
       achBar.innerHTML = '<div id="pa-tmt-ach-card"><div id="pa-tmt-ach-head"><div id="pa-tmt-ach-title"></div><div id="pa-tmt-ach-status"></div></div><div id="pa-tmt-ach-desc"></div></div>';
       document.body.appendChild(achBar);
     }
-    var nav = document.getElementById("pa-tmt-nav");
+
+    var nav = document.getElementById("pa-ns-bar");
     if (!nav) {
-      nav = document.createElement("div");
-      nav.id = "pa-tmt-nav";
-      nav.setAttribute("role", "navigation");
-      nav.setAttribute("aria-label", "层级导航");
-      nav.addEventListener("scroll", function () { updateNavScrollFade(nav); }, { passive: true });
+      nav = document.createElement("nav");
+      nav.id = "pa-ns-bar";
+      nav.setAttribute("aria-label", isZh ? "主导航" : "Navigation");
       document.body.appendChild(nav);
     }
-    return { hud: hud, act: act, achBar: achBar, nav: nav };
+    return { treeHud: treeHud, hud: hud, act: act, achBar: achBar, nav: nav };
   }
 
-  function updateNavScrollFade(nav) {
-    if (!nav) return;
-    var sl = nav.scrollLeft || 0;
-    var maxScroll = Math.max(0, (nav.scrollWidth || 0) - (nav.clientWidth || 0));
-    setAttr(nav, "data-scroll-l", sl > 4 ? "1" : "0");
-    setAttr(nav, "data-scroll-r", (maxScroll - sl) > 4 ? "1" : "0");
-  }
-
-  function syncTreeNodes() {
-    var nodes = document.querySelectorAll(".treeNode, .treeButton, .smallNode");
+  function syncTreeNodes(isZh) {
+    var p = window.player;
+    var treeTab = document.getElementById("treeTab");
+    if (treeTab) {
+      var empties = treeTab.querySelectorAll(".upgTable, .nodeRow");
+      for (var ei = 0; ei < empties.length; ei++) {
+        var el = empties[ei];
+        var wantHide = !el.querySelector(".treeNode, .treeButton, .smallNode");
+        if (wantHide && el.style.display !== "none") el.style.display = "none";
+      }
+    }
+    var nodes = document.querySelectorAll(".treeNode, .treeButton");
     for (var i = 0; i < nodes.length; i++) {
       var node = nodes[i];
       var id = node.id;
       if (!id || !window.tmp || !window.tmp[id]) continue;
-      var t = window.tmp[id];
+      if (node.classList.contains("smallNode")) continue;
       var pal = tmtLayerPalette(id);
       if (node.style.getPropertyValue("--pa-node-accent") !== pal.accent) {
         node.style.setProperty("--pa-node-accent", pal.accent);
-        node.style.setProperty("--pa-node-soft", pal.soft);
-        node.style.setProperty("--pa-node-border", pal.border);
       }
-      if (!node.classList.contains("smallNode")) {
-        var name = tmtStripHtml(t.resource || "");
-        if (!name && typeof t.tooltip === "string") {
-          var tt = tmtStripHtml(t.tooltip);
-          if (tt.length > 0 && tt.length <= 5) name = tt;
-        }
-        if (name && name.length <= 6) {
-          setAttr(node, "data-pa-name", name);
-        }
+      setAttr(node, "data-ns", "1");
+      var sh = node.querySelector(":scope > .pa-n-node");
+      if (!sh) {
+        sh = document.createElement("div");
+        sh.className = "pa-n-node";
+        sh.innerHTML = '<span class="pa-n-code"></span><span class="pa-n-rdy"></span><div class="pa-n-num"></div><div class="pa-n-name"></div>';
+        node.appendChild(sh);
       }
-    }
-  }
-
-  function syncTmtEffect(layerId, isLayerTab) {
-    var root = document.querySelector(".col.right") || document.querySelector(".tab.fullWidth");
-    var effBar = document.getElementById("pa-tmt-effect");
-    if (!root) return;
-    var effText = "";
-    // NEVER slice raw text at "," — ONLY read explicit tmp[layerId].effectDescription!
-    if (isLayerTab && layerId && window.tmp && window.tmp[layerId]) {
-      var td = window.tmp[layerId].effectDescription;
-      if (td !== undefined && td !== null && td !== "") {
-        effText = tmtStripHtml(td);
-      }
-    }
-    if (effText) {
-      if (!effBar) {
-        effBar = document.createElement("div");
-        effBar.id = "pa-tmt-effect";
-        root.insertBefore(effBar, root.firstChild);
-      } else if (effBar.parentElement !== root) {
-        root.insertBefore(effBar, root.firstChild);
-      }
-      setText(effBar, effText);
-      if (effBar.style.display !== "block") effBar.style.display = "block";
-    } else if (effBar && effBar.style.display !== "none") {
-      effBar.style.display = "none";
+      var locked = node.classList.contains("locked");
+      var t = window.tmp[id] || {};
+      var sym = tmtStripHtml(t.symbol || id.toUpperCase());
+      if (sym.length > 3) sym = id.toUpperCase();
+      setText(sh.querySelector(".pa-n-code"), sym.toUpperCase());
+      setText(sh.querySelector(".pa-n-name"), tmtNodeName(id, isZh));
+      var valTxt = (!locked && p && p[id] && p[id].points !== undefined)
+        ? tmtFmtCompact(p[id].points)
+        : ((t && t.canReset) ? (isZh ? "可解锁" : "Unlock") : (isZh ? "未解锁" : "Locked"));
+      setText(sh.querySelector(".pa-n-num"), valTxt);
     }
   }
 
   function sysTabTitle(curTab, isZh) {
-    if (curTab === "options" || curTab === "options-tab") return isZh ? "选项" : "Options";
-    if (curTab === "info" || curTab === "info-tab") return isZh ? "信息" : "Info";
+    if (curTab === "options" || curTab === "options-tab") return isZh ? "设置" : "Options";
+    if (curTab === "info" || curTab === "info-tab") return isZh ? "说明" : "Info";
     if (curTab === "help") return isZh ? "帮助" : "Help";
     if (curTab === "changelog" || curTab === "changelog-tab") return isZh ? "更新记录" : "Changelog";
     return curTab;
@@ -1068,6 +1228,7 @@
   function syncTmtMobile() {
     if (!isTmtTreeSlug() || !document.body) return;
     wrapTmtHooks();
+    setAttr(document.body, "data-ns", "1");
 
     var p = window.player;
     var curTab = p ? String(p.tab || "none") : "none";
@@ -1095,193 +1256,274 @@
     setAttr(document.body, "data-pa-tmt-ach", isAch ? "1" : "0");
     applyLayerPalette(isLayerTab ? curTab : "");
 
+    if (p && p.points !== undefined) {
+      setText(document.getElementById("pa-nth-pts"), tmtFmtCompact(p.points));
+      var gen = 0;
+      try { gen = (typeof window.getPointGen === "function") ? window.getPointGen() : 0; } catch (_) {}
+      setText(document.getElementById("pa-nth-rate"), "+" + tmtFmtCompact(gen) + "/s");
+    }
+
+    var layerRoot = tmtLayerRoot();
+
     if (!isTree) {
-      var hMain = document.getElementById("pa-tmt-hud-main");
-      var hSub = document.getElementById("pa-tmt-hud-sub");
-      var mainStr = "";
-      var subStr = "";
+      var titleStr = "";
+      var ptsStr = "";
       if (isLayerTab && tCur) {
         if (isAch) {
           var earnedN = (pCur && Array.isArray(pCur.achievements)) ? pCur.achievements.length : document.querySelectorAll(".achievement.bought").length;
           var totalN = document.querySelectorAll(".achievement").length;
-          var achRoot = document.querySelector(".col.right") || document.querySelector(".tab.fullWidth");
-          var achRatio = achRoot ? (achRoot.textContent || "").match(/(\d+)\s*\/\s*(\d+)/) : null;
-          mainStr = isZh ? "★ 成就图鉴" : "★ Achievements";
-          if (achRatio) {
-            subStr = (isZh ? "已达成 " : "Earned ") + achRatio[1] + " / " + achRatio[2];
-          } else {
-            subStr = totalN > 0 ? ((isZh ? "已达成 " : "Earned ") + earnedN + " / " + totalN) : "";
-          }
-        } else if (pCur && pCur.points !== undefined && tCur.resource) {
-          mainStr = tmtFmtWhole(pCur.points) + " " + tmtStripHtml(tCur.resource);
-          if (tCur.baseResource && tCur.baseAmount !== undefined && tCur.type !== "none") {
-            subStr = tmtFmtWhole(tCur.baseAmount) + " " + tmtStripHtml(tCur.baseResource);
-          }
+          var achRatio = layerRoot ? (layerRoot.textContent || "").match(/(\d+)\s*\/\s*(\d+)/) : null;
+          titleStr = isZh ? "成就图鉴" : "Achievements";
+          if (achRatio) ptsStr = (isZh ? "已达成 " : "Earned ") + achRatio[1] + "/" + achRatio[2];
+          else if (totalN > 0) ptsStr = (isZh ? "已达成 " : "Earned ") + earnedN + "/" + totalN;
         } else {
-          var tt = (typeof tCur.tooltip === "string") ? tmtStripHtml(tCur.tooltip) : "";
-          mainStr = (tt && tt.length <= 12) ? tt : (tCur.name ? tmtStripHtml(tCur.name) : tmtStripHtml(tCur.symbol || curTab.toUpperCase()));
+          var resTitle = tmtStripHtml(tCur.resource || tCur.name || tCur.symbol || curTab.toUpperCase());
+          titleStr = resTitle;
+          if (p && p.points !== undefined) {
+            ptsStr = tmtFmtCompact(p.points) + (isZh ? " 点数" : " pts");
+          }
         }
       } else {
-        mainStr = sysTabTitle(curTab, isZh);
+        titleStr = sysTabTitle(curTab, isZh);
       }
-      setText(hMain, mainStr);
-      setText(hSub, subStr);
+      setText(document.getElementById("pa-nh-title"), titleStr);
+      setText(document.getElementById("pa-nh-pts"), ptsStr);
     }
 
+    // Hero scorewell ONLY on non-achievement layer tabs
+    var existingHero = document.getElementById("pa-ns-hero");
+    if (isLayerTab && !isAch && layerRoot && pCur && tCur && tCur.resource) {
+      var hero = existingHero;
+      if (!hero || hero.parentElement !== layerRoot) {
+        if (hero) hero.remove();
+        hero = document.createElement("div");
+        hero.id = "pa-ns-hero";
+        hero.innerHTML =
+          '<div class="pa-nh-big"><span class="pa-nh-val"></span><span class="pa-nh-unit"></span></div>' +
+          '<div class="pa-nh-side"><span class="pa-nh-side-hi"></span><span class="pa-nh-side-lo"></span></div>';
+        layerRoot.insertBefore(hero, layerRoot.firstChild);
+      }
+      var resName = tmtStripHtml(tCur.resource || "");
+      setText(hero.querySelector(".pa-nh-val"), tmtFmtCompact(pCur.points));
+      setText(hero.querySelector(".pa-nh-unit"), resName);
+      if (slug === "prestige-tree" && curTab === "g") {
+        var effStr = tmtStripHtml(tCur.effectDescription || "").replace("/sec", "/s").replace(/^生成\s*/, "+");
+        var gp = pCur.power !== undefined ? tmtFmtCompact(pCur.power) : "0";
+        var boostStr = "1";
+        if (tCur.powerEff !== undefined && tCur.powerEff !== null) {
+          boostStr = tmtFmtCompact(tCur.powerEff);
+        } else {
+          var bm = (layerRoot.textContent || "").replace(/\s+/g, " ").match(/增幅点数获取\s*([0-9.,eE+]+)x?/);
+          if (bm) boostStr = bm[1];
+        }
+        setText(hero.querySelector(".pa-nh-side-hi"), effStr || "+0 GP/s");
+        setText(hero.querySelector(".pa-nh-side-lo"), gp + " 能量(GP) · ×" + boostStr);
+      } else {
+        var upgBought = Array.isArray(pCur.upgrades) ? pCur.upgrades.length : 0;
+        var upgTotal = tCur.upgrades ? Object.keys(tCur.upgrades).filter(function (k) { return /^\d+$/.test(k); }).length : 0;
+        var effDesc = tCur.effectDescription ? tmtStripHtml(tCur.effectDescription) : "";
+        if (effDesc && effDesc.length <= 24) {
+          setText(hero.querySelector(".pa-nh-side-hi"), effDesc);
+        } else if (upgTotal > 0) {
+          setText(hero.querySelector(".pa-nh-side-hi"), (isZh ? "已购 " : "Owned ") + upgBought + "/" + upgTotal);
+        } else {
+          setText(hero.querySelector(".pa-nh-side-hi"), (isZh ? "已购 " : "Owned ") + upgBought);
+        }
+        var bestVal = pCur.best !== undefined ? tmtFmtCompact(pCur.best) : tmtFmtCompact(pCur.points);
+        setText(hero.querySelector(".pa-nh-side-lo"), (isZh ? "最高 " : "Best ") + bestVal);
+      }
+      // Hide ONLY leaf duplicate top-of-layer text spans (never container divs!)
+      var rawSpans = layerRoot.querySelectorAll("span.instant");
+      for (var ri = 0; ri < rawSpans.length; ri++) {
+        var sp = rawSpans[ri];
+        if (sp.closest && sp.closest(".upg, .buyable, .upgBig, .milestone, .milestoneDone, .achievement, #pa-ns-hero")) continue;
+        if (sp.querySelector(".upg, .upgTable, .milestone, .milestoneDone, table, button")) continue;
+        var tx = (sp.textContent || "").replace(/\s+/g, " ").trim();
+        if (tx.length > 0 && tx.length <= 140 && (
+          tx.indexOf("你有 ") === 0 ||
+          tx.indexOf("你最多拥有") === 0 ||
+          tx.indexOf("你总共拥有") === 0 ||
+          tx.indexOf("GP，增幅") >= 0 ||
+          tx.indexOf("You have ") === 0 ||
+          tx.indexOf("Your best ") === 0 ||
+          tx.indexOf("You have made a total") === 0
+        )) {
+          setCls(sp, "pa-hidden-raw", true);
+        }
+      }
+    } else if (existingHero) {
+      existingHero.remove();
+    }
+
+    // Slim flat reset dock
     if (hasAct && tCur) {
       setAttr(ui.act, "data-pa-layer", curTab);
-      var actBtn = document.getElementById("pa-tmt-action-btn");
-      var aMain = document.getElementById("pa-tmt-act-main");
-      var aSub = document.getElementById("pa-tmt-act-sub");
-      var aBar = document.getElementById("pa-tmt-act-bar");
+      var rBtn = document.getElementById("pa-na-btn");
       var can = !!tCur.canReset;
-      var gain = tCur.resetGain;
-      var res = tmtStripHtml(tCur.resource || "");
+      var resL = tmtStripHtml(tCur.resource || "");
       var baseRes = tmtStripHtml(tCur.baseResource || "");
       var baseAmt = tCur.baseAmount;
       var nextAt = (tCur.type === "static" && tCur.nextAtDisp !== undefined) ? tCur.nextAtDisp : tCur.nextAt;
       var am = "", as = "";
       if (can) {
-        am = (isZh ? "重置获得 +" : "Reset +") + tmtFmtWhole(gain) + (res ? " " + res : "");
-        if (tCur.type === "normal" && gain && typeof gain.lt === "function" && gain.lt(100) && nextAt) {
-          as = (isZh ? "下个 " : "Next ") + tmtFmt(nextAt);
+        var gainNum = tCur.resetGain ? tmtFmtCompact(tCur.resetGain) : "0";
+        am = (isZh ? "重置 +" : "Reset +") + gainNum + (resL ? " " + resL : "");
+        if (isZh && curTab === "g" && pCur) {
+          var curBestN = pCur.best ? (typeof pCur.best.toNumber === "function" ? pCur.best.toNumber() : Number(pCur.best)) : 0;
+          var addN = tCur.resetGain ? (typeof tCur.resetGain.toNumber === "function" ? tCur.resetGain.toNumber() : Number(tCur.resetGain)) : 0;
+          var nextBest = Math.floor(curBestN + addN);
+          var nextMsTarget = 0;
+          if (layerRoot) {
+            var pendingMs = layerRoot.querySelectorAll(".milestone:not(.milestoneDone)");
+            for (var pmi = 0; pmi < pendingMs.length; pmi++) {
+              var pmh = pendingMs[pmi].querySelector(".pa-nms-t, h3, h2");
+              var pmMatch = pmh ? (pmh.textContent || "").match(/(\d+)/) : null;
+              var pmVal = pmMatch ? Number(pmMatch[1]) : 0;
+              if (pmVal > curBestN && (!nextMsTarget || pmVal < nextMsTarget)) nextMsTarget = pmVal;
+            }
+          }
+          as = nextMsTarget > 0
+            ? ("最高 " + Math.floor(curBestN) + "→" + nextBest + " · 下个里程碑 " + nextMsTarget)
+            : ("最高 " + Math.floor(curBestN) + "→" + nextBest + " 生成器");
         } else {
-          as = isZh ? "点击重置" : "Ready";
+          as = isZh ? "保留已解锁层级" : "Keeps unlocked layers";
         }
       } else {
         var target = nextAt ? nextAt : tCur.requires;
-        am = (isZh ? "需要 " : "Req ") + (target !== undefined ? tmtFmt(target) : "?") + (baseRes ? " " + baseRes : "");
-        as = (baseAmt !== undefined ? tmtFmtWhole(baseAmt) : "0") + " / " + (target !== undefined ? tmtFmtWhole(target) : "?");
+        am = (isZh ? "需要 " : "Req ") + (target !== undefined ? tmtFmtCompact(target) : "?") + (baseRes ? " " + baseRes : "");
+        as = (baseAmt !== undefined ? tmtFmtCompact(baseAmt) : "0") + " / " + (target !== undefined ? tmtFmtCompact(target) : "?");
       }
-      setCls(actBtn, "can", can);
-      setCls(actBtn, "locked", !can);
-      setText(aMain, am);
-      setText(aSub, as);
-      if (aBar) {
-        var pct = can ? 100 : Math.round(tmtProgress(baseAmt, nextAt || tCur.requires) * 1000) / 10;
-        var wStr = pct + "%";
-        if (aBar.style.width !== wStr) aBar.style.width = wStr;
+      setCls(rBtn, "can", can);
+      setCls(rBtn, "locked", !can);
+      setText(rBtn, can ? (isZh ? "立即重置" : "Reset") : (isZh ? "未就绪" : "Locked"));
+      setText(document.getElementById("pa-na-main"), am);
+      setText(document.getElementById("pa-na-sub"), as);
+    }
+
+    if (isTree) syncTreeNodes(isZh);
+    normalizeTmtRows();
+
+    // Milestones (Scheme B flat progress rows; keep .smallUpg intact!)
+    if (isLayerTab && !isAch && layerRoot) {
+      var curAmt = (pCur && pCur.best !== undefined)
+        ? (typeof pCur.best.toNumber === "function" ? pCur.best.toNumber() : Number(pCur.best))
+        : ((pCur && pCur.points !== undefined) ? (typeof pCur.points.toNumber === "function" ? pCur.points.toNumber() : Number(pCur.points)) : 0);
+      if (!isFinite(curAmt)) curAmt = 0;
+      var msCells = layerRoot.querySelectorAll(".milestone, .milestoneDone");
+      for (var mi = 0; mi < msCells.length; mi++) {
+        var td = msCells[mi];
+        setAttr(td, "data-ns", "1");
+        var minfo = tmtParseMs(td, isZh);
+        var done = td.classList.contains("milestoneDone");
+        var tgt = minfo.target > 0 ? minfo.target : 1;
+        var mpct = done ? 100 : Math.min(100, Math.max(0, Math.round((curAmt / tgt) * 100)));
+        var msh = td.querySelector(":scope > .pa-n-ms");
+        if (!msh) {
+          msh = document.createElement("div");
+          msh.className = "pa-n-ms";
+          msh.innerHTML =
+            '<div class="pa-nms-txt"><div class="pa-nms-t"></div><div class="pa-nms-d"></div></div>' +
+            '<div class="pa-nms-frac"></div>' +
+            '<div class="pa-nms-bar"><div class="pa-nms-fill"></div></div>';
+          td.appendChild(msh);
+        }
+        setText(msh.querySelector(".pa-nms-t"), minfo.title);
+        setText(msh.querySelector(".pa-nms-d"), minfo.desc);
+        setText(msh.querySelector(".pa-nms-frac"), done ? (isZh ? "完成" : "Done") : (Math.min(Math.floor(curAmt), tgt) + "/" + tgt));
+        var mfl = msh.querySelector(".pa-nms-fill");
+        if (mfl && mfl.style.width !== mpct + "%") mfl.style.width = mpct + "%";
+      }
+
+      // Upgrades (Scheme B flat matte rows; zero border-left, zero icon squares!)
+      var curPts = (pCur && pCur.points !== undefined)
+        ? (typeof pCur.points.toNumber === "function" ? pCur.points.toNumber() : Number(pCur.points))
+        : 0;
+      if (!isFinite(curPts)) curPts = 0;
+      var upgBtns = layerRoot.querySelectorAll(".upg");
+      for (var bi = 0; bi < upgBtns.length; bi++) {
+        var ub = upgBtns[bi];
+        setAttr(ub, "data-ns", "1");
+        var uinfo = tmtParseUpg(ub, isZh);
+        var ush = ub.querySelector(":scope > .pa-n-upg");
+        if (!ush) {
+          ush = document.createElement("div");
+          ush.className = "pa-n-upg";
+          ush.innerHTML =
+            '<div class="pa-nu-left"><div class="pa-nu-top"><span class="pa-nu-title"></span><span class="pa-nu-stat"></span></div><div class="pa-nu-desc"></div></div>' +
+            '<div class="pa-nu-act"></div>';
+          ub.appendChild(ush);
+        }
+        setText(ush.querySelector(".pa-nu-title"), uinfo.title);
+        setText(ush.querySelector(".pa-nu-stat"), uinfo.stat);
+        setText(ush.querySelector(".pa-nu-desc"), uinfo.desc);
+        var actEl = ush.querySelector(".pa-nu-act");
+        if (ub.classList.contains("bought")) {
+          tmtSetHtml(actEl, "<span>" + (isZh ? "已购" : "Owned") + "</span>");
+        } else if (ub.classList.contains("can")) {
+          tmtSetHtml(actEl, "<span>" + (isZh ? "花 " : "Buy ") + (uinfo.cost || (isZh ? "购买" : "Now")) + "</span>");
+        } else {
+          var cNum = tmtParseCostNum(uinfo.cost);
+          var pct = cNum > 0 ? Math.min(99, Math.max(4, Math.round((curPts / cNum) * 100))) : 0;
+          tmtSetHtml(
+            actEl,
+            '<span class="pa-nu-txt">' + (isZh ? "需 " : "Need ") + (uinfo.cost || (isZh ? "资源" : "Res")) + '</span>' +
+            '<span class="pa-nu-sub">' + pct + '%</span>' +
+            '<span class="pa-nu-prog"><span class="pa-nu-prog-fill" style="width:' + pct + '%"></span></span>'
+          );
+        }
       }
     }
 
-    syncTmtEffect(curTab, isLayerTab && !isAch);
-    if (isTree) syncTreeNodes();
-    normalizeTmtRows();
     if (isAch) updateAchInspector(selectedAchEl);
-
     if (hasActiveGameNotification()) paClearToast();
 
+    // Slim text-first bottom game tab strip (#pa-ns-bar, ready mark anchored top-right!)
     var ids = tmtLayerIds();
-    var mainItems = [];
-    var sideItems = [];
-    var anyOtherReady = false;
-
-    for (var i = 0; i < ids.length; i++) {
-      var id = ids[i];
+    var mainTabs = ["tree"];
+    var sideTabs = [];
+    for (var ii = 0; ii < ids.length; ii++) {
+      var id = ids[ii];
       if (!tmtIsLayerVisible(id)) continue;
       var t = window.tmp[id] || {};
-      var unlocked = tmtIsLayerUnlocked(id);
-      var ready = tmtLayerReady(id);
       var isSide = t.row === "side" || t.row === "otherside";
-      if (ready && curTab !== id) anyOtherReady = true;
-      var sym = tmtStripHtml(t.symbol || id.toUpperCase());
-      if (!sym) sym = id.toUpperCase();
-      var r = tmtStripHtml(t.resource || "");
-      if (!r && typeof t.tooltip === "string") {
-        var tt2 = tmtStripHtml(t.tooltip);
-        if (tt2.length > 0 && tt2.length <= 4) r = tt2;
+      if (!tmtIsLayerUnlocked(id)) continue;
+      if (isSide) {
+        if (t.achievements) sideTabs.push(id);
+      } else {
+        mainTabs.push(id);
       }
-      var label = isSide
-        ? ("★ " + (r && r.length <= 4 ? r : sym))
-        : ((r && r.length <= 4) ? (sym + " " + r) : sym);
-      var item = { id: id, label: label, unlocked: unlocked, ready: ready, active: curTab === id, isSide: isSide };
-      if (isSide) sideItems.push(item);
-      else mainItems.push(item);
     }
-
-    var allItems = mainItems.concat(sideItems);
-    var treeLabel = isZh ? "声望树" : "Tree";
-    var idKey = allItems.map(function (x) { return x.id + ":" + x.label + (x.isSide ? "S" : "M"); }).join(",");
-
-    if (ui.nav.getAttribute("data-pa-ids") !== idKey) {
-      var prevScroll = ui.nav.scrollLeft || 0;
-      ui.nav.setAttribute("data-pa-ids", idKey);
-      ui.nav.innerHTML = "";
-
-      var treeBtn = document.createElement("button");
-      treeBtn.type = "button";
-      treeBtn.id = "pa-tmt-chip-tree";
-      treeBtn.className = "pa-tmt-chip";
-      treeBtn.textContent = treeLabel;
-      treeBtn.addEventListener("click", function () {
-        gpHaptic("select");
-        tmtGoTab("none");
-      });
-      ui.nav.appendChild(treeBtn);
-
-      var addedSep = false;
-      for (var m = 0; m < allItems.length; m++) {
-        (function (entry) {
-          if (entry.isSide && !addedSep && mainItems.length > 0) {
-            addedSep = true;
-            var sep = document.createElement("div");
-            sep.className = "pa-tmt-nav-sep";
-            ui.nav.appendChild(sep);
-          }
-          var btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "pa-tmt-chip" + (entry.isSide ? " pa-tmt-side" : "");
-          btn.setAttribute("data-pa-layer", entry.id);
-          btn.style.setProperty("--pa-chip-accent", tmtLayerPalette(entry.id).accent);
-          btn.textContent = entry.label;
-          btn.__paEntry = entry;
-          btn.addEventListener("click", function () {
-            var cur = btn.__paEntry || entry;
-            if (cur.unlocked) {
-              gpHaptic("select");
-              tmtGoTab(cur.id);
-            } else {
-              gpHaptic("reject");
-              paTriggerAnim(btn, "pa-shake", 220);
-              var lt = window.tmp && window.tmp[cur.id];
-              if (lt && lt.requires !== undefined && lt.baseResource) {
-                paToast((isZh ? "需要 " : "Req ") + tmtFmtWhole(lt.requires) + " " + tmtStripHtml(lt.baseResource) + (isZh ? " 解锁 " : " for ") + cur.label, "warn");
-              } else {
-                paToast(cur.label + (isZh ? " 尚未解锁" : " is locked"), "warn");
-              }
-            }
+    var tabs = mainTabs.concat(sideTabs);
+    var tabKey = tabs.map(function (lid) { return lid + ":" + tmtShortTabLabel(lid, isZh); }).join(",");
+    var nsBar = ui.nav;
+    if (nsBar.getAttribute("data-pa-tabs") !== tabKey) {
+      nsBar.setAttribute("data-pa-tabs", tabKey);
+      nsBar.innerHTML = tabs.map(function (lid) {
+        var pal = tmtLayerPalette(lid);
+        var accent = lid === "tree" ? "#efe8d6" : pal.accent;
+        return '<button type="button" class="pa-ns-tab" data-pa-layer="' + lid + '" style="--pa-tab-accent:' + accent + '"><span class="pa-ns-mark"></span><span>' + tmtShortTabLabel(lid, isZh) + '</span></button>';
+      }).join("");
+      var tBtns = nsBar.querySelectorAll(".pa-ns-tab");
+      for (var ti = 0; ti < tBtns.length; ti++) {
+        (function (tb) {
+          tb.addEventListener("click", function () {
+            var lid = tb.getAttribute("data-pa-layer") || "tree";
+            gpHaptic("select");
+            tmtGoTab(lid === "tree" ? "none" : lid);
           });
-          ui.nav.appendChild(btn);
-        })(allItems[m]);
+        })(tBtns[ti]);
       }
-      ui.nav.scrollLeft = prevScroll;
     }
-
-    var tBtn = document.getElementById("pa-tmt-chip-tree");
-    if (tBtn) {
-      setCls(tBtn, "active", isTree);
-      setCls(tBtn, "ready", false);
+    setAttr(nsBar, "data-scroll", tabs.length > 6 ? "1" : "0");
+    var barBtns = nsBar.querySelectorAll(".pa-ns-tab");
+    for (var ni = 0; ni < barBtns.length; ni++) {
+      var nb = barBtns[ni];
+      var lid = nb.getAttribute("data-pa-layer") || "tree";
+      var active = (lid === "tree" && isTree) || curTab === lid;
+      var ready = lid !== "tree" && !(window.tmp && window.tmp[lid] && window.tmp[lid].achievements) && tmtLayerReady(lid);
+      setCls(nb, "active", active);
+      setCls(nb, "ready", ready && !active);
     }
-    var byId = Object.create(null);
-    for (var j = 0; j < allItems.length; j++) byId[allItems[j].id] = allItems[j];
-    var kids = ui.nav.children;
-    for (var n = 0; n < kids.length; n++) {
-      var cb = kids[n];
-      var lid = cb.getAttribute("data-pa-layer");
-      if (!lid || !byId[lid]) continue;
-      var en = byId[lid];
-      cb.__paEntry = en;
-      setCls(cb, "active", en.active);
-      setCls(cb, "locked", !en.unlocked);
-      setCls(cb, "ready", en.ready && !en.active);
-      var palDot = tmtLayerPalette(lid).accent;
-      if (cb.style.getPropertyValue("--pa-chip-accent") !== palDot) {
-        cb.style.setProperty("--pa-chip-accent", palDot);
-      }
-      var wantAria = en.label + (en.unlocked ? "" : (isZh ? " (未解锁)" : " (locked)"));
-      setAttr(cb, "aria-label", wantAria);
-    }
-    updateNavScrollFade(ui.nav);
   }
 
   var tmtSyncRaf = false;
@@ -1327,7 +1569,7 @@
       if (btn.classList.contains("locked") || btn.classList.contains("plocked")) {
         gpHaptic("reject");
         paTriggerAnim(btn, "pa-shake", 220);
-        var costEl = btn.querySelector(".pa-tmt-cost-line");
+        var costEl = btn.querySelector(".pa-nu-txt, .pa-tmt-cost-line");
         var costTxt = costEl ? tmtStripHtml(costEl.textContent) : "";
         paToast((isZh ? "资源不足" : "Not enough") + (costTxt ? " · " + costTxt : ""), "warn");
       } else if (btn.classList.contains("can")) {

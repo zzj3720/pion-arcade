@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="invar_notice">#FF3D9BFF</color>
+    <color name="invar_notice">#FFDF9F38</color>
+    <color name="baize_bg">#FF1A2622</color>
     <color name="ic_launcher_bg">#FF121316</color>
 </resources>

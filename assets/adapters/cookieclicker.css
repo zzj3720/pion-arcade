@@ -1,4 +1,4 @@
-/* Cookie Clicker — Native 100vw Mobile Layout with Bottom Section Tabs */
+/* Cookie Clicker — Scheme B Matte Tabletop Layout (r7) */
 @media (max-width: 760px) {
   html, body {
     width: 100vw !important;
@@ -8,8 +8,9 @@
     margin: 0 !important;
     padding: 0 !important;
     overflow: hidden !important;
-    background: #0d1117 !important;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif !important;
+    background-color: #1a2622 !important;
+    color: #f4efe4 !important;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif !important;
     zoom: 1 !important;
     transform: none !important;
   }
@@ -36,7 +37,7 @@
     top: 0 !important;
     left: 0 !important;
     right: 0 !important;
-    bottom: calc(64px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
+    bottom: calc(48px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
     width: 100vw !important;
     min-width: 0 !important;
     max-width: 100vw !important;
@@ -55,7 +56,7 @@
     top: 0 !important;
     left: 0 !important;
     right: 0 !important;
-    bottom: calc(64px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
+    bottom: calc(48px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
     width: 100vw !important;
     min-width: 0 !important;
     max-width: 100vw !important;
@@ -78,28 +79,29 @@
   }
   body[data-pa-tab="right"] #sectionRight {
     display: block !important;
-    background: #14171d !important;
+    background: #1a2622 !important;
   }
   body[data-pa-tab="middle"] #sectionMiddle {
     display: block !important;
-    background: #14171d !important;
+    background: #1a2622 !important;
   }
 
-  /* Dim harsh pixelated snowflake/shine canvas so cookie centerpiece pops cleanly */
-  #backgroundLeftCanvas, #backgroundCanvas {
+  /* Show crisp Big Cookie sprite (Cookie Clicker renders the cookie itself on #backgroundLeftCanvas!) */
+  #backgroundLeftCanvas {
     width: 100vw !important;
     height: 100vh !important;
-    opacity: 0.28 !important;
-    filter: saturate(0.6) blur(1px) !important;
+    opacity: 1 !important;
+    filter: none !important;
+  }
+  #backgroundCanvas {
+    width: 100vw !important;
+    height: 100vh !important;
+    opacity: 0.22 !important;
+    filter: none !important;
   }
   #cookieAnchor::before {
-    content: "";
-    position: absolute;
-    inset: -24px;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(255, 210, 140, 0.26) 0%, rgba(255, 190, 100, 0.06) 55%, rgba(0, 0, 0, 0) 75%);
-    pointer-events: none;
-    z-index: 0;
+    display: none !important;
+    content: none !important;
   }
 
   /* Clean vertical spacing: bakery name strictly centered above cookies pill, big cookie below */
@@ -126,12 +128,15 @@
     left: auto !important;
     transform: none !important;
     display: inline-block !important;
-    font-size: 16px !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
     line-height: 1.3 !important;
-    padding: 6px 16px !important;
-    border-radius: 999px !important;
-    background: rgba(10, 12, 16, 0.78) !important;
-    border: 1px solid rgba(255, 255, 255, 0.10) !important;
+    padding: 6px 14px !important;
+    border-radius: 3px !important;
+    background: #20302a !important;
+    border: 2px solid #0b110f !important;
+    box-shadow: 0 2px 0 #0b110f !important;
+    color: #f4efe4 !important;
     text-align: center !important;
   }
   #cookies {
@@ -143,13 +148,15 @@
     width: calc(100vw - 40px) !important;
     max-width: 350px !important;
     font-size: 26px !important;
+    font-weight: 800 !important;
     line-height: 1.25 !important;
-    padding: 14px 18px !important;
-    background: rgba(10, 12, 16, 0.86) !important;
-    backdrop-filter: blur(12px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    padding: 12px 16px !important;
+    background: #111b18 !important;
+    border: 2px solid #0b110f !important;
+    box-shadow: none !important;
+    color: #f4efe4 !important;
     margin: 0 auto 24px auto !important;
-    border-radius: 18px !important;
+    border-radius: 3px !important;
     font-variant-numeric: tabular-nums !important;
     text-align: center !important;
     z-index: 19 !important;
@@ -190,7 +197,7 @@
   #darken {
     position: fixed !important;
     inset: 0 !important;
-    background: rgba(0, 0, 0, 0.72) !important;
+    background: rgba(11, 17, 15, 0.80) !important;
     z-index: 2147482400 !important;
   }
   #promptAnchor {
@@ -212,20 +219,20 @@
     max-width: 100% !important;
     max-height: 78vh !important;
     overflow-y: auto !important;
-    background: #16181a !important;
-    color: #f5f5f5 !important;
-    border: 1px solid rgba(255, 255, 255, 0.16) !important;
-    border-radius: 18px !important;
+    background: #20302a !important;
+    color: #f4efe4 !important;
+    border: 2px solid #0b110f !important;
+    border-radius: 3px !important;
     padding: 18px !important;
-    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.85) !important;
+    box-shadow: 0 4px 0 #0b110f !important;
   }
   #prompt input, #prompt textarea {
-    background: #0d1015 !important;
-    color: #f5f5f5 !important;
-    border: 1px solid rgba(255, 255, 255, 0.16) !important;
-    border-radius: 10px !important;
+    background: #111b18 !important;
+    color: #f4efe4 !important;
+    border: 2px solid #0b110f !important;
+    border-radius: 3px !important;
     max-width: 100% !important;
     padding: 8px !important;
-    -webkit-text-fill-color: #f5f5f5 !important;
+    -webkit-text-fill-color: #f4efe4 !important;
   }
 }
