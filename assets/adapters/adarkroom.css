@@ -216,4 +216,41 @@
     float: none !important;
     margin: 0 !important;
   }
+
+  /* Compact ember touch D-pad (auto-shown only during World / Space exploration) */
+  #pa-adr-dpad {
+    position: fixed !important;
+    right: 16px !important;
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px)) !important;
+    display: none;
+    grid-template-columns: repeat(3, 48px) !important;
+    grid-template-rows: repeat(2, 48px) !important;
+    gap: 6px !important;
+    z-index: 2147483000 !important;
+    touch-action: none !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+  }
+  #pa-adr-dpad button {
+    width: 48px !important;
+    height: 48px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 14px !important;
+    border: 1px solid rgba(235, 148, 62, 0.50) !important;
+    background: rgba(24, 20, 16, 0.88) !important;
+    color: #fff6eb !important;
+    font-size: 18px !important;
+    font-weight: 700 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    backdrop-filter: blur(8px) !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45) !important;
+    touch-action: none !important;
+  }
+  #pa-adr-dpad button:active {
+    background: rgba(235, 148, 62, 0.35) !important;
+    transform: scale(0.95) !important;
+  }
 }

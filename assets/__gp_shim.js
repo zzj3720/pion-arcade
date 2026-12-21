@@ -52,6 +52,25 @@
     window.ga = function () {};
   }
 
+  // Offline stubs for Google H5 Games Ads (prevents Theresmore crash on Android UA).
+  try {
+    window.adsbygoogle = window.adsbygoogle || [];
+    if (typeof window.adConfig !== "function") {
+      window.adConfig = function (o) { try { window.adsbygoogle.push(o); } catch (_) {} };
+    }
+    if (typeof window.adBreak !== "function") {
+      window.adBreak = function (o) { try { window.adsbygoogle.push(o); } catch (_) {} };
+    }
+  } catch (_) {}
+
+  // Prevent A Dark Room from redirecting Android/iOS UAs to mobileWarning.html.
+  if (slug === "adarkroom" && typeof location !== "undefined" && location.search.indexOf("ignorebrowser=true") < 0) {
+    try {
+      var sep = location.search ? "&" : "?";
+      history.replaceState(null, "", location.pathname + location.search + sep + "ignorebrowser=true" + location.hash);
+    } catch (_) {}
+  }
+
   // Mirror hydrated keys into real Storage under isolated prefix when possible
   var protoGet = null, protoSet = null, protoRemove = null, protoClear = null, protoKey = null, protoLenDesc = null;
   if (typeof Storage !== "undefined" && Storage.prototype) {
@@ -358,10 +377,71 @@
     setTimeout(syncVis, 2200);
   }
 
+  function mountAdarkroomDpad() {
+    if (!document.body || document.getElementById("pa-adr-dpad")) return;
+    var pad = document.createElement("div");
+    pad.id = "pa-adr-dpad";
+    pad.style.display = "none";
+    var layout = [
+      null, ["▲", "ArrowUp", 38], null,
+      ["◀", "ArrowLeft", 37], ["▼", "ArrowDown", 40], ["▶", "ArrowRight", 39]
+    ];
+    function fireKey(type, key, code) {
+      try {
+        var ev = new KeyboardEvent(type, { key: key, code: key, keyCode: code, which: code, bubbles: true, cancelable: true });
+        try {
+          Object.defineProperty(ev, "keyCode", { get: function () { return code; } });
+          Object.defineProperty(ev, "which", { get: function () { return code; } });
+        } catch (_) {}
+        (document.body || document).dispatchEvent(ev);
+      } catch (_) {}
+    }
+    layout.forEach(function (spec) {
+      if (!spec) {
+        var sp = document.createElement("div");
+        pad.appendChild(sp);
+        return;
+      }
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = spec[0];
+      btn.setAttribute("aria-label", spec[1]);
+      var down = false;
+      var onDown = function (e) {
+        e.preventDefault();
+        if (down) return;
+        down = true;
+        fireKey("keydown", spec[1], spec[2]);
+      };
+      var onUp = function (e) {
+        if (!down) return;
+        e.preventDefault();
+        down = false;
+        fireKey("keyup", spec[1], spec[2]);
+      };
+      btn.addEventListener("pointerdown", onDown);
+      btn.addEventListener("pointerup", onUp);
+      btn.addEventListener("pointercancel", onUp);
+      btn.addEventListener("pointerleave", onUp);
+      btn.addEventListener("touchstart", onDown, { passive: false });
+      btn.addEventListener("touchend", onUp, { passive: false });
+      btn.addEventListener("touchcancel", onUp, { passive: false });
+      pad.appendChild(btn);
+    });
+    document.body.appendChild(pad);
+    setInterval(function () {
+      var active = window.Engine && window.Engine.activeModule;
+      var show = !!(active && ((window.World && active === window.World) || (window.Space && active === window.Space)));
+      pad.style.display = show ? "grid" : "none";
+    }, 500);
+  }
+
   function initMobileSwitcher() {
     if (!mobileFit || !document.body) return;
     if (window.innerWidth > 760) return;
-    if (slug === "cookieclicker") {
+    if (slug === "adarkroom") {
+      mountAdarkroomDpad();
+    } else if (slug === "cookieclicker") {
       applyCookieClickerReset();
       mountTabBar(
         [["left", "饼干"], ["right", "商店"], ["middle", "建筑"]],
