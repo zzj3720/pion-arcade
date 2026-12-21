@@ -239,7 +239,7 @@ pub fn build_overlay_drawer(
                 hostapi::set_sideways(next)
                 save_current_prefs(model, worker)
               })
-              .words(fn() { if model.play_landscape.get() { "横屏: 开" } else { "横屏: 关" } }, look=look_at(12.5, weight=600, line=16.0))
+              .words(fn() { if model.play_landscape.get() { "横屏：开" } else { "横屏：关" } }, look=look_at(12.5, weight=600, line=16.0))
               .words_centered(true).words_middle(true)
               .ink(fn() { if model.play_landscape.get() { col_accent } else { col_ink } })
           })
@@ -259,7 +259,7 @@ pub fn build_overlay_drawer(
                   None => ()
                 }
               })
-              .words(fn() { if model.play_mobile_fit.get() { "手机适配: 开" } else { "手机适配: 关" } }, look=look_at(12.5, weight=600, line=16.0))
+              .words(fn() { if model.play_mobile_fit.get() { "手机适配：开" } else { "手机适配：关" } }, look=look_at(12.5, weight=600, line=16.0))
               .words_centered(true).words_middle(true)
               .ink(fn() { if model.play_mobile_fit.get() { col_accent } else { col_ink_2 } })
           })
@@ -301,7 +301,7 @@ pub fn build_overlay_drawer(
       panel.box(fn(frow : view::View) {
         frow.rigid().row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between).gap(10.0)
         frow.box(fn(rl : view::View) {
-          rl.rigid().height(34.0).padding((12.0, 0.0, 12.0, 0.0)).radius(7.0)
+          rl.rigid().height(36.0).padding((14.0, 0.0, 14.0, 0.0)).radius(7.0)
             .ground(col_chip).edge((1.0, col_border))
             .on_press(fn() {
               match model.active_nv {
@@ -318,7 +318,7 @@ pub fn build_overlay_drawer(
             .ink(col_ink_2)
         })
         frow.box(fn(rs : view::View) {
-          rs.rigid().height(34.0).padding((12.0, 0.0, 12.0, 0.0)).radius(7.0)
+          rs.rigid().height(36.0).padding((14.0, 0.0, 14.0, 0.0)).radius(7.0)
             .ground(col_danger_bg).edge((1.0, 0x6E3138FFL))
             .on_press(fn() {
               if model.confirm_reset.get() {

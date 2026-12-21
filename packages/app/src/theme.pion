@@ -12,14 +12,15 @@ pub let col_raised : Int64      = 0x242A36FFL
 pub let col_pressed : Int64     = 0x2D3443FFL
 pub let col_chip : Int64        = 0x212733FFL
 pub let col_border : Int64      = 0x2E3647FFL
-pub let col_border_hi : Int64   = 0x3D475CFFL
+pub let col_border_hi : Int64   = 0x4A5670FFL
+pub let col_divider : Int64     = 0x52607AFFL
 pub let col_scrim : Int64       = 0x05070BD6L
 pub let col_overlay_bg : Int64  = 0x151921F2L
 
 // Inks (>= 4.5:1 contrast on dark surfaces)
 pub let col_ink : Int64         = 0xF4F6FAFFL
-pub let col_ink_2 : Int64       = 0xB4BDD0FFL
-pub let col_muted : Int64       = 0x9AA6BBFFL
+pub let col_ink_2 : Int64       = 0xBCC5D8FFL
+pub let col_muted : Int64       = 0xAAB6CCFFL
 pub let col_ink_dark : Int64    = 0x101806FFL
 
 // Single high-energy primary accent: Volt Lime
@@ -30,6 +31,7 @@ pub let col_accent_line : Int64 = 0xB4F56688L
 // Semantic status
 pub let col_zh_bg : Int64       = 0x1D4029F0L
 pub let col_zh_ink : Int64      = 0xB2F892FFL
+pub let col_installed : Int64   = 0x8ED9A0FFL
 pub let col_en_bg : Int64       = 0x232A38FFL
 pub let col_en_ink : Int64      = 0xB6C1D4FFL
 pub let col_star_on : Int64     = 0xF4C44EFFL

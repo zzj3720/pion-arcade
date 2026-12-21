@@ -279,15 +279,15 @@ fn build_masthead(
         icon_box(rb, model, fn() { "ui_refresh.png" }, 15.0)
       })
 
-      // Search toggle (square icon on mobile, pill with label on desktop)
+      // Search toggle (square icon on mobile, balanced pill with left-aligned label on desktop)
       right.box(fn(sb : view::View) {
         sb.rigid().row(true).height(32.0).radius(8.0)
-          .width(fn() { if is_wide() { None } else { Some(32.0) } })
+          .width(fn() { if is_wide() { Some(212.0) } else { Some(32.0) } })
           .padding(fn() { if is_wide() { (11.0, 0.0, 14.0, 0.0) } else { (0.0, 0.0, 0.0, 0.0) } })
           .gap(7.0)
           .ground(fn() { if model.search_open.get() { col_accent_dim } else { col_surface } })
           .edge(fn() { if model.search_open.get() { (1.0, col_accent_line) } else { (1.0, col_border) } })
-          .lies_along(view::Lies::Middle)
+          .lies_along(fn() { if is_wide() { view::Lies::Start } else { view::Lies::Middle } })
           .align_items(view::Along::Middle)
           .says(Some(view::said(view::Role::Button, label="搜索游戏")))
           .on_press(fn() {
@@ -300,7 +300,7 @@ fn build_masthead(
           })
         icon_box(sb, model, fn() { if model.search_open.get() { "ui_search_on.png" } else { "ui_search.png" } }, 15.0)
         sb.show(is_wide, fn(sl : view::View) {
-          sl.words("搜索游戏...", look=look_at(12.5, weight=500, line=16.0))
+          sl.words("搜索游戏", look=look_at(12.5, weight=500, line=16.0))
             .words_middle(true)
             .ink(fn() { if model.search_open.get() { col_accent } else { col_muted } })
         })
@@ -404,8 +404,8 @@ fn build_spotlight(
         // Hero artwork (tier + eyebrow top-left; lang chip ALWAYS top-right like every card)
         layout.box(fn(art : view::View) {
           art.shrink(0.0).clips(true).ground(0x0B0D12FFL)
-            .width(fn() { if is_wide() { Some(430.0) } else { None } })
-            .height(fn() { if is_wide() { Some(212.0) } else { Some(160.0) } })
+            .width(fn() { if is_wide() { Some(408.0) } else { None } })
+            .height(fn() { if is_wide() { Some(188.0) } else { Some(158.0) } })
             .image(fn() {
               match g_sig() {
                 Some(g) => model.thumb_src(g)
@@ -548,52 +548,86 @@ fn build_spotlight(
           })
 
           info.box(fn(bot : view::View) {
-            bot.row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between).gap(12.0)
-            bot.box(fn(meta : view::View) {
-              meta.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
-                .words(fn() {
-                  match g_sig() {
-                    Some(g) => {
-                      if model.is_installed(g.slug) {
-                        let pt = gp_core::format_playtime(model.state.get().prefs_for(g.slug).total_secs)
-                        "\{g.kind.label()} · 已安装 · \{g.size_label()} · \{pt}"
-                      } else {
-                        "\{g.kind.label()} · 可下载 · \{g.size_label()}"
+            let meta_view = fn(parent : view::View) {
+              parent.box(fn(meta : view::View) {
+                meta.row(true).align_items(view::Along::Middle).gap(6.0)
+                  .shrink(1.0).min_width(0.0)
+                meta.box(fn(st_lbl : view::View) {
+                  st_lbl.rigid().words(fn() {
+                    match g_sig() {
+                      Some(g) => {
+                        if model.is_installed(g.slug) {
+                          "已安装 · \{g.size_label()}"
+                        } else {
+                          "可下载 · \{g.size_label()}"
+                        }
                       }
+                      None => ""
                     }
-                    None => ""
+                  }, look=look_at(12.0, weight=600, line=16.0, tabular=true, max_lines=1))
+                    .ink(fn() {
+                      match g_sig() {
+                        Some(g) if model.is_installed(g.slug) => col_installed
+                        _ => col_muted
+                      }
+                    })
+                })
+                meta.show(fn() {
+                  match g_sig() {
+                    Some(g) => model.is_installed(g.slug) && model.state.get().prefs_for(g.slug).total_secs > 0
+                    None => false
                   }
-                }, look=look_at(12.0, weight=500, line=16.0, tabular=true, max_lines=1))
-                .ink(col_muted)
+                }, fn(pt_lbl : view::View) {
+                  pt_lbl.rigid().words(fn() {
+                    match g_sig() {
+                      Some(g) => {
+                        let pt = gp_core::format_playtime(model.state.get().prefs_for(g.slug).total_secs)
+                        "· \{g.kind.label()} · \{pt}"
+                      }
+                      None => ""
+                    }
+                  }, look=look_at(12.0, weight=500, line=16.0, tabular=true, max_lines=1))
+                    .ink(col_ink_2)
+                })
+              })
+            }
+            let cta_label = fn() {
+              match g_sig() {
+                Some(g) => {
+                  if model.dl_slug.get() == g.slug {
+                    let l = model.dl_label.get()
+                    if l != "" { l } else { "下载中..." }
+                  } else if model.is_installed(g.slug) {
+                    let last = model.state.get().last_slug()
+                    if last == g.slug || model.state.get().prefs_for(g.slug).total_secs > 0 { "继续游玩" } else { "立即开玩" }
+                  } else if is_wide() && g.size_kb > 0 {
+                    "下载并游玩 (\{g.size_label()})"
+                  } else {
+                    "下载并游玩"
+                  }
+                }
+                None => "立即开玩"
+              }
+            }
+            let cta_press = fn() {
+              match g_sig() {
+                Some(g) => on_launch(g)
+                None => ()
+              }
+            }
+            bot.show(is_wide, fn(drow : view::View) {
+              drow.rigid().row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between).gap(12.0)
+              meta_view(drow)
+              primary_cta(drow, cta_label, cta_press, height=38.0)
             })
-            primary_cta(
-              bot,
-              fn() {
-                match g_sig() {
-                  Some(g) => {
-                    if model.dl_slug.get() == g.slug {
-                      let l = model.dl_label.get()
-                      if l != "" { l } else { "下载中..." }
-                    } else if model.is_installed(g.slug) {
-                      let last = model.state.get().last_slug()
-                      if last == g.slug || model.state.get().prefs_for(g.slug).total_secs > 0 { "继续游玩" } else { "立即开玩" }
-                    } else if is_wide() && g.size_kb > 0 {
-                      "下载并游玩 (\{g.size_label()})"
-                    } else {
-                      "下载并游玩"
-                    }
-                  }
-                  None => "立即开玩"
-                }
-              },
-              fn() {
-                match g_sig() {
-                  Some(g) => on_launch(g)
-                  None => ()
-                }
-              },
-              height=36.0,
-            )
+            bot.show(fn() { !is_wide() }, fn(mrow : view::View) {
+              mrow.rigid().gap(10.0)
+              meta_view(mrow)
+              mrow.box(fn(cw : view::View) {
+                cw.rigid().row(true)
+                primary_cta(cw, cta_label, cta_press, fill_w=true, height=38.0)
+              })
+            })
           })
         })
       })
@@ -612,22 +646,23 @@ fn build_filter_bar(parent : view::View, model : AppModel) -> Unit {
     action_pill(drow, fn() { "人上人" }, fn() { model.tier_filter.get() == 2 }, fn() { model.tier_filter.set(2) })
     action_pill(drow, fn() { "NPC" }, fn() { model.tier_filter.get() == 3 }, fn() { model.tier_filter.set(3) })
     action_pill(drow, fn() { "拉完了" }, fn() { model.tier_filter.get() == 4 }, fn() { model.tier_filter.set(4) })
-    drow.box(fn(dv : view::View) { dv.rigid().width(1.0).height(18.0).ground(col_border_hi) })
+    drow.box(fn(dv : view::View) { dv.rigid().width(1.0).height(18.0).ground(col_divider) })
     action_pill(drow, fn() { "增量" }, fn() { model.kind_filter.get() == 1 }, fn() {
       model.kind_filter.set(if model.kind_filter.get() == 1 { 0 } else { 1 })
     })
     action_pill(drow, fn() { "放置" }, fn() { model.kind_filter.get() == 2 }, fn() {
       model.kind_filter.set(if model.kind_filter.get() == 2 { 0 } else { 2 })
     })
-    drow.box(fn(dv2 : view::View) { dv2.rigid().width(1.0).height(18.0).ground(col_border_hi) })
+    drow.box(fn(dv2 : view::View) { dv2.rigid().width(1.0).height(18.0).ground(col_divider) })
     action_pill(drow, fn() { "中文" }, fn() { model.zh_only.get() }, fn() {
       model.zh_only.toggle()
     })
+    drow.box(fn(dv3 : view::View) { dv3.rigid().width(1.0).height(18.0).ground(col_divider) })
     action_pill(drow, fn() { "已安装" }, fn() { model.installed_only.get() }, fn() {
       model.installed_only.toggle()
     })
   })
-  // Mobile: 2 compact fully visible rows (ZERO truncation, ZERO hidden active filters!)
+  // Mobile: 2 compact fully visible rows with clear high-contrast group dividers
   parent.show(is_mobile, fn(mblk : view::View) {
     mblk.rigid().gap(7.0)
     mblk.box(fn(r1 : view::View) {
@@ -647,10 +682,11 @@ fn build_filter_bar(parent : view::View, model : AppModel) -> Unit {
       action_pill(r2, fn() { "放置" }, fn() { model.kind_filter.get() == 2 }, fn() {
         model.kind_filter.set(if model.kind_filter.get() == 2 { 0 } else { 2 })
       }, pad_x=10.0, pad_y=4.5)
-      r2.box(fn(dv : view::View) { dv.rigid().width(1.0).height(16.0).ground(col_border_hi) })
+      r2.box(fn(dv : view::View) { dv.rigid().width(1.0).height(16.0).ground(col_divider) })
       action_pill(r2, fn() { "中文" }, fn() { model.zh_only.get() }, fn() {
         model.zh_only.toggle()
       }, pad_x=10.0, pad_y=4.5)
+      r2.box(fn(dv2 : view::View) { dv2.rigid().width(1.0).height(16.0).ground(col_divider) })
       action_pill(r2, fn() { "已安装" }, fn() { model.installed_only.get() }, fn() {
         model.installed_only.toggle()
       }, pad_x=10.0, pad_y=4.5)
@@ -700,6 +736,19 @@ fn build_game_card(
             .ink(col_muted)
         })
       }
+
+      // Subtle recency badge bottom-left in filtered/grid views when this is the last played game
+      art.show(fn() {
+        let _ = model.state_rev.get()
+        model.dl_slug.get() != slug && model.state.get().last_slug() == slug
+      }, fn(rb : view::View) {
+        rb.over(true, edges=(Some(6.0), None, None, Some(6.0)))
+          .padding((6.0, 2.0, 6.0, 2.0)).radius(4.5)
+          .ground(col_badge_dark)
+          .words("上次玩到", look=look_at(9.5, weight=600, line=12.5))
+          .words_centered(true).words_middle(true)
+          .ink(col_accent)
+      })
 
       // Live 3px download progress strip along cover bottom edge
       art.show(fn() { model.dl_slug.get() == slug }, fn(pbar : view::View) {
@@ -772,7 +821,7 @@ fn build_game_card(
               } else if !g.playable {
                 kind_ink(kind_index(g.kind))
               } else if model.is_installed(slug) {
-                0x8ED9A0FFL
+                col_installed
               } else {
                 col_muted
               }
@@ -844,18 +893,9 @@ fn build_detail_modal(
         .ground(col_card).edge((1.0, col_border_hi)).clips(true)
         .on_press(fn() { () }) // absorb tap inside modal
 
-      // Dedicated drag handle strip on mobile (NEVER overlaps the cover artwork!)
-      modal.show(is_mobile, fn(hstrip : view::View) {
-        hstrip.rigid().height(22.0).ground(col_card)
-          .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
-        hstrip.box(fn(bar : view::View) {
-          bar.rigid().width(36.0).height(4.0).radius(2.0).ground(col_border_hi)
-        })
-      })
-
-      // Hero artwork with single horizontally-aligned top overlay bar
+      // Full-bleed hero artwork with centered floating drag handle on mobile & vertically-aligned top bar
       modal.box(fn(art : view::View) {
-        art.rigid().height(172.0).clips(true).ground(0x0A0C10FFL)
+        art.rigid().height(178.0).clips(true).ground(0x0A0C10FFL)
           .image(fn() {
             match g_sig() {
               Some(g) => model.thumb_src(g)
@@ -864,12 +904,20 @@ fn build_detail_modal(
           })
           .image_covers(true)
 
+        art.show(is_mobile, fn(hb : view::View) {
+          hb.over(true, edges=(Some(0.0), Some(8.0), Some(0.0), None))
+            .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
+          hb.box(fn(pill : view::View) {
+            pill.rigid().width(40.0).height(4.0).radius(2.0).ground(0xFFFFFFB8L)
+          })
+        })
+
         art.box(fn(top_bar : view::View) {
-          top_bar.over(true, edges=(Some(12.0), Some(10.0), Some(12.0), None))
-            .row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between)
+          top_bar.over(true, edges=(Some(12.0), Some(18.0), Some(12.0), None))
+            .height(32.0).row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between)
 
           top_bar.box(fn(tl : view::View) {
-            tl.rigid().padding((9.0, 4.0, 9.0, 4.0)).radius(6.0)
+            tl.rigid().height(28.0).padding((10.0, 0.0, 10.0, 0.0)).radius(6.0)
               .ground(fn() {
                 match g_sig() { Some(g) => tier_bg(g.tier), None => col_raised }
               })
@@ -883,8 +931,8 @@ fn build_detail_modal(
           })
 
           top_bar.box(fn(cls : view::View) {
-            cls.rigid().width(32.0).height(32.0).radius(16.0)
-              .ground(0x181C24E8L).edge((1.0, 0xFFFFFF44L))
+            cls.rigid().width(30.0).height(30.0).radius(15.0)
+              .ground(0x181C24F2L).edge((1.0, 0xFFFFFF78L))
               .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
               .says(Some(view::said(view::Role::Button, label="关闭详情")))
               .on_press(fn() {
@@ -940,25 +988,42 @@ fn build_detail_modal(
               })
           })
           badges.box(fn(sz : view::View) {
-            sz.rigid().words(fn() {
-              match g_sig() {
-                Some(g) if g.playable => {
-                  if model.is_installed(g.slug) {
-                    let pt = gp_core::format_playtime(model.state.get().prefs_for(g.slug).total_secs)
-                    "已安装 · \{g.size_label()} · \{pt}"
-                  } else {
-                    "未安装 · \{g.size_label()}"
-                  }
-                }
-                _ => ""
-              }
-            }, look=look_at(11.5, weight=500, line=14.0, tabular=true))
-              .ink(fn() {
+            sz.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
+              .row(true).align_items(view::Along::Middle).gap(5.0)
+            sz.box(fn(st_b : view::View) {
+              st_b.rigid().words(fn() {
                 match g_sig() {
-                  Some(g) if g.playable && model.is_installed(g.slug) => 0x8ED9A0FFL
-                  _ => col_muted
+                  Some(g) if g.playable => {
+                    if model.is_installed(g.slug) {
+                      "已安装 · \{g.size_label()}"
+                    } else {
+                      "未安装 · \{g.size_label()}"
+                    }
+                  }
+                  _ => ""
                 }
-              })
+              }, look=look_at(11.5, weight=600, line=14.0, tabular=true, max_lines=1))
+                .ink(fn() {
+                  match g_sig() {
+                    Some(g) if g.playable && model.is_installed(g.slug) => col_installed
+                    _ => col_muted
+                  }
+                })
+            })
+            sz.show(fn() {
+              match g_sig() {
+                Some(g) => g.playable && model.is_installed(g.slug) && model.state.get().prefs_for(g.slug).total_secs > 0
+                None => false
+              }
+            }, fn(pt_b : view::View) {
+              pt_b.shrink(1.0).min_width(0.0).words(fn() {
+                match g_sig() {
+                  Some(g) => "· " + gp_core::format_playtime(model.state.get().prefs_for(g.slug).total_secs)
+                  None => ""
+                }
+              }, look=look_at(11.5, weight=500, line=14.0, tabular=true, max_lines=1))
+                .ink(col_ink_2)
+            })
           })
         })
 
@@ -993,10 +1058,20 @@ fn build_detail_modal(
           copy.show(fn() {
             match g_sig() { Some(g) => g.about != "", None => false }
           }, fn(pace : view::View) {
-            pace.words(fn() {
-                match g_sig() { Some(g) => "节奏 · " + g.about, None => "" }
-              }, look=look_at(12.0, weight=400, line=17.5, wrap=true))
-              .ink(col_muted)
+            pace.rigid().row(true).align_items(view::Along::Start).gap(7.0)
+            pace.box(fn(ptag : view::View) {
+              ptag.rigid().padding((6.0, 2.0, 6.0, 2.0)).radius(4.0).ground(col_chip)
+                .words("节奏", look=look_at(10.5, weight=600, line=13.5))
+                .words_centered(true).words_middle(true)
+                .ink(col_ink_2)
+            })
+            pace.box(fn(ptxt : view::View) {
+              ptxt.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
+                .words(fn() {
+                  match g_sig() { Some(g) => g.about, None => "" }
+                }, look=look_at(12.0, weight=400, line=17.5, wrap=true))
+                .ink(col_muted)
+            })
           })
         })
 
@@ -1149,43 +1224,45 @@ fn build_detail_modal(
           sav_blk.box(fn(sep : view::View) {
             sep.rigid().height(1.0).ground(col_border)
           })
-          sav_blk.box(fn(drow : view::View) {
-            drow.rigid().row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between).gap(8.0)
-            drow.box(fn(dl : view::View) {
-              dl.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
-                .words(fn() {
-                  match g_sig() {
-                    Some(g) if model.is_installed(g.slug) => "卸载仅删游戏包，保留存档"
-                    _ => "本机独立存档自动保存"
-                  }
-                }, look=look_at(11.0, weight=400, line=14.5, max_lines=1)).ink(col_muted)
-            })
-            drow.box(fn(btns : view::View) {
-              btns.rigid().row(true).align_items(view::Along::Middle).gap(6.0)
-              btns.show(fn() {
+          sav_blk.box(fn(util_blk : view::View) {
+            util_blk.rigid().gap(8.0)
+            util_blk.box(fn(dl : view::View) {
+              dl.words(fn() {
                 match g_sig() {
-                  Some(g) => model.is_installed(g.slug)
-                  None => false
+                  Some(g) if model.is_installed(g.slug) => "卸载仅删除游戏包，保留本地存档"
+                  _ => "本机独立存档自动保存"
                 }
-              }, fn(ub : view::View) {
-                secondary_btn(
-                  ub,
-                  fn() { "卸载游戏" },
-                  fn() {
-                    match g_sig() {
-                      Some(g) => {
-                        let _ = worker.send(Cmd::UninstallGame(g.slug))
+              }, look=look_at(11.0, weight=400, line=14.5, max_lines=1)).ink(col_muted)
+            })
+            util_blk.box(fn(btns : view::View) {
+              btns.rigid().row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between).gap(10.0)
+              btns.box(fn(left_u : view::View) {
+                left_u.rigid()
+                left_u.show(fn() {
+                  match g_sig() {
+                    Some(g) => model.is_installed(g.slug)
+                    None => false
+                  }
+                }, fn(ub : view::View) {
+                  secondary_btn(
+                    ub,
+                    fn() { "卸载游戏" },
+                    fn() {
+                      match g_sig() {
+                        Some(g) => {
+                          let _ = worker.send(Cmd::UninstallGame(g.slug))
+                        }
+                        None => ()
                       }
-                      None => ()
-                    }
-                  },
-                  height=32.0,
-                  pad_x=10.0,
-                )
+                    },
+                    height=36.0,
+                    pad_x=14.0,
+                  )
+                })
               })
               secondary_btn(
                 btns,
-                fn() { if model.confirm_reset.get() { "再次确认" } else { "重置存档" } },
+                fn() { if model.confirm_reset.get() { "再次点击确认清空" } else { "重置存档" } },
                 fn() {
                   match g_sig() {
                     Some(g) => {
@@ -1200,8 +1277,8 @@ fn build_detail_modal(
                   }
                 },
                 danger=true,
-                height=32.0,
-                pad_x=10.0,
+                height=36.0,
+                pad_x=14.0,
               )
             })
           })
@@ -1251,12 +1328,12 @@ pub fn build_library_view(
             .ink(col_ink)
         })
         res_hdr.box(fn(rt_grp : view::View) {
-          rt_grp.rigid().row(true).align_items(view::Along::Middle).gap(10.0)
+          rt_grp.rigid().row(true).align_items(view::Along::Middle).gap(12.0)
           rt_grp.show(fn() { has_active_filter(model) }, fn(clr_all : view::View) {
-            clr_all.rigid().padding((8.0, 2.0, 8.0, 2.0)).radius(5.0)
-              .ground(col_surface).edge((1.0, col_border))
+            clr_all.rigid().height(30.0).padding((11.0, 0.0, 11.0, 0.0)).radius(7.0)
+              .ground(col_surface).edge((1.0, col_border_hi))
               .on_press(fn() { clear_filters(model) })
-              .words("清除筛选", look=look_at(11.0, weight=500, line=14.0))
+              .words("清除筛选", look=look_at(11.5, weight=600, line=14.5))
               .words_centered(true).words_middle(true)
               .ink(col_ink_2)
           })
