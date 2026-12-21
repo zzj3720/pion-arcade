@@ -132,7 +132,6 @@ fn spotlight_visible(model : AppModel) -> Bool {
   model.kind_filter.get() == 0 &&
   !model.zh_only.get() &&
   !model.fav_only.get() &&
-  !model.installed_only.get() &&
   gp_core::pick_spotlight(model.games.get(), model.state.get().last_slug(), model.installed_slugs.get()).is_some()
 }
 
@@ -141,7 +140,6 @@ fn has_active_filter(model : AppModel) -> Bool {
   model.kind_filter.get() != 0 ||
   model.zh_only.get() ||
   model.fav_only.get() ||
-  model.installed_only.get() ||
   model.query.get().trim() != ""
 }
 
@@ -152,7 +150,6 @@ fn active_filter_summary(model : AppModel) -> String {
   let k = model.kind_filter.get()
   if k == 1 { parts.push("增量") } else if k == 2 { parts.push("放置") }
   if model.zh_only.get() { parts.push("中文") }
-  if model.installed_only.get() { parts.push("已安装") }
   if model.fav_only.get() { parts.push("收藏") }
   let q = model.query.get().trim()
   if q != "" { parts.push("\"" + q + "\"") }
@@ -239,11 +236,11 @@ fn build_masthead(
               "· 加载中"
             } else {
               let all_n = model.games.get().length()
-              let inst_n = model.installed_count()
+              let play_n = gp_core::count_playable(model.games.get())
               if !model.playable_only.get() {
                 "· \{all_n} 款全榜"
               } else {
-                "· 已安装 \{inst_n} 款"
+                "· \{play_n} 款可玩"
               }
             }
           }, look=look_at(9.5, weight=500, line=12.0, tabular=true, max_lines=1))
@@ -710,57 +707,38 @@ fn build_spotlight(
                   st_lbl.rigid().words(fn() {
                     match g_sig() {
                       Some(g) => {
-                        if model.is_installed(g.slug) {
-                          "已安装 · \{g.size_label()}"
+                        let secs = model.state.get().prefs_for(g.slug).total_secs
+                        if secs > 0 {
+                          "\{g.kind.label()} · \{gp_core::format_playtime(secs)}"
+                        } else if g.size_kb > 0 {
+                          "\{g.kind.label()} · \{g.size_label()}"
                         } else {
-                          "可下载 · \{g.size_label()}"
+                          g.kind.label()
                         }
                       }
                       None => ""
                     }
-                  }, look=look_at(12.0, weight=600, line=16.0, tabular=true, max_lines=1))
+                  }, look=look_at(12.0, weight=500, line=16.0, tabular=true, max_lines=1))
                     .ink(fn() {
                       match g_sig() {
-                        Some(g) if model.is_installed(g.slug) => col_installed
+                        Some(g) if model.state.get().prefs_for(g.slug).total_secs > 0 => col_ink_2
                         _ => col_muted
                       }
                     })
-                })
-                meta.show(fn() {
-                  match g_sig() {
-                    Some(g) => model.is_installed(g.slug) && model.state.get().prefs_for(g.slug).total_secs > 0
-                    None => false
-                  }
-                }, fn(pt_lbl : view::View) {
-                  pt_lbl.rigid().words(fn() {
-                    match g_sig() {
-                      Some(g) => {
-                        let pt = gp_core::format_playtime(model.state.get().prefs_for(g.slug).total_secs)
-                        "· \{g.kind.label()} · \{pt}"
-                      }
-                      None => ""
-                    }
-                  }, look=look_at(12.0, weight=500, line=16.0, tabular=true, max_lines=1))
-                    .ink(col_ink_2)
                 })
               })
             }
             let cta_label = fn() {
               match g_sig() {
                 Some(g) => {
-                  if model.dl_slug.get() == g.slug {
-                    let l = model.dl_label.get()
-                    if l != "" { l } else { "下载中..." }
-                  } else if model.is_installed(g.slug) {
-                    let last = model.state.get().last_slug()
-                    if last == g.slug || model.state.get().prefs_for(g.slug).total_secs > 0 { "继续游玩" } else { "立即开玩" }
-                  } else if is_wide() && g.size_kb > 0 {
-                    "下载并游玩 (\{g.size_label()})"
+                  let last = model.state.get().last_slug()
+                  if last == g.slug || model.state.get().prefs_for(g.slug).total_secs > 0 {
+                    "继续游玩"
                   } else {
-                    "下载并游玩"
+                    "开始游玩"
                   }
                 }
-                None => "立即开玩"
+                None => "开始游玩"
               }
             }
             let cta_press = fn() {
@@ -811,9 +789,6 @@ fn build_filter_bar(parent : view::View, model : AppModel) -> Unit {
     action_pill(drow, fn() { "中文" }, fn() { model.zh_only.get() }, fn() {
       model.zh_only.toggle()
     })
-    action_pill(drow, fn() { "已安装" }, fn() { model.installed_only.get() }, fn() {
-      model.installed_only.toggle()
-    })
   })
   // Mobile: 2 compact fully visible rows with clear group divider
   parent.show(is_mobile, fn(mblk : view::View) {
@@ -838,9 +813,6 @@ fn build_filter_bar(parent : view::View, model : AppModel) -> Unit {
       r2.box(fn(dv : view::View) { dv.rigid().width(1.0).height(16.0).ground(col_divider) })
       action_pill(r2, fn() { "中文" }, fn() { model.zh_only.get() }, fn() {
         model.zh_only.toggle()
-      }, pad_x=10.0, pad_y=4.5)
-      action_pill(r2, fn() { "已安装" }, fn() { model.installed_only.get() }, fn() {
-        model.installed_only.toggle()
       }, pad_x=10.0, pad_y=4.5)
     })
   })
@@ -892,7 +864,7 @@ fn build_game_card(
       // Subtle recency badge bottom-left in filtered/grid views when this is the last played game
       art.show(fn() {
         let _ = model.state_rev.get()
-        model.dl_slug.get() != slug && model.state.get().last_slug() == slug
+        model.state.get().last_slug() == slug
       }, fn(rb : view::View) {
         rb.over(true, edges=(Some(6.0), None, None, Some(6.0)))
           .padding((6.0, 2.0, 6.0, 2.0)).radius(4.5)
@@ -900,28 +872,6 @@ fn build_game_card(
           .words("上次玩到", look=look_at(9.5, weight=600, line=12.5))
           .words_centered(true).words_middle(true)
           .ink(col_accent)
-      })
-
-      // Live 3px download progress strip along cover bottom edge
-      art.show(fn() { model.dl_slug.get() == slug }, fn(pbar : view::View) {
-        pbar.over(true, edges=(Some(0.0), None, Some(0.0), Some(0.0)))
-          .height(3.0).row(true).ground(0x05070B99L)
-        pbar.box(fn(fill : view::View) {
-          fill.height(3.0).ground(col_accent)
-            .grow(fn() {
-              let pct = model.dl_pct.get()
-              if pct < 0 { 100.0 } else if pct <= 0 { 6.0 } else { pct.to_double() }
-            })
-            .basis(0.0)
-        })
-        pbar.box(fn(rest : view::View) {
-          rest.height(3.0)
-            .grow(fn() {
-              let pct = model.dl_pct.get()
-              if pct < 0 { 0.0 } else if pct <= 0 { 94.0 } else { (100 - pct).to_double() }
-            })
-            .basis(0.0)
-        })
       })
     })
 
@@ -956,26 +906,24 @@ fn build_game_card(
         foot.box(fn(meta : view::View) {
           meta.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
           meta.words(fn() {
-            if model.dl_slug.get() == slug {
-              let l = model.dl_label.get()
-              if l != "" { l } else { "下载中..." }
-            } else if !g.playable {
+            if !g.playable {
               g.kind.label()
-            } else if model.is_installed(slug) {
-              if g.size_kb > 0 { "已安装 · \{g.size_label()}" } else { "已安装" }
             } else {
-              if g.size_kb > 0 { "可下载 · \{g.size_label()}" } else { "可下载" }
+              let secs = model.state.get().prefs_for(slug).total_secs
+              if secs > 0 {
+                "\{g.kind.label()} · \{gp_core::format_playtime(secs)}"
+              } else {
+                g.kind.label()
+              }
             }
           }, look=look_at(10.5, weight=600, line=13.0, tabular=true, max_lines=1))
             .ink(fn() {
-              if model.dl_slug.get() == slug {
-                col_accent
-              } else if !g.playable {
+              if !g.playable {
                 kind_ink(kind_index(g.kind))
-              } else if model.is_installed(slug) {
-                col_installed
+              } else if model.state.get().prefs_for(slug).total_secs > 0 {
+                col_ink_2
               } else {
-                col_muted
+                kind_ink(kind_index(g.kind))
               }
             })
         })
@@ -1145,40 +1093,27 @@ fn build_detail_modal(
           })
           badges.box(fn(sz : view::View) {
             sz.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
-              .row(true).align_items(view::Along::Middle).gap(5.0)
+              .row(true).align_items(view::Along::Middle)
             sz.box(fn(st_b : view::View) {
               st_b.rigid().words(fn() {
                 match g_sig() {
                   Some(g) if g.playable => {
-                    if model.is_installed(g.slug) {
-                      "已安装 · \{g.size_label()}"
+                    let secs = model.state.get().prefs_for(g.slug).total_secs
+                    if secs > 0 {
+                      gp_core::format_playtime(secs)
                     } else {
-                      "未安装 · \{g.size_label()}"
+                      "尚未游玩"
                     }
                   }
                   _ => ""
                 }
-              }, look=look_at(11.5, weight=600, line=14.0, tabular=true, max_lines=1))
+              }, look=look_at(11.5, weight=500, line=14.0, tabular=true, max_lines=1))
                 .ink(fn() {
                   match g_sig() {
-                    Some(g) if g.playable && model.is_installed(g.slug) => col_installed
+                    Some(g) if g.playable && model.state.get().prefs_for(g.slug).total_secs > 0 => col_ink_2
                     _ => col_muted
                   }
                 })
-            })
-            sz.show(fn() {
-              match g_sig() {
-                Some(g) => g.playable && model.is_installed(g.slug) && model.state.get().prefs_for(g.slug).total_secs > 0
-                None => false
-              }
-            }, fn(pt_b : view::View) {
-              pt_b.shrink(1.0).min_width(0.0).words(fn() {
-                match g_sig() {
-                  Some(g) => "· " + gp_core::format_playtime(model.state.get().prefs_for(g.slug).total_secs)
-                  None => ""
-                }
-              }, look=look_at(11.5, weight=500, line=14.0, tabular=true, max_lines=1))
-                .ink(col_ink_2)
             })
           })
         })
@@ -1217,7 +1152,7 @@ fn build_detail_modal(
             pace.rigid().row(true).align_items(view::Along::Start).gap(7.0)
             pace.box(fn(ptag : view::View) {
               ptag.rigid().padding((6.0, 2.0, 6.0, 2.0)).radius(4.0).ground(col_chip)
-                .words("节奏", look=look_at(10.5, weight=600, line=13.5))
+                .words("玩法", look=look_at(10.5, weight=600, line=13.5))
                 .words_centered(true).words_middle(true)
                 .ink(col_ink_2)
             })
@@ -1231,52 +1166,6 @@ fn build_detail_modal(
           })
         })
 
-        // Inline download progress bar when this game is downloading
-        body.show(fn() {
-          match g_sig() {
-            Some(g) => model.dl_slug.get() == g.slug
-            None => false
-          }
-        }, fn(pblk : view::View) {
-          pblk.rigid().gap(5.0)
-          pblk.box(fn(prow : view::View) {
-            prow.rigid().row(true).lies_along(view::Lies::Between).align_items(view::Along::Middle)
-            prow.box(fn(pl : view::View) {
-              pl.words(fn() {
-                let l = model.dl_label.get()
-                if l != "" { l } else { "下载中..." }
-              }, look=look_at(11.5, weight=600, line=15.0, tabular=true)).ink(col_accent)
-            })
-            prow.box(fn(pr : view::View) {
-              pr.words(fn() {
-                match g_sig() {
-                  Some(g) => g.size_label()
-                  None => ""
-                }
-              }, look=look_at(11.0, weight=500, line=14.0, tabular=true)).ink(col_muted)
-            })
-          })
-          pblk.box(fn(track : view::View) {
-            track.rigid().height(5.0).radius(2.5).ground(col_surface).row(true).clips(true)
-            track.box(fn(fill : view::View) {
-              fill.height(5.0).ground(col_accent)
-                .grow(fn() {
-                  let pct = model.dl_pct.get()
-                  if pct < 0 { 100.0 } else if pct <= 0 { 6.0 } else { pct.to_double() }
-                })
-                .basis(0.0)
-            })
-            track.box(fn(rest : view::View) {
-              rest.height(5.0)
-                .grow(fn() {
-                  let pct = model.dl_pct.get()
-                  if pct < 0 { 0.0 } else if pct <= 0 { 94.0 } else { (100 - pct).to_double() }
-                })
-                .basis(0.0)
-            })
-          })
-        })
-
         // Primary CTA + Favorite button with matching star icon
         body.box(fn(cta_row : view::View) {
           cta_row.rigid().row(true).gap(8.0).align_items(view::Along::Middle)
@@ -1285,16 +1174,7 @@ fn build_detail_modal(
             fn() {
               match g_sig() {
                 Some(g) if g.playable => {
-                  if model.dl_slug.get() == g.slug {
-                    let l = model.dl_label.get()
-                    if l != "" { l } else { "下载中..." }
-                  } else if model.is_installed(g.slug) {
-                    if model.state.get().prefs_for(g.slug).total_secs > 0 { "继续游玩" } else { "开始游玩" }
-                  } else if g.size_kb > 0 {
-                    "下载并游玩 (\{g.size_label()})"
-                  } else {
-                    "下载并游玩"
-                  }
+                  if model.state.get().prefs_for(g.slug).total_secs > 0 { "继续游玩" } else { "开始游玩" }
                 }
                 _ => "打开商店 / 网页"
               }
@@ -1303,11 +1183,7 @@ fn build_detail_modal(
               match g_sig() {
                 Some(g) => {
                   if g.playable {
-                    if model.dl_slug.get() == g.slug {
-                      ()
-                    } else {
-                      on_launch(g)
-                    }
+                    on_launch(g)
                   } else if g.url != "" {
                     let _ = hostapi::open_url(g.url)
                   }
@@ -1385,7 +1261,7 @@ fn build_detail_modal(
             util_blk.box(fn(dl : view::View) {
               dl.words(fn() {
                 match g_sig() {
-                  Some(g) if model.is_installed(g.slug) => "卸载仅删除游戏包，保留本地存档"
+                  Some(g) if model.is_installed(g.slug) => "清理缓存不影响存档；重置存档需二次确认"
                   _ => "本机独立存档自动保存"
                 }
               }, look=look_at(11.0, weight=400, line=14.5, max_lines=1)).ink(col_muted)
@@ -1401,7 +1277,7 @@ fn build_detail_modal(
                 ub.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0).row(true)
                 secondary_btn(
                   ub,
-                  fn() { "卸载游戏" },
+                  fn() { "清理缓存" },
                   fn() {
                     match g_sig() {
                       Some(g) => {
@@ -1565,8 +1441,6 @@ pub fn build_library_view(
           et.words(fn() {
             if !model.booted.get() {
               "正在加载游戏库..."
-            } else if model.installed_only.get() && model.installed_count() == 0 {
-              "还没有已安装的游戏"
             } else {
               "没有匹配的游戏"
             }

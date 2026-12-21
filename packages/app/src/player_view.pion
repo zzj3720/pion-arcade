@@ -348,6 +348,149 @@ pub fn build_overlay_drawer(
   })
 }
 
+pub fn build_loading_stage(
+  parent : view::View,
+  model : AppModel,
+  worker : ui::Worker[Cmd, Ev],
+) -> Unit {
+  parent.show(fn() { model.loading_slug.get() != "" }, fn(stage : view::View) {
+    let slug = model.loading_slug.untracked()
+    let g_opt = gp_core::find_game_by_slug(model.games.untracked(), slug)
+    stage.over(true, edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
+      .ground(col_ground)
+      .takes_back(fn() {
+        model.loading_slug.set("")
+        model.dl_error.set("")
+        model.loading_stage_view = None
+      })
+    model.loading_stage_view = Some(stage)
+
+    // Safe-area top bar with calm Back button
+    stage.box(fn(top : view::View) {
+      top.rigid().row(true).align_items(view::Along::Middle)
+        .padding(fn() {
+          let b = ui::system_bars()
+          (14.0 + b.left, b.top + 10.0, 14.0 + b.right, 0.0)
+        })
+      top.box(fn(back : view::View) {
+        back.rigid().height(34.0).padding((12.0, 0.0, 14.0, 0.0)).radius(8.0)
+          .ground(col_surface).edge((1.0, col_border))
+          .on_press(fn() {
+            model.loading_slug.set("")
+            model.dl_error.set("")
+            model.loading_stage_view = None
+          })
+          .words("← 返回", look=look_at(12.5, weight=600, line=16.0))
+          .words_centered(true).words_middle(true)
+          .ink(col_ink_2)
+      })
+    })
+
+    // Centered arcade launch showcase
+    stage.box(fn(center : view::View) {
+      center.grow(1.0).lies_along(view::Lies::Middle).align_items(view::Along::Middle)
+        .padding((24.0, 0.0, 24.0, 56.0))
+      center.box(fn(card : view::View) {
+        card.max_width(Some(320.0)).align_items(view::Along::Middle).gap(14.0)
+
+        card.box(fn(art : view::View) {
+          art.rigid().width(240.0).height(135.0).radius(12.0).clips(true)
+            .ground(0x0B0E14FFL).edge((1.0, col_border_hi))
+            .image(fn() {
+              match g_opt {
+                Some(g) => model.thumb_src(g)
+                None => None
+              }
+            })
+            .image_covers(true)
+        })
+
+        card.box(fn(titles : view::View) {
+          titles.align_items(view::Along::Middle).gap(3.0)
+          let title_txt = match g_opt { Some(g) => g.display_title(), None => slug }
+          titles.box(fn(t1 : view::View) {
+            t1.words(title_txt, look=look_at(20.0, weight=700, line=26.0, max_lines=1))
+              .words_centered(true).ink(col_ink)
+          })
+          match g_opt {
+            Some(g) if g.subtitle() != "" => {
+              titles.box(fn(t2 : view::View) {
+                t2.words(g.subtitle(), look=look_at(12.5, weight=500, line=16.5, max_lines=1))
+                  .words_centered(true).ink(col_muted)
+              })
+            }
+            _ => ()
+          }
+        })
+
+        // Active loading progress
+        card.show(fn() { model.dl_error.get() == "" }, fn(pblk : view::View) {
+          pblk.rigid().align_items(view::Along::Middle).gap(9.0)
+          pblk.box(fn(track : view::View) {
+            track.rigid().width(240.0).height(5.0).radius(2.5).ground(col_surface).row(true).clips(true)
+            track.box(fn(fill : view::View) {
+              fill.height(5.0).ground(col_accent)
+                .grow(fn() {
+                  let pct = model.dl_pct.get()
+                  if pct < 0 { 100.0 } else if pct <= 0 { 6.0 } else { pct.to_double() }
+                })
+                .basis(0.0)
+            })
+            track.box(fn(rest : view::View) {
+              rest.height(5.0)
+                .grow(fn() {
+                  let pct = model.dl_pct.get()
+                  if pct < 0 { 0.0 } else if pct <= 0 { 94.0 } else { (100 - pct).to_double() }
+                })
+                .basis(0.0)
+            })
+          })
+          pblk.box(fn(st : view::View) {
+            st.words(fn() {
+              let l = model.dl_label.get()
+              if l != "" { l } else { "正在加载游戏..." }
+            }, look=look_at(12.5, weight=600, line=16.5, tabular=true))
+              .words_centered(true).ink(col_ink_2)
+          })
+          pblk.box(fn(hint : view::View) {
+            hint.words("首次打开自动缓存，下次离线秒开", look=look_at(11.5, weight=400, line=15.5))
+              .words_centered(true).ink(col_muted)
+          })
+        })
+
+        // Inline error & retry actions
+        card.show(fn() { model.dl_error.get() != "" }, fn(eblk : view::View) {
+          eblk.rigid().align_items(view::Along::Middle).gap(12.0)
+          eblk.box(fn(emsg : view::View) {
+            emsg.words(model.dl_error, look=look_at(12.5, weight=600, line=17.5, wrap=true))
+              .words_centered(true).ink(col_danger_ink)
+          })
+          eblk.box(fn(erow : view::View) {
+            erow.rigid().row(true).gap(10.0)
+            primary_cta(erow, fn() { "重试" }, fn() {
+              match g_opt {
+                Some(g) => {
+                  model.dl_error.set("")
+                  model.dl_slug.set(g.slug)
+                  model.dl_pct.set(0)
+                  model.dl_label.set("正在连接...")
+                  let _ = worker.send(Cmd::DownloadGame(g.slug, g.pack_url, g.pack_sha256, g.pack_rev, true))
+                }
+                None => ()
+              }
+            }, height=38.0)
+            secondary_btn(erow, fn() { "返回游戏库" }, fn() {
+              model.loading_slug.set("")
+              model.dl_error.set("")
+              model.loading_stage_view = None
+            }, height=38.0, pad_x=16.0)
+          })
+        })
+      })
+    })
+  })
+}
+
 pub fn build_player_view(
   parent : view::View,
   model : AppModel,

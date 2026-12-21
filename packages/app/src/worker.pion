@@ -169,7 +169,7 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
       let tmp_dir = paths.data_dir + "/tmp"
       let _ = gp_mkdir(tmp_dir)
       let tmp_zip = tmp_dir + "/" + slug + ".zip"
-      emit(Ev::DownloadProgress(slug, 0, "连接下载中..."))
+      emit(Ev::DownloadProgress(slug, 0, "正在连接..."))
       let req = fetch::request("GET", url)
       configure_req(req, paths.use_sys_proxy)
       let prog = ProgState::{ last_pct: -1, last_bytes: 0L }
@@ -180,34 +180,34 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
           if clamped >= prog.last_pct + 2 || received - prog.last_bytes >= 65536L {
             prog.last_pct = clamped
             prog.last_bytes = received
-            emit(Ev::DownloadProgress(slug, clamped, "下载中 \{clamped}%"))
+            emit(Ev::DownloadProgress(slug, clamped, "正在加载 · \{clamped}%"))
           }
         } else if received - prog.last_bytes >= 65536L {
           prog.last_bytes = received
           let kb = (received / 1024L).to_int()
-          emit(Ev::DownloadProgress(slug, 0, "已下载 \{kb} KB"))
+          emit(Ev::DownloadProgress(slug, 0, "正在加载 · \{kb} KB"))
         }
       })
       match res {
         Ok(resp) => {
           if resp.status < 200 || resp.status >= 300 {
             gp_unlink(tmp_zip)
-            emit(Ev::DownloadFailed(slug, "HTTP \{resp.status}"))
+            emit(Ev::DownloadFailed(slug, "网络异常，加载失败 (HTTP \{resp.status})"))
           } else {
-            emit(Ev::DownloadProgress(slug, -1, "校验解压中..."))
+            emit(Ev::DownloadProgress(slug, -1, "准备运行环境..."))
             let n = gp_install_game_zip(tmp_zip, slug, sha256)
             if n > 0 {
               emit(Ev::GameInstalled(slug, rev, gp_list_installed_csv(), auto_launch))
             } else if n == -2 {
-              emit(Ev::DownloadFailed(slug, "校验失败，请重试"))
+              emit(Ev::DownloadFailed(slug, "校验未通过，请重试"))
             } else {
-              emit(Ev::DownloadFailed(slug, "解压失败 (\{n})"))
+              emit(Ev::DownloadFailed(slug, "资源解压失败 (\{n})"))
             }
           }
         }
-        Err(e) => {
+        Err(_) => {
           gp_unlink(tmp_zip)
-          emit(Ev::DownloadFailed(slug, "下载失败: " + e.to_string()))
+          emit(Ev::DownloadFailed(slug, "网络异常，加载失败"))
         }
       }
     }

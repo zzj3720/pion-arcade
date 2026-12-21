@@ -56,6 +56,7 @@ pub struct AppModel {
   pub dl_slug : signals::Signal[String]
   pub dl_pct : signals::Signal[Int]           // 0..100, -1 verifying/extracting
   pub dl_label : signals::Signal[String]
+  pub dl_error : signals::Signal[String]
   pub refreshing : signals::Signal[Bool]
 
   // App self-update state (Invar Updates.java + latest.json)
@@ -68,6 +69,7 @@ pub struct AppModel {
 
   // Navigation / modals
   pub detail_slug : signals::Signal[String]
+  pub loading_slug : signals::Signal[String]
   pub playing_slug : signals::Signal[String]
   pub overlay_open : signals::Signal[Bool]
   pub confirm_reset : signals::Signal[Bool]
@@ -77,6 +79,7 @@ pub struct AppModel {
 
   // Active NativeView & session tracking (render-thread only)
   pub mut active_nv : Option[ui::NativeView]
+  pub mut loading_stage_view : Option[view::View]
   pub mut player_stage_view : Option[view::View]
   pub mut player_native_view : Option[view::View]
   pub pending_replies : collections::OrderedMap[Int, ui::SiteReply]
@@ -110,12 +113,14 @@ pub fn AppModel::new() -> AppModel {
     dl_slug: signals::signal(""),
     dl_pct: signals::signal(0),
     dl_label: signals::signal(""),
+    dl_error: signals::signal(""),
     refreshing: signals::signal(false),
     update_feed: signals::signal_by(None, same=fn(_a, _b) { false }),
     update_dismissed: signals::signal(false),
     boot_args: None,
     boot_sent: false,
     detail_slug: signals::signal(""),
+    loading_slug: signals::signal(""),
     playing_slug: signals::signal(""),
     overlay_open: signals::signal(false),
     confirm_reset: signals::signal(false),
@@ -123,6 +128,7 @@ pub fn AppModel::new() -> AppModel {
     toast_seq: signals::signal(0),
     toast_until_ms: 0.0,
     active_nv: None,
+    loading_stage_view: None,
     player_stage_view: None,
     player_native_view: None,
     pending_replies: collections::OrderedMap::new(),

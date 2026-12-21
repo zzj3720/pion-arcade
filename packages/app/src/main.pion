@@ -74,10 +74,11 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
         model.dl_slug.set("")
         model.dl_pct.set(0)
         model.dl_label.set("")
+        model.dl_error.set("")
         model.installed_slugs.set(parse_installed_csv(inst_csv))
         model.state_rev.set(model.state_rev.get() + 1)
-        model.show_toast("已安装")
-        if auto_launch {
+        if auto_launch && model.loading_slug.get() == slug {
+          model.loading_slug.set("")
           match gp_core::find_game_by_slug(model.games.get(), slug) {
             Some(g) => {
               if model.detail_slug.get() == slug {
@@ -92,13 +93,17 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
       Ev::GameUninstalled(_slug, inst_csv) => {
         model.installed_slugs.set(parse_installed_csv(inst_csv))
         model.state_rev.set(model.state_rev.get() + 1)
-        model.show_toast("已卸载（存档已保留）")
+        model.show_toast("已清理游戏缓存（存档已保留）")
       }
-      Ev::DownloadFailed(_slug, err) => {
+      Ev::DownloadFailed(slug, err) => {
         model.dl_slug.set("")
         model.dl_pct.set(0)
         model.dl_label.set("")
-        model.show_toast(err)
+        if model.loading_slug.get() == slug {
+          model.dl_error.set(err)
+        } else {
+          model.dl_error.set("")
+        }
       }
       Ev::CatalogRefreshed(cat_json, ok, msg) => {
         model.refreshing.set(false)
@@ -183,6 +188,10 @@ pub fn build_root(root : view::View, model : AppModel, worker : ui::Worker[Cmd, 
         if model.playing_slug.get() != "" {
           model.overlay_open.toggle()
           return true
+        } else if model.loading_slug.get() != "" {
+          model.loading_slug.set("")
+          model.dl_error.set("")
+          return true
         } else if model.detail_slug.get() != "" {
           model.detail_slug.set("")
           return true
@@ -200,24 +209,26 @@ pub fn build_root(root : view::View, model : AppModel, worker : ui::Worker[Cmd, 
     }
     if model.is_installed(g.slug) {
       model.detail_slug.set("")
+      model.loading_slug.set("")
+      model.dl_error.set("")
       launch_game(model, worker, g)
-    } else if model.dl_slug.get() != "" {
-      if model.dl_slug.get() == g.slug {
-        model.show_toast("正在下载中，请稍候...")
-      } else {
-        model.show_toast("另一个游戏正在下载中")
-      }
     } else if g.is_downloadable() {
-      model.dl_slug.set(g.slug)
-      model.dl_pct.set(0)
-      model.dl_label.set("连接下载中...")
-      let _ = worker.send(Cmd::DownloadGame(g.slug, g.pack_url, g.pack_sha256, g.pack_rev, true))
+      model.detail_slug.set("")
+      model.dl_error.set("")
+      model.loading_slug.set(g.slug)
+      if model.dl_slug.get() != g.slug {
+        model.dl_slug.set(g.slug)
+        model.dl_pct.set(0)
+        model.dl_label.set("正在连接...")
+        let _ = worker.send(Cmd::DownloadGame(g.slug, g.pack_url, g.pack_sha256, g.pack_rev, true))
+      }
     } else {
-      model.show_toast("未找到游戏包下载地址")
+      model.show_toast("暂不支持在线启动该游戏")
     }
   }
 
   build_library_view(root, model, worker, on_launch)
+  build_loading_stage(root, model, worker)
   build_player_view(root, model, worker)
 
   // Transient toast pill at bottom safe area (clears Android navigation bar via ui::system_bars())
