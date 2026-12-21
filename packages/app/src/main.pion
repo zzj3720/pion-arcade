@@ -35,6 +35,10 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
         model.installed_slugs.set(parse_installed_csv(inst_csv))
         model.booted.set(true)
         model.state_rev.set(model.state_rev.get() + 1)
+        let vc = hostapi::app_version()
+        if vc > 0 {
+          let _ = worker.send(Cmd::CheckUpdate(default_update_feed_url, vc, false))
+        }
       }
       Ev::SiteAnswer(req_id, status, ctype, body) => {
         match model.pending_replies.get(req_id) {
@@ -104,12 +108,23 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
         }
         model.show_toast(msg)
       }
+      Ev::UpdateFound(version, version_code, file, url, sha256, size, notes, force_now) => {
+        model.update_feed.set(Some(gp_core::UpdateFeed::{ version, version_code, file, url, sha256, size, notes }))
+        model.update_dismissed.set(false)
+        ui::update_fetch(url, sha256, size.to_double(), file, force_now, "")
+      }
+      Ev::UpdateUpToDate(notify, msg) => {
+        if notify && msg != "" {
+          model.show_toast(msg)
+        }
+      }
     }
   })
 }
 
 pub fn build_root(root : view::View, model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
   hostapi::set_dark(true)
+  hostapi::set_site_name("pion-arcade")
   bind_worker(model, worker)
 
   // Send Cmd::Boot strictly AFTER worker.bind so Booted event cannot race before the UI hook attaches.
@@ -161,21 +176,6 @@ pub fn build_root(root : view::View, model : AppModel, worker : ui::Worker[Cmd, 
     }
   })
 
-  // Listen to Android/iOS safe-area system bar insets
-  ui::on_message(hostapi::system_channel, fn(json : String, _b : Option[Bytes]) {
-    for ev in hostapi::system_said(json) {
-      match ev {
-        hostapi::SystemSaid::Bars(t, b, l, r) => {
-          model.safe_top.set(t)
-          model.safe_bottom.set(b)
-          model.safe_left.set(l)
-          model.safe_right.set(r)
-        }
-        _ => ()
-      }
-    }
-  })
-
   root.fill().ground(col_ground)
     .on_key(fn(k : view::Key) -> Bool {
       // Escape toggles overlay while playing, or closes detail modal
@@ -220,9 +220,10 @@ pub fn build_root(root : view::View, model : AppModel, worker : ui::Worker[Cmd, 
   build_library_view(root, model, worker, on_launch)
   build_player_view(root, model, worker)
 
-  // Transient toast pill at bottom safe area
+  // Transient toast pill at bottom safe area (clears Android navigation bar via ui::system_bars())
   root.show(fn() { model.toast.get() != "" }, fn(tv : view::View) {
     tv.over(true, edges=(Some(20.0), None, Some(20.0), Some(28.0)))
+      .padding(fn() { (0.0, 0.0, 0.0, ui::system_bars().bottom) })
       .lies_along(view::Lies::Middle)
       .align_items(view::Along::Middle)
       .on_press(fn() { model.toast.set("") })

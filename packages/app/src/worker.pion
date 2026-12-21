@@ -5,6 +5,7 @@ import "gp_core"
 import "ui"
 
 pub let default_catalog_url : String = "https://github.com/zzj3720/pion-arcade/releases/download/games-v1/catalog.json"
+pub let default_update_feed_url : String = "https://github.com/zzj3720/pion-arcade/releases/latest/download/latest.json"
 
 pub enum Cmd {
   Boot(String, String, String, String)         // zip_path, prefix, assets_dir, data_dir
@@ -17,6 +18,7 @@ pub enum Cmd {
   DownloadGame(String, String, String, Int, Bool) // slug, url, sha256, rev, auto_launch
   UninstallGame(String)                        // slug
   RefreshCatalog(String)                       // url
+  CheckUpdate(String, Int, Bool)               // url, current_version_code, force_now
 }
 
 pub enum Ev {
@@ -29,6 +31,8 @@ pub enum Ev {
   GameUninstalled(String, String)                // slug, installed_csv
   DownloadFailed(String, String)                 // slug, err
   CatalogRefreshed(String, Bool, String)         // cat_json, ok, msg
+  UpdateFound(String, Int, String, String, String, Int64, String, Bool) // version, code, file, url, sha256, size, notes, force_now
+  UpdateUpToDate(Bool, String)                   // notify, msg
 }
 
 pub struct WorkerPaths {
@@ -232,6 +236,34 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
         Err(_) => {
           emit(Ev::CatalogRefreshed("", false, "网络不可用，已保持本地目录"))
         }
+      }
+    }
+    Cmd::CheckUpdate(url, current_code, force_now) => {
+      if current_code <= 0 {
+        emit(Ev::UpdateUpToDate(false, ""))
+        return
+      }
+      let req = fetch::request("GET", url)
+      configure_req(req, paths.use_sys_proxy)
+      match fetch::send(world, req) {
+        Ok(resp) => {
+          if resp.status >= 200 && resp.status < 300 {
+            let txt = fetch::text(resp)
+            match gp_core::parse_update_feed(txt) {
+              Some(f) => {
+                if gp_core::is_newer_update(f, current_code) {
+                  emit(Ev::UpdateFound(f.version, f.version_code, f.file, f.url, f.sha256, f.size, f.notes, force_now))
+                } else {
+                  emit(Ev::UpdateUpToDate(force_now, "当前已是最新版本"))
+                }
+              }
+              None => emit(Ev::UpdateUpToDate(false, ""))
+            }
+          } else {
+            emit(Ev::UpdateUpToDate(false, ""))
+          }
+        }
+        Err(_) => emit(Ev::UpdateUpToDate(false, ""))
       }
     }
   }

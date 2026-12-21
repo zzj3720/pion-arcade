@@ -274,6 +274,10 @@ fn build_masthead(
             if !model.refreshing.get() {
               model.refreshing.set(true)
               let _ = worker.send(Cmd::RefreshCatalog(default_catalog_url))
+              let vc = hostapi::app_version()
+              if vc > 0 {
+                let _ = worker.send(Cmd::CheckUpdate(default_update_feed_url, vc, false))
+              }
             }
           })
         icon_box(rb, model, fn() { "ui_refresh.png" }, 15.0)
@@ -339,6 +343,156 @@ fn build_masthead(
             .words_centered(true).words_middle(true)
             .ink(fn() { if !model.playable_only.get() { col_ink_dark } else { col_muted } })
         })
+      })
+    })
+  })
+}
+
+fn build_update_banner(parent : view::View, model : AppModel) -> Unit {
+  let state_sig = fn() { gp_core::parse_host_update_state(ui::update_state()) }
+  let visible = fn() {
+    if model.update_dismissed.get() {
+      return false
+    }
+    let st = state_sig()
+    model.update_feed.get().is_some() || (st.phase != "" && st.phase != "idle")
+  }
+  parent.show(visible, fn(card : view::View) {
+    let ver_str = fn() {
+      match model.update_feed.get() {
+        Some(f) => "v" + f.version
+        None => {
+          let st = state_sig()
+          if st.file != "" { st.file } else { "新版本" }
+        }
+      }
+    }
+    let sz_pfx = fn() {
+      match model.update_feed.get() {
+        Some(f) if f.size > 0L => gp_core::format_bytes(f.size.to_int()) + " · "
+        _ => ""
+      }
+    }
+    let busy = fn() {
+      let ph = state_sig().phase
+      ph == "downloading" || ph == "retrying" || ph == "installing"
+    }
+    card.rigid().row(true).align_items(view::Along::Middle).gap(8.0)
+      .padding((12.0, 9.0, 10.0, 9.0))
+      .radius(10.0)
+      .ground(col_surface)
+      .edge((1.0, col_border_hi))
+
+    card.box(fn(left : view::View) {
+      left.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0).gap(2.0)
+      left.box(fn(ttl : view::View) {
+        ttl.words(fn() {
+          let st = state_sig()
+          let ver = ver_str()
+          if st.phase == "ready" {
+            "客户端 \{ver} 已就绪"
+          } else if st.phase == "allow" || st.phase == "asking" {
+            "需要开启安装应用权限"
+          } else if st.phase == "installing" {
+            "正在安装客户端 \{ver}..."
+          } else if st.phase == "downloading" || st.phase == "retrying" {
+            if st.percent >= 0 {
+              "正在下载客户端 \{ver} · \{st.percent}%"
+            } else {
+              "正在下载客户端 \{ver}..."
+            }
+          } else if st.phase == "failed" {
+            "客户端更新下载失败"
+          } else {
+            "客户端新版本 \{ver}"
+          }
+        }, look=look_at(12.5, weight=700, line=16.5, tabular=true, max_lines=1))
+          .ink(col_ink)
+      })
+      left.box(fn(sub : view::View) {
+        sub.words(fn() {
+          let st = state_sig()
+          let sp = sz_pfx()
+          if st.phase == "ready" {
+            "\{sp}已下载完成，保留存档"
+          } else if st.phase == "allow" || st.phase == "asking" {
+            "授权安装未知应用后自动继续"
+          } else if st.phase == "waiting" {
+            "\{sp}Wi-Fi 自动下载，保留存档"
+          } else if st.phase == "downloading" || st.phase == "retrying" {
+            "\{sp}校验通过后一键安装"
+          } else if st.phase == "installing" {
+            "安装完成后将提示打开新版"
+          } else if st.phase == "failed" {
+            if st.error != "" { st.error } else { "网络异常，可点击重试" }
+          } else {
+            "\{sp}更新保留本地存档"
+          }
+        }, look=look_at(11.0, weight=400, line=14.5, max_lines=1))
+          .ink(col_muted)
+      })
+      left.show(fn() {
+        let ph = state_sig().phase
+        ph == "downloading" || ph == "retrying"
+      }, fn(track : view::View) {
+        track.rigid().height(3.0).radius(1.5).ground(col_chip).row(true).clips(true)
+        track.box(fn(fill : view::View) {
+          fill.height(3.0).ground(col_accent)
+            .grow(fn() {
+              let pct = state_sig().percent
+              if pct <= 0 { 8.0 } else if pct > 100 { 100.0 } else { pct.to_double() }
+            })
+            .basis(0.0)
+        })
+        track.box(fn(rest : view::View) {
+          rest.height(3.0)
+            .grow(fn() {
+              let pct = state_sig().percent
+              if pct <= 0 { 92.0 } else if pct >= 100 { 0.0 } else { (100 - pct).to_double() }
+            })
+            .basis(0.0)
+        })
+      })
+    })
+
+    card.show(fn() { !busy() }, fn(actions : view::View) {
+      actions.rigid().row(true).align_items(view::Along::Middle).gap(6.0)
+      actions.box(fn(btn : view::View) {
+        btn.rigid().height(32.0).padding((11.0, 0.0, 11.0, 0.0)).radius(7.0)
+          .ground(col_accent)
+          .on_press(fn() {
+            let st = state_sig()
+            let ver = ver_str()
+            if st.phase == "ready" || st.phase == "allow" || st.phase == "asking" {
+              ui::update_apply("增量游戏平台已更新至 " + ver)
+            } else {
+              match model.update_feed.get() {
+                Some(f) => ui::update_fetch(f.url, f.sha256, f.size.to_double(), f.file, true, "")
+                None => ()
+              }
+            }
+          })
+          .words(fn() {
+            let ph = state_sig().phase
+            if ph == "ready" {
+              "立即安装"
+            } else if ph == "allow" || ph == "asking" {
+              "去授权"
+            } else if ph == "failed" {
+              "重试"
+            } else {
+              "立即下载"
+            }
+          }, look=look_at(12.0, weight=700, line=15.0))
+          .words_centered(true).words_middle(true)
+          .ink(col_ink_dark)
+      })
+      actions.box(fn(cls : view::View) {
+        cls.rigid().width(28.0).height(28.0).radius(6.0)
+          .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
+          .says(Some(view::said(view::Role::Button, label="稍后更新")))
+          .on_press(fn() { model.update_dismissed.set(true) })
+        icon_box(cls, model, fn() { "ui_close.png" }, 12.0)
       })
     })
   })
@@ -947,8 +1101,9 @@ fn build_detail_modal(
 
       modal.box(fn(body : view::View) {
         body.padding(fn() {
+          let b = ui::system_bars()
           if is_mobile() {
-            (18.0 + model.safe_left.get(), 16.0, 18.0 + model.safe_right.get(), model.safe_bottom.get() + 34.0)
+            (18.0 + b.left, 16.0, 18.0 + b.right, b.bottom + 34.0)
           } else {
             (20.0, 18.0, 20.0, 20.0)
           }
@@ -1300,16 +1455,18 @@ pub fn build_library_view(
     let _ = ui::scroll_box(screen, fn(content : view::View) {
       content
         .padding(fn() {
+          let b = ui::system_bars()
           let w = model.win_w.get()
           let px = if w >= 640.0 { 24.0 } else { 14.0 }
-          let top = model.safe_top.get() + 12.0
-          let bot = model.safe_bottom.get() + 28.0
-          (px + model.safe_left.get(), top, px + model.safe_right.get(), bot)
+          let top = b.top + 12.0
+          let bot = b.bottom + 28.0
+          (px + b.left, top, px + b.right, bot)
         })
         .gap(14.0)
 
       build_masthead(content, model, worker)
       build_search_bar(content, model)
+      build_update_banner(content, model)
       build_spotlight(content, model, worker, on_launch)
       build_filter_bar(content, model)
 

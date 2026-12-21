@@ -1,0 +1,108 @@
+// Pure-Pion Android self-update feed parser, validator, and host status model (zero UI/IO).
+
+import "codec"
+
+pub struct UpdateFeed {
+  pub version : String
+  pub version_code : Int
+  pub file : String
+  pub url : String
+  pub sha256 : String
+  pub size : Int64
+  pub notes : String
+}
+
+pub struct UpdateStatus {
+  pub phase : String
+  pub percent : Int
+  pub error : String
+  pub file : String
+}
+
+pub fn is_lower_hex64(s : String) -> Bool {
+  if s.length() != 64 {
+    return false
+  }
+  let mut i = 0
+  while i < 64 {
+    let cu = s.code_unit_at(i).to_int()
+    let is_digit = cu >= 48 && cu <= 57
+    let is_hex = cu >= 97 && cu <= 102
+    if !is_digit && !is_hex {
+      return false
+    }
+    i += 1
+  }
+  true
+}
+
+pub fn is_safe_apk_filename(s : String) -> Bool {
+  if s == "" || !s.ends_with(".apk") {
+    return false
+  }
+  if s.contains("/") || s.contains("\\") || s.contains("..") {
+    return false
+  }
+  true
+}
+
+pub fn parse_update_feed(text : String) -> Option[UpdateFeed] {
+  if text == "" {
+    return None
+  }
+  let root = match codec::parse_json(text) {
+    Ok(v) => v
+    Err(_) => return None
+  }
+  let m = match root {
+    codec::Json::Object(o) => o
+    _ => return None
+  }
+  let version = json_str(m, "version")
+  let version_code = json_int(m, "version_code")
+  let file = json_str(m, "file")
+  let url = json_str(m, "url")
+  let sha256 = json_str(m, "sha256")
+  let size = json_num(m, "size").to_int64()
+  let notes = json_str(m, "notes")
+  if version == "" || version_code <= 0 || size <= 0L {
+    return None
+  }
+  if !is_safe_apk_filename(file) {
+    return None
+  }
+  if !url.starts_with("https://github.com/zzj3720/pion-arcade/releases/download/") {
+    return None
+  }
+  if !is_lower_hex64(sha256) {
+    return None
+  }
+  Some(UpdateFeed::{ version, version_code, file, url, sha256, size, notes })
+}
+
+pub fn is_newer_update(feed : UpdateFeed, current_code : Int) -> Bool {
+  current_code > 0 && feed.version_code > current_code
+}
+
+pub fn parse_host_update_state(json_text : String) -> UpdateStatus {
+  let empty = UpdateStatus::{ phase: "", percent: -1, error: "", file: "" }
+  if json_text == "" {
+    return empty
+  }
+  let root = match codec::parse_json(json_text) {
+    Ok(v) => v
+    Err(_) => return empty
+  }
+  let m = match root {
+    codec::Json::Object(o) => o
+    _ => return empty
+  }
+  let phase = json_str(m, "phase")
+  let percent = match m.get("percent") {
+    Some(codec::Json::Number(d, _)) => d.to_int()
+    _ => -1
+  }
+  let error = json_str(m, "error")
+  let file = json_str(m, "file")
+  UpdateStatus::{ phase, percent, error, file }
+}

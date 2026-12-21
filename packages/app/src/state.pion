@@ -5,6 +5,7 @@ import "gp_core"
 import "hostapi"
 import "signals"
 import "ui"
+import "view"
 
 pub fn parse_installed_csv(csv : String) -> Map[String, Bool] {
   let m : Map[String, Bool] = Map::new()
@@ -37,10 +38,6 @@ pub struct AppModel {
   pub state : signals::Signal[gp_core::PlatformState]
   pub installed_slugs : signals::Signal[Map[String, Bool]]
   pub thumbs_dir : signals::Signal[String]
-  pub safe_top : signals::Signal[Double]
-  pub safe_bottom : signals::Signal[Double]
-  pub safe_left : signals::Signal[Double]
-  pub safe_right : signals::Signal[Double]
   pub win_w : signals::Signal[Double]
   pub win_h : signals::Signal[Double]
 
@@ -61,6 +58,10 @@ pub struct AppModel {
   pub dl_label : signals::Signal[String]
   pub refreshing : signals::Signal[Bool]
 
+  // App self-update state (Invar Updates.java + latest.json)
+  pub update_feed : signals::Signal[Option[gp_core::UpdateFeed]]
+  pub update_dismissed : signals::Signal[Bool]
+
   // Boot handshake (ensures Cmd::Boot fires strictly after worker.bind)
   pub mut boot_args : Option[(String, String, String, String)]
   pub mut boot_sent : Bool
@@ -76,6 +77,8 @@ pub struct AppModel {
 
   // Active NativeView & session tracking (render-thread only)
   pub mut active_nv : Option[ui::NativeView]
+  pub mut player_stage_view : Option[view::View]
+  pub mut player_native_view : Option[view::View]
   pub pending_replies : collections::OrderedMap[Int, ui::SiteReply]
   pub mut next_req_id : Int
   pub mut play_start_ms : Double
@@ -93,10 +96,6 @@ pub fn AppModel::new() -> AppModel {
     state: signals::signal_by(gp_core::PlatformState::empty(), same=fn(_a, _b) { false }),
     installed_slugs: signals::signal_by(Map::new(), same=fn(_a, _b) { false }),
     thumbs_dir: signals::signal(""),
-    safe_top: signals::signal(0.0),
-    safe_bottom: signals::signal(0.0),
-    safe_left: signals::signal(0.0),
-    safe_right: signals::signal(0.0),
     win_w: signals::signal(390.0),
     win_h: signals::signal(844.0),
     playable_only: signals::signal(true),
@@ -112,6 +111,8 @@ pub fn AppModel::new() -> AppModel {
     dl_pct: signals::signal(0),
     dl_label: signals::signal(""),
     refreshing: signals::signal(false),
+    update_feed: signals::signal_by(None, same=fn(_a, _b) { false }),
+    update_dismissed: signals::signal(false),
     boot_args: None,
     boot_sent: false,
     detail_slug: signals::signal(""),
@@ -122,6 +123,8 @@ pub fn AppModel::new() -> AppModel {
     toast_seq: signals::signal(0),
     toast_until_ms: 0.0,
     active_nv: None,
+    player_stage_view: None,
+    player_native_view: None,
     pending_replies: collections::OrderedMap::new(),
     next_req_id: 1,
     play_start_ms: 0.0,

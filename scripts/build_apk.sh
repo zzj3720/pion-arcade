@@ -12,7 +12,14 @@ PLATFORM_JAR="$ANDROID_SDK/platforms/android-36/android.jar"
 LLVM_STRIP="$ANDROID_NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip"
 KEYSTORE="$HOME/.android/debug.keystore"
 BUNDLE_GAMES="${BUNDLE_GAMES:-0}"
-FINAL_APK="$OUT/pion-arcade-v1.1.0.apk"
+VERSION_NAME="$(python3 - <<'PY' "$ROOT/android/app/src/main/AndroidManifest.xml"
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(r'android:versionName="([^"]+)"', xml)
+print(m.group(1) if m else "0.0.0")
+PY
+)"
+FINAL_APK="$OUT/pion-arcade-v${VERSION_NAME}.apk"
 
 mkdir -p "$OUT" "$ROOT/android/app/src/main/jniLibs/arm64-v8a"
 
@@ -273,5 +280,6 @@ fi
   --out "$FINAL_APK" \
   "$OUT/aligned.apk"
 
-ls -lh "$FINAL_APK"
+python3 "$ROOT/tools/make_update_feed.py" "$FINAL_APK" "$OUT/latest.json"
+ls -lh "$FINAL_APK" "$OUT/latest.json"
 echo "APK BUILD DONE: $FINAL_APK"

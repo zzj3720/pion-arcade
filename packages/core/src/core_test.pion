@@ -115,3 +115,55 @@ test "routing, mime, html boot injection, and host msg parsing" {
     _ => panic("expected Save")
   }
 }
+
+test "update feed validation, anti-downgrade, and host state parsing" {
+  let valid_sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  let good = "{\"version\":\"1.2.0\",\"version_code\":3,\"file\":\"pion-arcade-v1.2.0.apk\",\"url\":\"https://github.com/zzj3720/pion-arcade/releases/download/v1.2.0/pion-arcade-v1.2.0.apk\",\"sha256\":\"" + valid_sha + "\",\"size\":10240000,\"notes\":\"Auto update\"}"
+  match parse_update_feed(good) {
+    Some(f) => {
+      assert_eq_str(f.version, "1.2.0")
+      assert_eq_int(f.version_code, 3)
+      assert_eq_str(f.file, "pion-arcade-v1.2.0.apk")
+      assert_eq_bool(is_newer_update(f, 2), true)
+      assert_eq_bool(is_newer_update(f, 3), false)
+      assert_eq_bool(is_newer_update(f, 0), false)
+    }
+    None => panic("expected valid update feed")
+  }
+
+  // Reject untrusted URL origin
+  let bad_url = "{\"version\":\"1.2.0\",\"version_code\":3,\"file\":\"pion-arcade-v1.2.0.apk\",\"url\":\"https://evil.example.com/pion-arcade-v1.2.0.apk\",\"sha256\":\"" + valid_sha + "\",\"size\":10240000}"
+  assert_eq_bool(parse_update_feed(bad_url).is_none(), true)
+
+  // Reject bad SHA-256 (uppercase / wrong length)
+  let bad_sha = "{\"version\":\"1.2.0\",\"version_code\":3,\"file\":\"pion-arcade-v1.2.0.apk\",\"url\":\"https://github.com/zzj3720/pion-arcade/releases/download/v1.2.0/pion-arcade-v1.2.0.apk\",\"sha256\":\"DEADBEEF\",\"size\":10240000}"
+  assert_eq_bool(parse_update_feed(bad_sha).is_none(), true)
+
+  // Reject path traversal filename
+  let bad_file = "{\"version\":\"1.2.0\",\"version_code\":3,\"file\":\"../evil.apk\",\"url\":\"https://github.com/zzj3720/pion-arcade/releases/download/v1.2.0/evil.apk\",\"sha256\":\"" + valid_sha + "\",\"size\":10240000}"
+  assert_eq_bool(parse_update_feed(bad_file).is_none(), true)
+
+  // Host update state parsing
+  let s_empty = parse_host_update_state("")
+  assert_eq_str(s_empty.phase, "")
+  assert_eq_int(s_empty.percent, -1)
+
+  let s_ready = parse_host_update_state("{\"phase\":\"ready\",\"percent\":100,\"error\":\"\",\"file\":\"pion-arcade-v1.2.0.apk\",\"away\":true}")
+  assert_eq_str(s_ready.phase, "ready")
+  assert_eq_int(s_ready.percent, 100)
+  assert_eq_str(s_ready.file, "pion-arcade-v1.2.0.apk")
+
+  let s_dl = parse_host_update_state("{\"phase\":\"downloading\",\"percent\":42,\"error\":\"\",\"file\":\"a.apk\"}")
+  assert_eq_str(s_dl.phase, "downloading")
+  assert_eq_int(s_dl.percent, 42)
+
+  let s_allow = parse_host_update_state("{\"phase\":\"allow\",\"percent\":100,\"error\":\"\",\"file\":\"a.apk\"}")
+  assert_eq_str(s_allow.phase, "allow")
+
+  let s_wait = parse_host_update_state("{\"phase\":\"waiting\",\"percent\":0,\"error\":\"\",\"file\":\"a.apk\"}")
+  assert_eq_str(s_wait.phase, "waiting")
+
+  let s_fail = parse_host_update_state("{\"phase\":\"failed\",\"percent\":0,\"error\":\"mismatch\",\"file\":\"a.apk\"}")
+  assert_eq_str(s_fail.phase, "failed")
+  assert_eq_str(s_fail.error, "mismatch")
+}

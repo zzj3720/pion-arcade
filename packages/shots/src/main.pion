@@ -100,7 +100,28 @@ pub fn main(world : World) -> Int {
     w=390.0, h=844.0, scale=3.0, dark=true, at=1200.0, theme=gp_app::arcade_theme,
   )
 
-  // 5. Desktop Home (1280x800 @ 2x)
+  // 5. Mobile Home with Auto-Update Ready Banner (390x844 @ 3x)
+  let m_up = make_demo_model(cat_json, thumbs_dir, 390.0, 844.0)
+  m_up.update_feed.set(Some(gp_core::UpdateFeed::{
+    version: "1.2.0",
+    version_code: 3,
+    file: "pion-arcade-v1.2.0.apk",
+    url: "https://github.com/zzj3720/pion-arcade/releases/download/v1.2.0/pion-arcade-v1.2.0.apk",
+    sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    size: 10127833L,
+    notes: "Auto update",
+  }))
+  let _ = film::picture(
+    fn(root : view::View) {
+      ui::update_told_as("{\"phase\":\"ready\",\"percent\":100,\"error\":\"\",\"file\":\"pion-arcade-v1.2.0.apk\",\"away\":true}")
+      gp_app::build_root(root, m_up, noop_worker)
+    },
+    path="out/shots/shot_mobile_update.png",
+    w=390.0, h=844.0, scale=3.0, dark=true, at=1200.0, theme=gp_app::arcade_theme,
+  )
+  ui::update_told_as("")
+
+  // 6. Desktop Home (1280x800 @ 2x)
   let m5 = make_demo_model(cat_json, thumbs_dir, 1280.0, 800.0)
   let _ = film::picture(
     fn(root : view::View) { gp_app::build_root(root, m5, noop_worker) },
