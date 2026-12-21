@@ -1,12 +1,17 @@
 [package]
 name = "gp_shots"
-version = "0.1.0"
+version = "0.2.0"
 
 [dependencies]
 gp_core = { path = "../core" }
 gp_app = { path = "../app" }
 film = { path = "../../deps/invar/packages/film" }
+headless_core = { path = "../../deps/invar/packages/headless_core" }
 host = { path = "../../deps/invar/packages/host" }
+nav = { path = "../../deps/invar/packages/nav" }
 signals = { path = "../../deps/invar/packages/signals" }
 ui = { path = "../../deps/invar/packages/ui" }
 view = { path = "../../deps/invar/packages/view" }
+mobile_tokens = { path = "../../deps/invar-mobile/packages/mobile_tokens" }
+mobile_ui = { path = "../../deps/invar-mobile/packages/mobile_ui" }
+mobile_audit = { path = "../../deps/invar-mobile/packages/mobile_audit" }

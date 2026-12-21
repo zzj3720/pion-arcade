@@ -3,6 +3,8 @@
 import "gp_core"
 import "host"
 import "hostapi"
+import "mobile_tokens"
+import "mobile_ui"
 import "ui"
 import "view"
 
@@ -81,9 +83,7 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
           model.loading_slug.set("")
           match gp_core::find_game_by_slug(model.games.get(), slug) {
             Some(g) => {
-              if model.detail_slug.get() == slug {
-                model.detail_slug.set("")
-              }
+              model.close_detail_if(slug)
               launch_game(model, worker, g)
             }
             None => ()
@@ -127,9 +127,16 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
   })
 }
 
-pub fn build_root(root : view::View, model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
+#render_thread
+pub fn build_root_with_platform(
+  root : view::View,
+  model : AppModel,
+  worker : ui::Worker[Cmd, Ev],
+  is_android : Bool,
+) -> Unit {
   hostapi::set_dark(true)
   hostapi::set_site_name("pion-arcade")
+  provide_arcade_look(root, is_android)
   bind_worker(model, worker)
 
   // Send Cmd::Boot strictly AFTER worker.bind so Booted event cannot race before the UI hook attaches.
@@ -152,9 +159,6 @@ pub fn build_root(root : view::View, model : AppModel, worker : ui::Worker[Cmd, 
     if h > 0.0 && h != model.win_h.untracked() {
       model.win_h.set(h)
     }
-    if model.toast.untracked() != "" && hostapi::now() >= model.toast_until_ms {
-      model.toast.set("")
-    }
     match model.pending_clip {
       Some((r, slug, reload_live)) => {
         match r.got() {
@@ -162,13 +166,13 @@ pub fn build_root(root : view::View, model : AppModel, worker : ui::Worker[Cmd, 
             model.pending_clip = None
             match gp_core::normalize_save_json(clip.text) {
               Some(norm) => {
-                worker.send(Cmd::ImportSave(slug, norm))
+                let _ = worker.send(Cmd::ImportSave(slug, norm))
                 if reload_live {
                   match model.active_nv {
                     Some(nv) => nv.script("window.__GP_IMPORT && window.__GP_IMPORT(" + norm + ")")
                     None => ()
                   }
-                  model.overlay_open.set(false)
+                  model.sheet_host.close()
                 }
               }
               None => model.show_toast("剪贴板中没有有效 JSON 存档")
@@ -181,19 +185,25 @@ pub fn build_root(root : view::View, model : AppModel, worker : ui::Worker[Cmd, 
     }
   })
 
-  root.fill().ground(col_ground)
+  let _ = root.fill().ground(view::Live::By(fn() { mobile_tokens::theme(root).canvas }))
     .on_key(fn(k : view::Key) -> Bool {
-      // Escape toggles overlay while playing, or closes detail modal
       if k.code == 53 || k.code == 41 || k.code == 27 {
-        if model.playing_slug.get() != "" {
-          model.overlay_open.toggle()
+        if model.dialog_host.is_open() {
+          model.dialog_host.close()
+          return true
+        } else if model.playing_slug.get() != "" {
+          if model.sheet_host.is_open() {
+            model.sheet_host.close()
+          } else {
+            model.sheet_host.open(detent=mobile_ui::Detent::Large)
+          }
           return true
         } else if model.loading_slug.get() != "" {
           model.loading_slug.set("")
           model.dl_error.set("")
           return true
-        } else if model.detail_slug.get() != "" {
-          model.detail_slug.set("")
+        } else if model.nav_stack.can_pop() {
+          let _ = model.nav_stack.pop()
           return true
         }
       }
@@ -208,12 +218,12 @@ pub fn build_root(root : view::View, model : AppModel, worker : ui::Worker[Cmd, 
       return
     }
     if model.is_installed(g.slug) {
-      model.detail_slug.set("")
+      model.close_detail_if(g.slug)
       model.loading_slug.set("")
       model.dl_error.set("")
       launch_game(model, worker, g)
     } else if g.is_downloadable() {
-      model.detail_slug.set("")
+      model.close_detail_if(g.slug)
       model.dl_error.set("")
       model.loading_slug.set(g.slug)
       if model.dl_slug.get() != g.slug {
@@ -230,22 +240,14 @@ pub fn build_root(root : view::View, model : AppModel, worker : ui::Worker[Cmd, 
   build_library_view(root, model, worker, on_launch)
   build_loading_stage(root, model, worker)
   build_player_view(root, model, worker)
+  let _ = mobile_ui::ConfirmationDialog(root, host=model.dialog_host)
+  let _ = mobile_ui::ToastOverlay(root, host=model.toast_host)
+}
 
-  // Transient toast pill at bottom safe area (clears Android navigation bar via ui::system_bars())
-  root.show(fn() { model.toast.get() != "" }, fn(tv : view::View) {
-    tv.over(true, edges=(Some(20.0), None, Some(20.0), Some(28.0)))
-      .padding(fn() { (0.0, 0.0, 0.0, ui::system_bars().bottom) })
-      .lies_along(view::Lies::Middle)
-      .align_items(view::Along::Middle)
-      .on_press(fn() { model.toast.set("") })
-    tv.box(fn(pill : view::View) {
-      pill.rigid().padding((16.0, 8.0, 16.0, 8.0)).radius(18.0)
-        .ground(0x1E2532F0L).edge((1.0, col_accent_line))
-        .words(model.toast, look=look_at(12.5, weight=600, line=16.0))
-        .words_centered(true).words_middle(true)
-        .ink(col_ink)
-    })
-  })
+#render_thread
+pub fn build_root(root : view::View, model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
+  let is_android = hostapi::env("GP_APK_PATH") != ""
+  build_root_with_platform(root, model, worker, is_android)
 }
 
 pub fn main(world : World) -> Int {

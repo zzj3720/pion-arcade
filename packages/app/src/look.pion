@@ -1,0 +1,46 @@
+///| Pion Arcade Layer B look definition (the ONE file that names presets and root theme mapping).
+///| Zero bare color, radius, shadow, or spring literals anywhere outside this file.
+
+import "mobile_tokens"
+import "ui"
+import "view"
+
+///| Scheme A (approved): OLED dark handheld console with docked named tab bar, bold figures, snappy springs.
+pub fn arcade_look() -> mobile_tokens::MobilePreset {
+  mobile_tokens::MobilePreset::oled_banking()
+}
+
+///| Derive `ui::Theme` from the single `MobilePreset` so native window ground & inputs match frame 1.
+pub fn arcade_theme() -> ui::Theme {
+  let mt = mobile_tokens::Theme::from_preset(arcade_look())
+  let base = ui::Theme::dark()
+  ui::Theme::{
+    ..base,
+    dark: true,
+    bg: mt.canvas,
+    surface: mt.sheet,
+    card: mt.well,
+    raised: mt.pill,
+    fg: mt.ink,
+    muted: mt.ink2,
+    subtle: mt.ink3,
+    border: mt.rule,
+    line: mt.rule,
+    accent: mt.accent,
+    on_accent: mt.on_accent,
+    primary: mt.cta,
+    on_primary: mt.on_cta,
+    focus: mt.accent,
+    scrim: mt.scrim,
+  }
+}
+
+///| Provide `arcade_look()` and platform conventions on a view subtree.
+#render_thread
+pub fn provide_arcade_look(root : view::View, is_android : Bool) -> Unit {
+  mobile_tokens::provide_preset(root, fn() { arcade_look() })
+  mobile_tokens::provide_platform(
+    root,
+    if is_android { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios },
+  )
+}

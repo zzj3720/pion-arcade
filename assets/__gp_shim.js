@@ -3,15 +3,17 @@
  * Provides:
  *   1. Per-game isolated localStorage & sessionStorage backed by window.__GP_BOOT.save
  *      and persisted to native Pion via window.mbuiHost.post({type:"save",...}).
- *   2. Guaranteed mobile viewport meta tag.
- *   3. window.__GP_FLUSH() & window.__GP_IMPORT(obj) & window.__GP_EXPORT() hooks.
- *   4. Optional default Chinese locale hints for games that read localStorage on boot.
- *   5. Non-fatal error forwarding to native host logs.
+ *   2. Guaranteed mobile viewport meta tag (rewrites desktop-locked metas when mobileFit=true).
+ *   3. Unified mobile bottom-tab / panel switchers for multi-column desktop games & TMT trees.
+ *   4. window.__GP_FLUSH() & window.__GP_IMPORT(obj) & window.__GP_EXPORT() & window.__GP_RESET() hooks.
+ *   5. Optional default Chinese locale hints for games that read localStorage on boot.
+ *   6. Non-fatal error forwarding to native host logs.
  */
 (function () {
   "use strict";
   var boot = window.__GP_BOOT || { slug: "unknown", save: {}, mobileFit: true, defaultLang: "zh" };
   var slug = String(boot.slug || "unknown");
+  var mobileFit = boot.mobileFit !== false;
   var prefix = "__gp__" + slug + "::";
   var origLS = null;
   var origSS = null;
@@ -42,6 +44,12 @@
     } else if (slug === "synergism") {
       mem["language"] = "zh";
     }
+  }
+
+  // Prevent Swarm Simulator AngularJS analytics factory from throwing [$injector:undef]
+  // when offline (Google Analytics script is absent/blocked).
+  if (slug === "swarmsim" && typeof window.ga !== "function") {
+    window.ga = function () {};
   }
 
   // Mirror hydrated keys into real Storage under isolated prefix when possible
@@ -94,7 +102,6 @@
     }, 450);
   }
 
-  // Intercept Storage.prototype for localStorage ONLY (sessionStorage passes through cleanly)
   function isTargetLS(self) {
     return origLS && self === origLS;
   }
@@ -172,8 +179,6 @@
     }
   }
 
-  // Also try overriding window.localStorage getter with a Proxy so direct property
-  // access (localStorage.foo = bar, Object.keys(localStorage), 'foo' in localStorage) works too!
   try {
     var desc = Object.getOwnPropertyDescriptor(window, "localStorage");
     if (desc && desc.configurable && typeof Proxy !== "undefined") {
@@ -247,19 +252,153 @@
     }
   } catch (_) {}
 
-  // Ensure mobile viewport meta tag exists (if not already present)
+  var MOBILE_VP = "width=device-width, initial-scale=1, maximum-scale=3, user-scalable=yes, viewport-fit=cover";
+
   function ensureViewport() {
+    var root = document.documentElement;
+    if (root && mobileFit) {
+      root.setAttribute("data-gp-mobile", "1");
+      root.setAttribute("data-gp-slug", slug);
+      if (slug === "synergism") {
+        root.setAttribute("data-mobile", "true");
+      }
+    }
     if (!document.head) return;
-    var existing = document.querySelector('meta[name="viewport"]');
-    if (!existing) {
+    var metas = document.querySelectorAll('meta[name="viewport"]');
+    if (metas.length === 0) {
       var m = document.createElement("meta");
       m.name = "viewport";
-      m.content = "width=device-width, initial-scale=1, maximum-scale=3, user-scalable=yes, viewport-fit=cover";
+      m.content = MOBILE_VP;
       document.head.appendChild(m);
+    } else if (mobileFit) {
+      for (var j = 0; j < metas.length; j++) {
+        var c = metas[j].getAttribute("content") || "";
+        if (!/width\s*=\s*device-width/i.test(c) || /user-scalable\s*=\s*(no|0)/i.test(c) || /viewport-fit/i.test(c) === false) {
+          metas[j].setAttribute("content", MOBILE_VP);
+        }
+      }
     }
   }
-  if (document.head) ensureViewport();
+  if (document.documentElement) ensureViewport();
   document.addEventListener("DOMContentLoaded", ensureViewport);
+
+  // Unified mobile bottom-tab switcher for multi-column desktop games & TMT trees
+  function mountTabBar(items, initialTab, onSwitch) {
+    if (!document.body || document.getElementById("pa-mob-tabs")) return;
+    document.body.setAttribute("data-pa-tab", initialTab);
+    var bar = document.createElement("div");
+    bar.id = "pa-mob-tabs";
+    bar.setAttribute("role", "tablist");
+    items.forEach(function (it, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", idx === 0 ? "true" : "false");
+      btn.textContent = it[1];
+      if (idx === 0) btn.className = "active";
+      btn.addEventListener("click", function () {
+        document.body.setAttribute("data-pa-tab", it[0]);
+        for (var k = 0; k < bar.children.length; k++) {
+          var child = bar.children[k];
+          var isAct = child === btn;
+          child.className = isAct ? "active" : "";
+          child.setAttribute("aria-selected", isAct ? "true" : "false");
+        }
+        if (onSwitch) {
+          try { onSwitch(it[0]); } catch (_) {}
+        }
+        try { window.dispatchEvent(new Event("resize")); } catch (_) {}
+      });
+      bar.appendChild(btn);
+    });
+    document.body.appendChild(bar);
+  }
+
+  function applyCookieClickerReset() {
+    var g = document.getElementById("game");
+    if (g) {
+      g.style.transform = "none";
+      g.style.zoom = "1";
+      g.style.width = "100vw";
+    }
+    var l = document.getElementById("sectionLeft");
+    if (l) {
+      l.style.width = "100vw";
+      l.style.left = "0";
+      l.style.transform = "none";
+    }
+  }
+
+  function mountTmtToggle() {
+    if (!document.body || document.getElementById("pa-tmt-toggle")) return;
+    document.body.setAttribute("data-pa-tmt", "tree");
+    var pill = document.createElement("button");
+    pill.id = "pa-tmt-toggle";
+    pill.type = "button";
+    pill.textContent = "切换声望树 / 面板";
+    pill.addEventListener("click", function () {
+      var cur = document.body.getAttribute("data-pa-tmt") || "tree";
+      var next = cur === "tree" ? "layer" : "tree";
+      document.body.setAttribute("data-pa-tmt", next);
+      pill.textContent = next === "tree" ? "查看当前面板" : "返回声望树";
+      try { window.dispatchEvent(new Event("resize")); } catch (_) {}
+    });
+    document.body.appendChild(pill);
+    // Auto-show pill only when a layer overlay (.otherTab / #treeOverlay with layer open) exists
+    var syncVis = function () {
+      var hasLayer = !!document.querySelector(".layer-tab, .upgTable, #tabContent, .col.right");
+      var cur = document.body.getAttribute("data-pa-tmt") || "tree";
+      pill.style.display = (hasLayer || document.body.querySelectorAll(".col").length >= 2) ? "flex" : "none";
+      if (hasLayer) {
+        pill.textContent = cur === "tree" ? "查看当前面板" : "返回声望树";
+      }
+    };
+    syncVis();
+    setTimeout(syncVis, 800);
+    setTimeout(syncVis, 2200);
+  }
+
+  function initMobileSwitcher() {
+    if (!mobileFit || !document.body) return;
+    if (window.innerWidth > 760) return;
+    if (slug === "cookieclicker") {
+      applyCookieClickerReset();
+      mountTabBar(
+        [["left", "饼干"], ["right", "商店"], ["middle", "建筑"]],
+        "left",
+        applyCookieClickerReset
+      );
+      try { window.dispatchEvent(new Event("resize")); } catch (_) {}
+    } else if (slug === "kittens") {
+      mountTabBar(
+        [["mid", "营火"], ["left", "资源"], ["right", "日志"]],
+        "mid"
+      );
+    } else if (slug === "trimps") {
+      mountTabBar(
+        [["buy", "建筑"], ["battle", "战斗"], ["res", "资源"]],
+        "buy"
+      );
+    } else if (slug === "evolve") {
+      mountTabBar(
+        [["main", "文明"], ["res", "资源"], ["log", "日志"]],
+        "main"
+      );
+    } else if (slug === "prestige-tree" || slug === "god-tree" || slug === "gods-inc" || slug === "plant-tree") {
+      mountTmtToggle();
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    initMobileSwitcher();
+    setTimeout(initMobileSwitcher, 600);
+    setTimeout(initMobileSwitcher, 1800);
+    if (slug === "cookieclicker" && mobileFit && window.innerWidth <= 760) {
+      setTimeout(applyCookieClickerReset, 500);
+      setTimeout(applyCookieClickerReset, 1500);
+      setTimeout(applyCookieClickerReset, 3000);
+    }
+  });
 
   // Lifecycle flushes
   window.addEventListener("pagehide", function () { flushNow(true); });
@@ -305,7 +444,6 @@
     return true;
   };
 
-  // Block noisy external network beacons / ads cleanly
   window.addEventListener("error", function (ev) {
     var msg = ev && ev.message ? String(ev.message) : "error";
     if (msg.indexOf("Script error") === 0) return;
@@ -316,7 +454,6 @@
     postHost({ type: "error", slug: slug, msg: "reject: " + r });
   });
 
-  // Notify host once ready
   document.addEventListener("DOMContentLoaded", function () {
     postHost({ type: "ready", slug: slug, title: document.title || "" });
   });

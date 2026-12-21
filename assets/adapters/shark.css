@@ -1,0 +1,87 @@
+/* Shark Incremental — Deep Ocean OLED Mobile Adaptation */
+@media (max-width: 760px) {
+  html {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+    background: #06181c !important;
+  }
+  body {
+    margin: 0 !important;
+    padding: calc(48px + env(safe-area-inset-top, 0px)) 12px 32px 12px !important;
+    background: #06181c !important;
+    color: #e8f4f5 !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+    font-size: 14px !important;
+  }
+  #popup {
+    max-width: calc(100vw - 24px) !important;
+    left: 12px !important;
+    right: 12px !important;
+  }
+  #main-div {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: hidden !important;
+  }
+  #currs-top {
+    position: relative !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    justify-content: center !important;
+    margin-bottom: 8px !important;
+    height: auto !important;
+  }
+  #fish-div, #fish-amount, #shark-stats, #currs-top * {
+    color: #f0fafb !important;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7) !important;
+  }
+  #fish-div {
+    position: relative !important;
+    margin-top: 6px !important;
+  }
+  #tabs, .tabs {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    justify-content: center !important;
+  }
+  .tab-button, .tab-button.stab {
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    font-size: 14px !important;
+    min-height: 40px !important;
+    padding: 8px 12px !important;
+    border-radius: 12px !important;
+  }
+  button {
+    min-height: 42px !important;
+    border-radius: 12px !important;
+    max-width: 100% !important;
+    word-break: break-word !important;
+  }
+  .explore-desc > div {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  #shark-div {
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 12px !important;
+  }
+  #main-background {
+    opacity: 0.25 !important;
+  }
+  table {
+    display: block !important;
+    overflow-x: auto !important;
+    max-width: 100% !important;
+  }
+}

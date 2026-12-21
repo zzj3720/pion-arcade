@@ -1,172 +1,23 @@
-// Editorial dark handheld-console game library & detail modal (zero invar/lg).
+///| Pion Arcade library, search/filter, update banner, and pushed game detail page.
+///| Built strictly from public `invar-mobile` components (zero bare colors/radii/borders).
 
 import "gp_core"
 import "hostapi"
-import "paint"
+import "mobile_tokens"
+import "mobile_ui"
 import "signals"
 import "ui"
 import "view"
 
-fn tier_chip(parent : view::View, tier : Int, compact~ : Bool = false) -> Unit {
-  let pad_x = if compact { 6.0 } else { 8.0 }
-  let pad_y = if compact { 2.0 } else { 3.0 }
-  let fsz = if compact { 10.5 } else { 11.5 }
-  parent.box(fn(b : view::View) {
-    b.rigid()
-      .padding((pad_x, pad_y, pad_x, pad_y))
-      .radius(5.0)
-      .ground(tier_bg(tier))
-      .words(gp_core::tier_label(tier), look=look_at(fsz, weight=700, line=fsz + 3.0))
-      .words_centered(true).words_middle(true)
-      .ink(tier_ink(tier))
-  })
-}
-
-fn lang_chip(parent : view::View, is_zh : Bool, compact~ : Bool = false) -> Unit {
-  let pad_x = if compact { 5.0 } else { 7.0 }
-  let pad_y = if compact { 2.0 } else { 3.0 }
-  let fsz = if compact { 10.5 } else { 11.0 }
-  parent.box(fn(b : view::View) {
-    b.rigid()
-      .padding((pad_x, pad_y, pad_x, pad_y))
-      .radius(5.0)
-      .ground(if is_zh { col_zh_bg } else { col_en_bg })
-      .edge((1.0, if is_zh { 0x3D6B4AFFL } else { col_border }))
-      .words(if is_zh { "中文" } else { "EN" }, look=look_at(fsz, weight=600, line=fsz + 3.0))
-      .words_centered(true).words_middle(true)
-      .ink(if is_zh { col_zh_ink } else { col_en_ink })
-  })
-}
-
-fn kind_index(k : gp_core::GameKind) -> Int {
-  match k {
-    gp_core::GameKind::Inc => 0
-    gp_core::GameKind::Idle => 1
-    gp_core::GameKind::Both => 2
-  }
-}
-
-fn action_pill(
-  parent : view::View,
-  label : () -> String,
-  active : () -> Bool,
-  on_press : () -> Unit,
-  pad_x~ : Double = 11.0,
-  pad_y~ : Double = 6.0,
-) -> Unit {
-  parent.box(fn(b : view::View) {
-    b.rigid()
-      .padding((pad_x, pad_y, pad_x, pad_y))
-      .radius(7.0)
-      .ground(fn() { if active() { col_accent } else { col_chip } })
-      .edge(fn() { if active() { (1.0, col_accent) } else { (1.0, col_border) } })
-      .on_press(on_press)
-      .words(label, look=look_at(12.5, weight=600, line=16.0))
-      .words_centered(true).words_middle(true)
-      .ink(fn() { if active() { col_ink_dark } else { col_ink_2 } })
-  })
-}
-
-fn primary_cta(
-  parent : view::View,
-  label : () -> String,
-  on_press : () -> Unit,
-  fill_w~ : Bool = false,
-  height~ : Double = 38.0,
-) -> Unit {
-  parent.box(fn(b : view::View) {
-    if fill_w {
-      b.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
-    } else {
-      b.rigid()
-    }
-    b.height(height)
-      .padding((18.0, 0.0, 18.0, 0.0))
-      .radius(8.0)
-      .ground(col_accent)
-      .on_press(on_press)
-      .words(label, look=look_at(13.5, weight=700, line=17.0))
-      .words_centered(true).words_middle(true)
-      .ink(col_ink_dark)
-  })
-}
-
-fn secondary_btn(
-  parent : view::View,
-  label : () -> String,
-  on_press : () -> Unit,
-  danger~ : Bool = false,
-  height~ : Double = 36.0,
-  pad_x~ : Double = 12.0,
-  fill_w~ : Bool = false,
-) -> Unit {
-  parent.box(fn(b : view::View) {
-    if fill_w {
-      b.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
-    } else {
-      b.rigid()
-    }
-    b.height(height)
-      .padding((pad_x, 0.0, pad_x, 0.0))
-      .radius(8.0)
-      .ground(if danger { col_danger_bg } else { col_raised })
-      .edge((1.0, if danger { 0x8A3B44FFL } else { col_border_hi }))
-      .on_press(on_press)
-      .words(label, look=look_at(12.5, weight=600, line=16.0))
-      .words_centered(true).words_middle(true)
-      .ink(if danger { col_danger_ink } else { col_ink })
-  })
-}
-
-fn icon_box(parent : view::View, model : AppModel, fname : () -> String, size : Double) -> Unit {
-  parent.box(fn(ic : view::View) {
-    ic.rigid().width(size).height(size)
-      .image(fn() { model.icon_src(fname()) })
-      .image_covers(false)
-  })
-}
-
-fn spotlight_visible(model : AppModel) -> Bool {
-  model.query.get().trim() == "" &&
-  model.tier_filter.get() == -1 &&
-  model.kind_filter.get() == 0 &&
-  !model.zh_only.get() &&
-  !model.fav_only.get() &&
-  gp_core::pick_spotlight(model.games.get(), model.state.get().last_slug(), model.installed_slugs.get()).is_some()
-}
-
 fn has_active_filter(model : AppModel) -> Bool {
   model.tier_filter.get() != -1 ||
-  model.kind_filter.get() != 0 ||
   model.zh_only.get() ||
-  model.fav_only.get() ||
   model.query.get().trim() != ""
-}
-
-fn active_filter_summary(model : AppModel) -> String {
-  let parts : Array[String] = []
-  let t = model.tier_filter.get()
-  if t >= 0 { parts.push(gp_core::tier_label(t)) }
-  let k = model.kind_filter.get()
-  if k == 1 { parts.push("增量") } else if k == 2 { parts.push("放置") }
-  if model.zh_only.get() { parts.push("中文") }
-  if model.fav_only.get() { parts.push("收藏") }
-  let q = model.query.get().trim()
-  if q != "" { parts.push("\"" + q + "\"") }
-  let mut out = ""
-  for i, p in parts {
-    if i > 0 { out = out + " · " }
-    out = out + p
-  }
-  out
 }
 
 fn clear_filters(model : AppModel) -> Unit {
   model.tier_filter.set(-1)
-  model.kind_filter.set(0)
   model.zh_only.set(false)
-  model.installed_only.set(false)
-  model.fav_only.set(false)
   model.query.set("")
   model.search_field.set("")
 }
@@ -180,169 +31,37 @@ fn toggle_fav(model : AppModel, worker : ui::Worker[Cmd, Ev], slug : String) -> 
 }
 
 fn grid_cols(w : Double) -> Int {
-  if w >= 1024.0 {
+  if w >= 1000.0 {
     4
-  } else if w >= 640.0 {
+  } else if w >= 700.0 {
     3
   } else {
     2
   }
 }
 
-fn chunk_games(items : Array[gp_core::GameEntry], cols : Int) -> Array[Array[gp_core::GameEntry]] {
-  let out : Array[Array[gp_core::GameEntry]] = []
-  let c = if cols > 0 { cols } else { 2 }
-  let mut i = 0
-  while i < items.length() {
-    let row : Array[gp_core::GameEntry] = []
-    let mut j = 0
-    while j < c && i + j < items.length() {
-      row.push(items[i + j])
-      j += 1
-    }
-    out.push(row)
-    i += c
+fn card_meta_line(g : gp_core::GameEntry, secs : Int) -> String {
+  let tier = gp_core::tier_label(g.tier)
+  let lang = if g.is_zh() { "中文" } else { "英文" }
+  if g.playable && secs > 0 {
+    "\{tier} · \{lang} · " + gp_core::format_playtime(secs)
+  } else if g.playable {
+    "\{tier} · \{lang}"
+  } else {
+    "\{tier} · 外部"
   }
-  out
 }
 
-fn build_masthead(
-  parent : view::View,
-  model : AppModel,
-  worker : ui::Worker[Cmd, Ev],
-) -> Unit {
-  parent.box(fn(hdr : view::View) {
-    hdr.rigid()
-      .row(true)
-      .lies_along(view::Lies::Between)
-      .align_items(view::Along::Middle)
-      .gap(8.0)
+fn spotlight_visible(model : AppModel) -> Bool {
+  model.tab.get() == 0 && !has_active_filter(model) && model.filtered_games().length() > 0
+}
 
-    // Left: wordmark + count (stacked cleanly so mobile title NEVER truncates)
-    hdr.box(fn(left : view::View) {
-      left.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0).gap(2.0)
-      left.box(fn(brand_row : view::View) {
-        brand_row.row(true).align_items(view::Along::Middle).gap(5.0).rigid()
-        brand_row.box(fn(bar : view::View) {
-          bar.rigid().width(3.0).height(11.0).radius(1.5).ground(col_accent)
-        })
-        brand_row.box(fn(eb : view::View) {
-          eb.words("PION ARCADE", look=look_at(9.5, weight=700, line=12.0))
-            .ink(col_accent)
-        })
-        brand_row.box(fn(cnt : view::View) {
-          cnt.words(fn() {
-            if !model.booted.get() {
-              "· 加载中"
-            } else {
-              let all_n = model.games.get().length()
-              let play_n = gp_core::count_playable(model.games.get())
-              if !model.playable_only.get() {
-                "· \{all_n} 款全榜"
-              } else {
-                "· \{play_n} 款可玩"
-              }
-            }
-          }, look=look_at(9.5, weight=500, line=12.0, tabular=true, max_lines=1))
-            .ink(col_muted)
-        })
-      })
-      left.box(fn(title_row : view::View) {
-        title_row.rigid()
-        title_row.words("增量游戏库", look=look_at(20.0, weight=700, line=24.5, max_lines=1))
-          .ink(col_ink)
-      })
-    })
-
-    // Right: Refresh, Search & Favorites crisp icon pills + balanced segmented switch
-    hdr.box(fn(right : view::View) {
-      right.rigid().row(true).align_items(view::Along::Middle).gap(5.0)
-      let is_wide = fn() { model.win_w.get() >= 680.0 }
-
-      // Refresh online catalog
-      right.box(fn(rb : view::View) {
-        rb.rigid().width(32.0).height(32.0).radius(8.0)
-          .ground(fn() { if model.refreshing.get() { col_accent_dim } else { col_surface } })
-          .edge(fn() { if model.refreshing.get() { (1.0, col_accent_line) } else { (1.0, col_border) } })
-          .lies_along(view::Lies::Middle)
-          .align_items(view::Along::Middle)
-          .says(Some(view::said(view::Role::Button, label="刷新游戏目录")))
-          .on_press(fn() {
-            if !model.refreshing.get() {
-              model.refreshing.set(true)
-              let _ = worker.send(Cmd::RefreshCatalog(default_catalog_url))
-              let vc = hostapi::app_version()
-              if vc > 0 {
-                let _ = worker.send(Cmd::CheckUpdate(default_update_feed_url, vc, false))
-              }
-            }
-          })
-        icon_box(rb, model, fn() { "ui_refresh.png" }, 15.0)
-      })
-
-      // Search toggle (square icon on mobile, balanced pill with left-aligned label on desktop)
-      right.box(fn(sb : view::View) {
-        sb.rigid().row(true).height(32.0).radius(8.0)
-          .width(fn() { if is_wide() { Some(212.0) } else { Some(32.0) } })
-          .padding(fn() { if is_wide() { (11.0, 0.0, 14.0, 0.0) } else { (0.0, 0.0, 0.0, 0.0) } })
-          .gap(7.0)
-          .ground(fn() { if model.search_open.get() { col_accent_dim } else { col_surface } })
-          .edge(fn() { if model.search_open.get() { (1.0, col_accent_line) } else { (1.0, col_border) } })
-          .lies_along(fn() { if is_wide() { view::Lies::Start } else { view::Lies::Middle } })
-          .align_items(view::Along::Middle)
-          .says(Some(view::said(view::Role::Button, label="搜索游戏")))
-          .on_press(fn() {
-            let next = !model.search_open.get()
-            model.search_open.set(next)
-            if !next {
-              model.query.set("")
-              model.search_field.set("")
-            }
-          })
-        icon_box(sb, model, fn() { if model.search_open.get() { "ui_search_on.png" } else { "ui_search.png" } }, 15.0)
-        sb.show(is_wide, fn(sl : view::View) {
-          sl.words("搜索游戏", look=look_at(12.5, weight=500, line=16.0))
-            .words_middle(true)
-            .ink(fn() { if model.search_open.get() { col_accent } else { col_muted } })
-        })
-      })
-
-      // Favorites toggle
-      right.box(fn(fb : view::View) {
-        fb.rigid().width(32.0).height(32.0).radius(8.0)
-          .ground(fn() { if model.fav_only.get() { 0xF4C44E26L } else { col_surface } })
-          .edge(fn() { if model.fav_only.get() { (1.0, 0xF4C44E88L) } else { (1.0, col_border) } })
-          .lies_along(view::Lies::Middle)
-          .align_items(view::Along::Middle)
-          .says(Some(view::said(view::Role::Button, label="筛选收藏")))
-          .on_press(fn() { model.fav_only.toggle() })
-        icon_box(fb, model, fn() { if model.fav_only.get() { "ui_star_on.png" } else { "ui_star_off.png" } }, 15.0)
-      })
-
-      // Playable / Full 130 segmented switch (symmetric 3px inset on all 4 sides)
-      right.box(fn(seg : view::View) {
-        seg.rigid().row(true).height(32.0).padding((3.0, 3.0, 3.0, 3.0)).radius(8.0)
-          .align_items(view::Along::Middle)
-          .ground(col_surface).edge((1.0, col_border)).gap(2.0)
-        seg.box(fn(p1 : view::View) {
-          p1.rigid().height(24.0).padding((8.0, 0.0, 8.0, 0.0)).radius(5.0)
-            .ground(fn() { if model.playable_only.get() { col_accent } else { 0L } })
-            .on_press(fn() { model.playable_only.set(true) })
-            .words("可玩", look=look_at(11.5, weight=600, line=14.5))
-            .words_centered(true).words_middle(true)
-            .ink(fn() { if model.playable_only.get() { col_ink_dark } else { col_muted } })
-        })
-        seg.box(fn(p2 : view::View) {
-          p2.rigid().height(24.0).padding((8.0, 0.0, 8.0, 0.0)).radius(5.0)
-            .ground(fn() { if !model.playable_only.get() { col_accent } else { 0L } })
-            .on_press(fn() { model.playable_only.set(false) })
-            .words("全榜", look=look_at(11.5, weight=600, line=14.5))
-            .words_centered(true).words_middle(true)
-            .ink(fn() { if !model.playable_only.get() { col_ink_dark } else { col_muted } })
-        })
-      })
-    })
-  })
+fn tab_title(tab : Int) -> String {
+  match tab {
+    1 => "130 款图鉴"
+    2 => "我的收藏"
+    _ => "增量游戏库"
+  }
 }
 
 fn build_update_banner(parent : view::View, model : AppModel) -> Unit {
@@ -354,1106 +73,683 @@ fn build_update_banner(parent : view::View, model : AppModel) -> Unit {
     let st = state_sig()
     model.update_feed.get().is_some() || (st.phase != "" && st.phase != "idle")
   }
-  parent.show(visible, fn(card : view::View) {
-    let ver_str = fn() {
-      match model.update_feed.get() {
-        Some(f) => "v" + f.version
-        None => {
-          let st = state_sig()
-          if st.file != "" { st.file } else { "新版本" }
+  parent.show(visible, fn(slot : view::View) -> Unit {
+    slot.switch_by(fn() { state_sig().phase }, fn(holder : view::View, phase : String) -> Unit {
+      let ver_str = fn() {
+        match model.update_feed.get() {
+          Some(f) => "v" + f.version
+          None => {
+            let st = state_sig()
+            if st.file != "" { st.file } else { "新版本" }
+          }
         }
       }
-    }
-    let sz_pfx = fn() {
-      match model.update_feed.get() {
-        Some(f) if f.size > 0L => gp_core::format_bytes(f.size.to_int()) + " · "
-        _ => ""
+      let sz_pfx = fn() {
+        match model.update_feed.get() {
+          Some(f) if f.size > 0L => gp_core::format_bytes(f.size.to_int()) + " · "
+          _ => ""
+        }
       }
-    }
-    let busy = fn() {
-      let ph = state_sig().phase
-      ph == "downloading" || ph == "retrying" || ph == "installing"
-    }
-    card.rigid().row(true).align_items(view::Along::Middle).gap(8.0)
-      .padding((12.0, 9.0, 10.0, 9.0))
-      .radius(10.0)
-      .ground(col_surface)
-      .edge((1.0, col_border_hi))
-
-    card.box(fn(left : view::View) {
-      left.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0).gap(2.0)
-      left.box(fn(ttl : view::View) {
-        ttl.words(fn() {
-          let st = state_sig()
-          let ver = ver_str()
-          if st.phase == "ready" {
-            "客户端 \{ver} 已就绪"
-          } else if st.phase == "allow" || st.phase == "asking" {
-            "需要开启安装应用权限"
-          } else if st.phase == "installing" {
-            "正在安装客户端 \{ver}..."
-          } else if st.phase == "downloading" || st.phase == "retrying" {
-            if st.percent >= 0 {
-              "正在下载客户端 \{ver} · \{st.percent}%"
-            } else {
-              "正在下载客户端 \{ver}..."
-            }
-          } else if st.phase == "failed" {
-            "客户端更新下载失败"
-          } else {
-            "客户端新版本 \{ver}"
+      let tone = if phase == "ready" {
+        mobile_ui::NoticeTone::Info
+      } else if phase == "failed" {
+        mobile_ui::NoticeTone::Danger
+      } else if phase == "allow" || phase == "asking" {
+        mobile_ui::NoticeTone::Warning
+      } else {
+        mobile_ui::NoticeTone::Info
+      }
+      let title_fn = fn() {
+        let ver = ver_str()
+        if phase == "ready" {
+          "客户端 \{ver} 已就绪"
+        } else if phase == "allow" || phase == "asking" {
+          "需要开启安装权限"
+        } else if phase == "installing" {
+          "正在安装 \{ver}..."
+        } else if phase == "downloading" || phase == "retrying" {
+          let pct = state_sig().percent
+          if pct >= 0 { "正在下载 \{ver} · \{pct}%" } else { "正在下载 \{ver}..." }
+        } else if phase == "failed" {
+          "更新下载失败"
+        } else {
+          "发现新版本 \{ver}"
+        }
+      }
+      let text_fn = fn() {
+        let st = state_sig()
+        let sp = sz_pfx()
+        if phase == "ready" {
+          "\{sp}已下载完成，保留存档"
+        } else if phase == "allow" || phase == "asking" {
+          "授权安装未知应用后自动继续"
+        } else if phase == "waiting" {
+          "\{sp}Wi-Fi 自动下载，保留存档"
+        } else if phase == "downloading" || phase == "retrying" {
+          "\{sp}校验通过后一键安装"
+        } else if phase == "installing" {
+          "安装完成后将提示打开新版"
+        } else if phase == "failed" {
+          if st.error != "" { st.error } else { "网络异常，可点击重试" }
+        } else {
+          "\{sp}更新保留本地存档"
+        }
+      }
+      let busy = phase == "downloading" || phase == "retrying" || phase == "installing"
+      let act_lbl = if phase == "ready" {
+        "立即安装"
+      } else if phase == "allow" || phase == "asking" {
+        "去授权"
+      } else if phase == "failed" {
+        "重试"
+      } else {
+        "立即下载"
+      }
+      let on_act = fn() {
+        let ver = ver_str()
+        if phase == "ready" || phase == "allow" || phase == "asking" {
+          ui::update_apply("增量游戏平台已更新至 " + ver)
+        } else {
+          match model.update_feed.get() {
+            Some(f) => ui::update_fetch(f.url, f.sha256, f.size.to_double(), f.file, true, "")
+            None => ()
           }
-        }, look=look_at(12.5, weight=700, line=16.5, tabular=true, max_lines=1))
-          .ink(col_ink)
+        }
+      }
+      let _ = mobile_ui::PageInset(holder, side=mobile_ui::InsetSide::WellInset, children=fn(d : view::View) -> Unit {
+        if busy {
+          let _ = mobile_ui::Banner(d, title=title_fn, text=text_fn, tone=tone)
+        } else {
+          let _ = mobile_ui::Banner(
+            d,
+            title=title_fn,
+            text=text_fn,
+            tone=tone,
+            action=(act_lbl, on_act),
+            on_close=fn() { model.update_dismissed.set(true) },
+          )
+        }
       })
-      left.box(fn(sub : view::View) {
-        sub.words(fn() {
-          let st = state_sig()
-          let sp = sz_pfx()
-          if st.phase == "ready" {
-            "\{sp}已下载完成，保留存档"
-          } else if st.phase == "allow" || st.phase == "asking" {
-            "授权安装未知应用后自动继续"
-          } else if st.phase == "waiting" {
-            "\{sp}Wi-Fi 自动下载，保留存档"
-          } else if st.phase == "downloading" || st.phase == "retrying" {
-            "\{sp}校验通过后一键安装"
-          } else if st.phase == "installing" {
-            "安装完成后将提示打开新版"
-          } else if st.phase == "failed" {
-            if st.error != "" { st.error } else { "网络异常，可点击重试" }
-          } else {
-            "\{sp}更新保留本地存档"
-          }
-        }, look=look_at(11.0, weight=400, line=14.5, max_lines=1))
-          .ink(col_muted)
-      })
-      left.show(fn() {
-        let ph = state_sig().phase
-        ph == "downloading" || ph == "retrying"
-      }, fn(track : view::View) {
-        track.rigid().height(3.0).radius(1.5).ground(col_chip).row(true).clips(true)
-        track.box(fn(fill : view::View) {
-          fill.height(3.0).ground(col_accent)
-            .grow(fn() {
-              let pct = state_sig().percent
-              if pct <= 0 { 8.0 } else if pct > 100 { 100.0 } else { pct.to_double() }
-            })
-            .basis(0.0)
-        })
-        track.box(fn(rest : view::View) {
-          rest.height(3.0)
-            .grow(fn() {
-              let pct = state_sig().percent
-              if pct <= 0 { 92.0 } else if pct >= 100 { 0.0 } else { (100 - pct).to_double() }
-            })
-            .basis(0.0)
-        })
-      })
-    })
-
-    card.show(fn() { !busy() }, fn(actions : view::View) {
-      actions.rigid().row(true).align_items(view::Along::Middle).gap(6.0)
-      actions.box(fn(btn : view::View) {
-        btn.rigid().height(32.0).padding((11.0, 0.0, 11.0, 0.0)).radius(7.0)
-          .ground(col_accent)
-          .on_press(fn() {
-            let st = state_sig()
-            let ver = ver_str()
-            if st.phase == "ready" || st.phase == "allow" || st.phase == "asking" {
-              ui::update_apply("增量游戏平台已更新至 " + ver)
-            } else {
-              match model.update_feed.get() {
-                Some(f) => ui::update_fetch(f.url, f.sha256, f.size.to_double(), f.file, true, "")
-                None => ()
-              }
-            }
-          })
-          .words(fn() {
-            let ph = state_sig().phase
-            if ph == "ready" {
-              "立即安装"
-            } else if ph == "allow" || ph == "asking" {
-              "去授权"
-            } else if ph == "failed" {
-              "重试"
-            } else {
-              "立即下载"
-            }
-          }, look=look_at(12.0, weight=700, line=15.0))
-          .words_centered(true).words_middle(true)
-          .ink(col_ink_dark)
-      })
-      actions.box(fn(cls : view::View) {
-        cls.rigid().width(28.0).height(28.0).radius(6.0)
-          .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
-          .says(Some(view::said(view::Role::Button, label="稍后更新")))
-          .on_press(fn() { model.update_dismissed.set(true) })
-        icon_box(cls, model, fn() { "ui_close.png" }, 12.0)
-      })
+      let _ = mobile_ui::Gap(holder, step=mobile_tokens::Spacing::Md)
     })
   })
 }
 
-fn build_search_bar(parent : view::View, model : AppModel) -> Unit {
-  parent.show(fn() { model.search_open.get() }, fn(sbar : view::View) {
-    sbar.rigid()
-      .row(true)
-      .align_items(view::Along::Middle)
-      .gap(8.0)
-      .padding((12.0, 8.0, 12.0, 8.0))
-      .radius(10.0)
-      .ground(col_surface)
-      .edge((1.0, col_border_hi))
-    let fbox = sbar.box(fn(inner : view::View) {
-      inner.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
-      let _ = ui::field(
-        inner,
-        model.search_field,
-        placeholder="搜索中英文名、标签或简介...",
-        font_size=13.5,
-        line=19.0,
-        max_lines=1,
-        color=col_ink,
-        placeholder_color=col_muted,
-        caret_color=col_accent,
-        edited=fn(txt : String) { model.query.set(txt) },
+#render_thread
+fn build_filter_strip(parent : view::View, model : AppModel) -> Unit {
+  let tiers : Array[(Int, String)] = [
+    (-1, "全部"),
+    (0, "夯"),
+    (1, "顶级"),
+    (2, "人上人"),
+    (3, "NPC"),
+    (4, "拉完了"),
+  ]
+  let _ = mobile_ui::ChipRow(parent, label="筛选条件", children=fn(row : view::View) -> Unit {
+    for t in tiers {
+      let tid = t.0
+      let tlbl = t.1
+      let _ = mobile_ui::Chip(
+        row,
+        label=fn() { tlbl },
+        selected=fn() {
+          if tid == -1 { model.tier_filter.get() == -1 && !model.zh_only.get() } else { model.tier_filter.get() == tid }
+        },
+        on_press=fn() {
+          if tid == -1 {
+            model.tier_filter.set(-1)
+            model.zh_only.set(false)
+          } else if model.tier_filter.get() == tid {
+            model.tier_filter.set(-1)
+          } else {
+            model.tier_filter.set(tid)
+          }
+        },
+      )
+    }
+    let _ = mobile_ui::Chip(
+      row,
+      label=fn() { "中文" },
+      selected=fn() { model.zh_only.get() },
+      on_press=fn() { model.zh_only.toggle() },
+    )
+  })
+}
+
+#render_thread
+fn build_spotlight_card(
+  parent : view::View,
+  model : AppModel,
+  on_launch : (gp_core::GameEntry) -> Unit,
+) -> Unit {
+  parent.show(fn() { spotlight_visible(model) }, fn(slot : view::View) -> Unit {
+    let g_sig = fn() {
+      let _ = model.state_rev.get()
+      gp_core::pick_spotlight(model.games.get(), model.state.get().last_slug(), model.installed_slugs.get())
+    }
+    let _ = mobile_ui::PageInset(slot, side=mobile_ui::InsetSide::WellInset, children=fn(d : view::View) -> Unit {
+      let _ = mobile_ui::Surface(
+        d,
+        kind=mobile_ui::SurfaceKind::Well,
+        tone=mobile_tokens::SurfaceTone::Wash(.Accent),
+        children=fn(card : view::View) -> Unit {
+          let _ = mobile_ui::Padded(card, x=mobile_tokens::Spacing::Lg, y=mobile_tokens::Spacing::Lg, children=fn(inner : view::View) -> Unit {
+            let _ = mobile_ui::Thumbnail(
+              inner,
+              source=fn() {
+                match g_sig() {
+                  Some(g) => model.thumb_path(g)
+                  None => ""
+                }
+              },
+              size=mobile_ui::ThumbnailSize::Fill(16.0 / 9.0),
+              label=fn() {
+                match g_sig() {
+                  Some(g) => g.display_title()
+                  None => "推荐游戏"
+                }
+              },
+              rimmed=true,
+              on_press=fn() {
+                match g_sig() {
+                  Some(g) => model.open_detail(g.slug)
+                  None => ()
+                }
+              },
+            )
+            let _ = mobile_ui::Gap(inner, step=mobile_tokens::Spacing::Md)
+            let _ = mobile_ui::Footnote(
+              inner,
+              text=fn() {
+                let _ = model.state_rev.get()
+                if model.state.get().last_slug() != "" { "上次玩到" } else { "本期推荐" }
+              },
+              ink=mobile_ui::Ink::Accent,
+              weight=mobile_tokens::w_commit,
+            )
+            let _ = mobile_ui::Gap(inner, step=mobile_tokens::Spacing::Xxs)
+            let _ = mobile_ui::Title(
+              inner,
+              text=fn() {
+                match g_sig() {
+                  Some(g) => g.display_title()
+                  None => ""
+                }
+              },
+              level=1,
+            )
+            let _ = mobile_ui::Gap(inner, step=mobile_tokens::Spacing::Xxs)
+            let _ = mobile_ui::Footnote(
+              inner,
+              text=fn() {
+                let _ = model.state_rev.get()
+                match g_sig() {
+                  Some(g) => card_meta_line(g, model.state.get().prefs_for(g.slug).total_secs)
+                  None => ""
+                }
+              },
+              ink=mobile_ui::Ink::Secondary,
+              tabular=true,
+            )
+            let _ = mobile_ui::Gap(inner, step=mobile_tokens::Spacing::Lg)
+            let _ = mobile_ui::Button(
+              inner,
+              label=fn() {
+                let _ = model.state_rev.get()
+                match g_sig() {
+                  Some(g) if g.playable && model.state.get().prefs_for(g.slug).total_secs > 0 => "继续游玩"
+                  Some(g) if g.playable => "开始游玩"
+                  _ => "查看详情"
+                }
+              },
+              icon="play-filled",
+              fill=true,
+              on_press=fn() {
+                match g_sig() {
+                  Some(g) => on_launch(g)
+                  None => ()
+                }
+              },
+            )
+          })
+        },
       )
     })
-    let _ = fbox
-    sbar.box(fn(clr : view::View) {
-      clr.rigid().padding((8.0, 3.0, 8.0, 3.0)).radius(6.0).ground(col_raised)
-        .on_press(fn() {
-          model.query.set("")
-          model.search_field.set("")
-        })
-        .words("清空", look=look_at(11.5, weight=600, line=14.0))
-        .words_centered(true).words_middle(true)
-        .ink(col_ink_2)
-    })
+    let _ = mobile_ui::Gap(slot, step=mobile_tokens::Spacing::Lg)
   })
 }
 
-fn build_spotlight(
-  parent : view::View,
+#render_thread
+fn build_catalog_grid(parent : view::View, model : AppModel) -> Unit {
+  let key_fn = fn() {
+    let list = model.filtered_games()
+    let cols = grid_cols(model.win_w.get())
+    let spot = if spotlight_visible(model) {
+      match gp_core::pick_spotlight(model.games.get(), model.state.get().last_slug(), model.installed_slugs.get()) {
+        Some(g) => g.slug
+        None => ""
+      }
+    } else {
+      ""
+    }
+    model.grid_key(list, spot, cols)
+  }
+  parent.switch_by(key_fn, fn(holder : view::View, _k : String) -> Unit {
+    let list = model.filtered_games()
+    let cols = grid_cols(model.win_w.get())
+    let spot = if spotlight_visible(model) {
+      match gp_core::pick_spotlight(model.games.get(), model.state.get().last_slug(), model.installed_slugs.get()) {
+        Some(g) => g.slug
+        None => ""
+      }
+    } else {
+      ""
+    }
+    let items : Array[gp_core::GameEntry] = []
+    for g in list {
+      if spot == "" || g.slug != spot {
+        items.push(g)
+      }
+    }
+    if items.length() == 0 {
+      if list.length() == 0 {
+        let is_booted = model.booted.get()
+        let is_fav = model.tab.get() == 2
+        if !is_booted {
+          let _ = mobile_ui::EmptyState(holder, icon="layers", title=fn() { "正在加载游戏库..." })
+        } else if is_fav && !has_active_filter(model) {
+          let _ = mobile_ui::EmptyState(
+            holder,
+            icon="star",
+            title=fn() { "还没有收藏的游戏" },
+            message=fn() { "打开任意游戏详情，点击右上角星标即可加入收藏" },
+          )
+        } else {
+          let _ = mobile_ui::EmptyState(
+            holder,
+            icon="search",
+            title=fn() { "没有匹配的游戏" },
+            message=fn() { "试试调整筛选条件或清空搜索关键词" },
+            action=("重置筛选", fn() { clear_filters(model) }),
+          )
+        }
+      }
+      return
+    }
+    let _ = mobile_ui::CoverGrid(
+      holder,
+      count=items.length(),
+      columns=cols,
+      cell=fn(cell : view::View, idx : Int) -> Unit {
+        let g = items[idx]
+        let gslug = g.slug
+        let _ = mobile_ui::Thumbnail(
+          cell,
+          source=fn() { model.thumb_path(g) },
+          size=mobile_ui::ThumbnailSize::Fill(16.0 / 9.0),
+          label=fn() { g.display_title() },
+          rimmed=true,
+          on_press=fn() { model.open_detail(gslug) },
+        )
+        let _ = mobile_ui::Gap(cell, step=mobile_tokens::Spacing::Sm)
+        let _ = mobile_ui::Label(
+          cell,
+          text=fn() { g.display_title() },
+          style=mobile_tokens::TextStyle::Subheadline,
+          weight=mobile_tokens::w_commit,
+          lines=mobile_ui::Lines::One,
+        )
+        let _ = mobile_ui::Footnote(
+          cell,
+          text=fn() {
+            let _ = model.state_rev.get()
+            card_meta_line(g, model.state.get().prefs_for(gslug).total_secs)
+          },
+          ink=mobile_ui::Ink::Secondary,
+          lines=mobile_ui::Lines::One,
+          tabular=true,
+        )
+      },
+    )
+  })
+}
+
+#render_thread
+fn build_detail_page(
+  v : view::View,
+  slug : String,
   model : AppModel,
   worker : ui::Worker[Cmd, Ev],
   on_launch : (gp_core::GameEntry) -> Unit,
 ) -> Unit {
-  parent.show(
-    fn() { spotlight_visible(model) },
-    fn(slot : view::View) {
-      let g_sig = fn() {
-        let _ = model.state_rev.get()
-        gp_core::pick_spotlight(model.games.get(), model.state.get().last_slug(), model.installed_slugs.get())
-      }
-      let is_wide = fn() { model.win_w.get() >= 680.0 }
-      slot.rigid().radius(14.0).ground(col_card).edge((1.0, col_border_hi)).clips(true)
-      slot.box(fn(layout : view::View) {
-        layout.row(is_wide)
+  let _ = mobile_ui::screen(v)
+  let g_sig = fn() { gp_core::find_game_by_slug(model.games.get(), slug) }
+  let sc = view::Scroll::list()
+  let room = signals::signal(signals::untracked(fn() {
+    mobile_ui::nav_bar_room(v, mode=mobile_ui::TitleMode::Large, leads=true)
+  }))
+  let tail = fn(p : view::View) -> Double {
+    mobile_tokens::foot_of(p) + mobile_tokens::btn_l + mobile_tokens::sp_24
+  }
 
-        // Hero artwork (tier + eyebrow top-left; lang chip ALWAYS top-right like every card)
-        layout.box(fn(art : view::View) {
-          art.shrink(0.0).clips(true).ground(0x0B0D12FFL)
-            .width(fn() { if is_wide() { Some(408.0) } else { None } })
-            .height(fn() { if is_wide() { Some(188.0) } else { Some(158.0) } })
-            .image(fn() {
+  let _ = mobile_ui::ScrollColumn(
+    v,
+    scroll=sc,
+    top=fn(_c : view::View) -> Double { room.get() },
+    foot=tail,
+    gap=mobile_tokens::sp_8,
+    children=fn(page : view::View) -> Unit {
+      mobile_ui::nav_fold_room(page, v, fn() { room.get() })
+      let _ = mobile_ui::PageInset(page, side=mobile_ui::InsetSide::WellInset, children=fn(d : view::View) -> Unit {
+        let _ = mobile_ui::Thumbnail(
+          d,
+          source=fn() {
+            match g_sig() {
+              Some(g) => model.thumb_path(g)
+              None => ""
+            }
+          },
+          size=mobile_ui::ThumbnailSize::Fill(2.6),
+          label=fn() {
+            match g_sig() {
+              Some(g) => g.display_title()
+              None => slug
+            }
+          },
+          rimmed=true,
+        )
+      })
+      let _ = mobile_ui::PageInset(page, children=fn(d : view::View) -> Unit {
+        let _ = mobile_ui::Body(
+          d,
+          text=fn() {
+            match g_sig() {
+              Some(g) => g.note
+              None => ""
+            }
+          },
+          compact=true,
+        )
+        d.show(fn() {
+          match g_sig() { Some(g) => g.about != "", None => false }
+        }, fn(ab : view::View) -> Unit {
+          let _ = mobile_ui::Gap(ab, step=mobile_tokens::Spacing::Sm)
+          let _ = mobile_ui::Footnote(
+            ab,
+            text=fn() {
               match g_sig() {
-                Some(g) => model.thumb_src(g)
-                None => None
+                Some(g) => "玩法：" + g.about
+                None => ""
               }
-            })
-            .image_covers(true)
-
-          art.box(fn(ov : view::View) {
-            ov.over(true, edges=(Some(10.0), Some(10.0), None, None))
-              .row(true).gap(6.0).align_items(view::Along::Middle)
-            ov.box(fn(tb : view::View) {
-              tb.rigid().padding((8.0, 3.0, 8.0, 3.0)).radius(5.0)
-                .ground(fn() {
-                  match g_sig() {
-                    Some(g) => tier_bg(g.tier)
-                    None => col_raised
-                  }
-                })
-                .words(fn() {
-                  match g_sig() {
-                    Some(g) => gp_core::tier_label(g.tier)
-                    None => ""
-                  }
-                }, look=look_at(11.0, weight=700, line=14.0))
-                .words_centered(true).words_middle(true)
-                .ink(fn() {
-                  match g_sig() {
-                    Some(g) => tier_ink(g.tier)
-                    None => col_ink
-                  }
-                })
-            })
-            ov.box(fn(eb : view::View) {
-              eb.rigid().padding((8.0, 3.0, 8.0, 3.0)).radius(5.0)
-                .ground(col_badge_dark)
-                .words(fn() {
-                  let last = model.state.get().last_slug()
-                  if last != "" { "上次玩到" } else { "本期推荐" }
-                }, look=look_at(11.0, weight=600, line=14.0))
-                .words_centered(true).words_middle(true)
-                .ink(col_accent)
-            })
+            },
+            ink=mobile_ui::Ink::Secondary,
+            lines=mobile_ui::Lines::Wrap,
+          )
+        })
+      })
+      let _ = mobile_ui::WellGroup(page, label="游戏信息", children=fn(grp : view::View) -> Unit {
+        let _ = mobile_ui::ValueRow(
+          grp,
+          title=fn() { "评级" },
+          value=fn() {
+            match g_sig() {
+              Some(g) => gp_core::tier_label(g.tier)
+              None => ""
+            }
+          },
+          icon="sparkles",
+        )
+        let _ = mobile_ui::ValueRow(
+          grp,
+          title=fn() { "语言" },
+          value=fn() {
+            match g_sig() {
+              Some(g) if g.is_zh() => "简体中文"
+              _ => "English"
+            }
+          },
+          icon="globe",
+        )
+        let _ = mobile_ui::ValueRow(
+          grp,
+          title=fn() { "已玩时长" },
+          value=fn() {
+            let _ = model.state_rev.get()
+            match g_sig() {
+              Some(g) if g.playable => {
+                let secs = model.state.get().prefs_for(g.slug).total_secs
+                if secs > 0 { gp_core::format_playtime(secs).replace("已玩 ", "") } else { "尚未游玩" }
+              }
+              _ => "外部链接"
+            }
+          },
+          icon="clock",
+        )
+      })
+      page.show(fn() {
+        match g_sig() { Some(g) => g.playable, None => false }
+      }, fn(sav : view::View) -> Unit {
+        let _ = mobile_ui::WellGroup(sav, label="存档与缓存", children=fn(grp : view::View) -> Unit {
+          let _ = mobile_ui::ListRow(grp, title=fn() { "复制存档" }, icon="copy", on_press=fn() {
+            let _ = worker.send(Cmd::LoadSaveForExport(slug))
           })
-
-          // Unified top-right language badge on cover artwork
-          art.box(fn(lb : view::View) {
-            lb.over(true, edges=(None, Some(10.0), Some(10.0), None))
-              .padding((7.0, 2.0, 7.0, 2.0)).radius(5.0)
-              .ground(fn() {
-                match g_sig() {
-                  Some(g) if g.is_zh() => col_zh_bg
-                  _ => col_en_bg
-                }
-              })
-              .edge((1.0, 0x3D6B4AFFL))
-              .words(fn() {
-                match g_sig() {
-                  Some(g) if g.is_zh() => "中文"
-                  _ => "EN"
-                }
-              }, look=look_at(11.0, weight=600, line=14.0))
-              .words_centered(true).words_middle(true)
-              .ink(fn() {
-                match g_sig() {
-                  Some(g) if g.is_zh() => col_zh_ink
-                  _ => col_en_ink
-                }
-              })
+          let _ = mobile_ui::ListRow(grp, title=fn() { "导入存档" }, icon="download", on_press=fn() {
+            match ui::clipboard_read() {
+              Some(r) => {
+                model.pending_clip = Some((r, slug, false))
+                model.show_toast("正在读取剪贴板...")
+              }
+              None => model.show_toast("当前环境不支持读取剪贴板")
+            }
+          })
+          grp.show(fn() { model.is_installed(slug) }, fn(clr : view::View) -> Unit {
+            let _ = mobile_ui::ListRow(clr, title=fn() { "清理缓存" }, icon="eraser", on_press=fn() {
+              let _ = worker.send(Cmd::UninstallGame(slug))
+            })
           })
         })
-
-        // Details & primary CTA
-        layout.box(fn(info : view::View) {
-          info.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
-            .padding((18.0, 15.0, 18.0, 15.0))
-            .gap(10.0)
-            .lies_along(view::Lies::Between)
-
-          info.box(fn(txt_blk : view::View) {
-            txt_blk.gap(5.0)
-            txt_blk.box(fn(tt : view::View) {
-              tt.row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between).gap(8.0)
-              tt.box(fn(name_b : view::View) {
-                name_b.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
-                  .words(fn() {
-                    match g_sig() {
-                      Some(g) => g.display_title()
-                      None => ""
-                    }
-                  }, look=look_at(21.0, weight=700, line=26.0, max_lines=1))
-                  .ink(col_ink)
-              })
-              tt.box(fn(hstar : view::View) {
-                hstar.rigid().width(30.0).height(30.0).radius(7.0)
-                  .ground(col_surface).edge((1.0, col_border))
-                  .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
-                  .says(Some(view::said(view::Role::Button, label="收藏推荐游戏")))
-                  .on_press(fn() {
-                    match g_sig() {
-                      Some(g) => toggle_fav(model, worker, g.slug)
-                      None => ()
-                    }
-                  })
-                icon_box(hstar, model, fn() {
-                  let _ = model.state_rev.get()
-                  match g_sig() {
-                    Some(g) if model.state.get().is_fav(g.slug) => "ui_star_on.png"
-                    _ => "ui_star_off.png"
-                  }
-                }, 15.0)
-              })
-            })
-            txt_blk.show(fn() {
-              match g_sig() { Some(g) => g.subtitle() != "", None => false }
-            }, fn(sub : view::View) {
-              sub.words(fn() {
-                match g_sig() { Some(g) => g.subtitle(), None => "" }
-              }, look=look_at(12.0, weight=500, line=16.0, max_lines=1))
-                .ink(col_muted)
-            })
-            txt_blk.box(fn(desc : view::View) {
-              desc.words(fn() {
-                match g_sig() {
-                  Some(g) => g.note
-                  None => ""
-                }
-              }, look=look_at(13.0, weight=400, line=19.0, wrap=true, max_lines=2))
-                .ink(col_ink_2)
-            })
-            txt_blk.show(fn() {
-              is_wide() && match g_sig() { Some(g) => g.about != "", None => false }
-            }, fn(abt : view::View) {
-              abt.padding((0.0, 2.0, 0.0, 0.0))
-                .words(fn() {
-                  match g_sig() { Some(g) => "节奏 · " + g.about, None => "" }
-                }, look=look_at(12.0, weight=400, line=17.0, max_lines=2))
-                .ink(col_muted)
-            })
-          })
-
-          info.box(fn(bot : view::View) {
-            let meta_view = fn(parent : view::View) {
-              parent.box(fn(meta : view::View) {
-                meta.row(true).align_items(view::Along::Middle).gap(6.0)
-                  .shrink(1.0).min_width(0.0)
-                meta.box(fn(st_lbl : view::View) {
-                  st_lbl.rigid().words(fn() {
-                    match g_sig() {
-                      Some(g) => {
-                        let secs = model.state.get().prefs_for(g.slug).total_secs
-                        if secs > 0 {
-                          "\{g.kind.label()} · \{gp_core::format_playtime(secs)}"
-                        } else if g.size_kb > 0 {
-                          "\{g.kind.label()} · \{g.size_label()}"
-                        } else {
-                          g.kind.label()
-                        }
-                      }
-                      None => ""
-                    }
-                  }, look=look_at(12.0, weight=500, line=16.0, tabular=true, max_lines=1))
-                    .ink(fn() {
-                      match g_sig() {
-                        Some(g) if model.state.get().prefs_for(g.slug).total_secs > 0 => col_ink_2
-                        _ => col_muted
-                      }
-                    })
-                })
-              })
-            }
-            let cta_label = fn() {
-              match g_sig() {
-                Some(g) => {
-                  let last = model.state.get().last_slug()
-                  if last == g.slug || model.state.get().prefs_for(g.slug).total_secs > 0 {
-                    "继续游玩"
-                  } else {
-                    "开始游玩"
-                  }
-                }
-                None => "开始游玩"
-              }
-            }
-            let cta_press = fn() {
-              match g_sig() {
-                Some(g) => on_launch(g)
-                None => ()
-              }
-            }
-            bot.show(is_wide, fn(drow : view::View) {
-              drow.rigid().row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between).gap(12.0)
-              meta_view(drow)
-              primary_cta(drow, cta_label, cta_press, height=38.0)
-            })
-            bot.show(fn() { !is_wide() }, fn(mrow : view::View) {
-              mrow.rigid().gap(10.0)
-              meta_view(mrow)
-              mrow.box(fn(cw : view::View) {
-                cw.rigid().row(true)
-                primary_cta(cw, cta_label, cta_press, fill_w=true, height=38.0)
-              })
-            })
+        let _ = mobile_ui::Gap(sav, step=mobile_tokens::Spacing::Sm)
+        let _ = mobile_ui::WellGroup(sav, label="危险操作", children=fn(grp : view::View) -> Unit {
+          let _ = mobile_ui::DestructiveRow(grp, title=fn() { "重置存档" }, icon="trash", on_press=fn() {
+            model.dialog_host.show(
+              title="重置存档",
+              message="确定要清空该游戏的本地存档吗？此操作无法撤销。",
+              actions=[
+                mobile_ui::DialogAction::new("清空存档", destructive=true, on_press=fn() {
+                  let _ = worker.send(Cmd::ResetSave(slug))
+                }),
+              ],
+              cancel_label="取消",
+            )
           })
         })
       })
     },
   )
-}
 
-fn build_filter_bar(parent : view::View, model : AppModel) -> Unit {
-  let is_mobile = fn() { model.win_w.get() < 640.0 }
-  // Desktop: single crisp horizontal row
-  parent.show(fn() { !is_mobile() }, fn(drow : view::View) {
-    drow.rigid().row(true).align_items(view::Along::Middle).gap(6.0)
-    action_pill(drow, fn() { "全部" }, fn() { model.tier_filter.get() == -1 }, fn() { model.tier_filter.set(-1) })
-    action_pill(drow, fn() { "夯" }, fn() { model.tier_filter.get() == 0 }, fn() { model.tier_filter.set(0) })
-    action_pill(drow, fn() { "顶级" }, fn() { model.tier_filter.get() == 1 }, fn() { model.tier_filter.set(1) })
-    action_pill(drow, fn() { "人上人" }, fn() { model.tier_filter.get() == 2 }, fn() { model.tier_filter.set(2) })
-    action_pill(drow, fn() { "NPC" }, fn() { model.tier_filter.get() == 3 }, fn() { model.tier_filter.set(3) })
-    action_pill(drow, fn() { "拉完了" }, fn() { model.tier_filter.get() == 4 }, fn() { model.tier_filter.set(4) })
-    drow.box(fn(dv : view::View) { dv.rigid().width(1.0).height(18.0).ground(col_divider) })
-    action_pill(drow, fn() { "增量" }, fn() { model.kind_filter.get() == 1 }, fn() {
-      model.kind_filter.set(if model.kind_filter.get() == 1 { 0 } else { 1 })
-    })
-    action_pill(drow, fn() { "放置" }, fn() { model.kind_filter.get() == 2 }, fn() {
-      model.kind_filter.set(if model.kind_filter.get() == 2 { 0 } else { 2 })
-    })
-    drow.box(fn(dv2 : view::View) { dv2.rigid().width(1.0).height(18.0).ground(col_divider) })
-    action_pill(drow, fn() { "中文" }, fn() { model.zh_only.get() }, fn() {
-      model.zh_only.toggle()
+  let _ = mobile_ui::EasingEdge(v, top=false, height=0.0, reach=tail, past=fn() { mobile_ui::scroll_past_foot(sc) })
+  let _ = mobile_ui::FootBar(v, children=fn(f : view::View) -> Unit {
+    let _ = f.box(fn(b : view::View) -> Unit {
+      let _ = mobile_ui::gives_way(b)
+      let _ = mobile_ui::Button(
+        b,
+        label=fn() {
+          let _ = model.state_rev.get()
+          match g_sig() {
+            Some(g) if g.playable && model.state.get().prefs_for(g.slug).total_secs > 0 => "继续游玩"
+            Some(g) if g.playable => "开始游玩"
+            _ => "打开商店 / 网页"
+          }
+        },
+        icon="play-filled",
+        fill=true,
+        on_press=fn() {
+          match g_sig() {
+            Some(g) => on_launch(g)
+            None => ()
+          }
+        },
+      )
     })
   })
-  // Mobile: 2 compact fully visible rows with clear group divider
-  parent.show(is_mobile, fn(mblk : view::View) {
-    mblk.rigid().gap(7.0)
-    mblk.box(fn(r1 : view::View) {
-      r1.rigid().row(true).align_items(view::Along::Middle).gap(6.0)
-      action_pill(r1, fn() { "全部" }, fn() { model.tier_filter.get() == -1 }, fn() { model.tier_filter.set(-1) }, pad_x=9.0, pad_y=5.0)
-      action_pill(r1, fn() { "夯" }, fn() { model.tier_filter.get() == 0 }, fn() { model.tier_filter.set(0) }, pad_x=9.0, pad_y=5.0)
-      action_pill(r1, fn() { "顶级" }, fn() { model.tier_filter.get() == 1 }, fn() { model.tier_filter.set(1) }, pad_x=9.0, pad_y=5.0)
-      action_pill(r1, fn() { "人上人" }, fn() { model.tier_filter.get() == 2 }, fn() { model.tier_filter.set(2) }, pad_x=9.0, pad_y=5.0)
-      action_pill(r1, fn() { "NPC" }, fn() { model.tier_filter.get() == 3 }, fn() { model.tier_filter.set(3) }, pad_x=9.0, pad_y=5.0)
-      action_pill(r1, fn() { "拉完了" }, fn() { model.tier_filter.get() == 4 }, fn() { model.tier_filter.set(4) }, pad_x=9.0, pad_y=5.0)
-    })
-    mblk.box(fn(r2 : view::View) {
-      r2.rigid().row(true).align_items(view::Along::Middle).gap(6.0)
-      action_pill(r2, fn() { "增量" }, fn() { model.kind_filter.get() == 1 }, fn() {
-        model.kind_filter.set(if model.kind_filter.get() == 1 { 0 } else { 1 })
-      }, pad_x=10.0, pad_y=4.5)
-      action_pill(r2, fn() { "放置" }, fn() { model.kind_filter.get() == 2 }, fn() {
-        model.kind_filter.set(if model.kind_filter.get() == 2 { 0 } else { 2 })
-      }, pad_x=10.0, pad_y=4.5)
-      r2.box(fn(dv : view::View) { dv.rigid().width(1.0).height(16.0).ground(col_divider) })
-      action_pill(r2, fn() { "中文" }, fn() { model.zh_only.get() }, fn() {
-        model.zh_only.toggle()
-      }, pad_x=10.0, pad_y=4.5)
-    })
-  })
-}
-
-fn build_game_card(
-  parent : view::View,
-  model : AppModel,
-  worker : ui::Worker[Cmd, Ev],
-  g : gp_core::GameEntry,
-  compact : Bool,
-) -> Unit {
-  let slug = g.slug
-  let img_h = if compact { 88.0 } else { 114.0 }
-  parent.box(fn(card : view::View) {
-    card.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
-      .radius(11.0)
-      .ground(col_card)
-      .edge((1.0, col_border))
-      .clips(true)
-      .on_press(fn() { model.detail_slug.set(slug) })
-
-    // Top cover image with crisp floating tier & lang badges
-    card.box(fn(art : view::View) {
-      art.rigid().height(img_h).clips(true).ground(0x0B0E14FFL)
-        .image(fn() { model.thumb_src(g) })
-        .image_covers(true)
-
-      art.box(fn(tl : view::View) {
-        tl.over(true, edges=(Some(6.0), Some(6.0), None, None))
-        tier_chip(tl, g.tier, compact=true)
-      })
-      if g.playable {
-        art.box(fn(tr : view::View) {
-          tr.over(true, edges=(None, Some(6.0), Some(6.0), None))
-          lang_chip(tr, g.is_zh(), compact=true)
-        })
-      } else {
-        art.box(fn(tr : view::View) {
-          tr.over(true, edges=(None, Some(6.0), Some(6.0), None))
-            .padding((5.0, 2.0, 5.0, 2.0)).radius(5.0)
-            .ground(col_badge_dark)
-            .words("外链", look=look_at(10.0, weight=600, line=13.0))
-            .words_centered(true).words_middle(true)
-            .ink(col_muted)
-        })
+  let _ = mobile_ui::NavBar(
+    v,
+    title=fn() {
+      match g_sig() {
+        Some(g) => g.display_title()
+        None => slug
       }
-
-      // Subtle recency badge bottom-left in filtered/grid views when this is the last played game
-      art.show(fn() {
+    },
+    subtitle=fn() {
+      match g_sig() {
+        Some(g) => g.subtitle()
+        None => ""
+      }
+    },
+    mode=mobile_ui::TitleMode::Large,
+    scrolled=fn() { sc.drawn_now() },
+    scroll=fn() { Some(sc) },
+    room~,
+    leading=fn(l : view::View) -> Unit {
+      let _ = mobile_ui::IconButton(l, icon="chevron-left", label="返回", on_press=fn() {
+        let _ = model.nav_stack.pop()
+      })
+    },
+    trailing=fn(tr : view::View) -> Unit {
+      tr.switch_by(fn() {
         let _ = model.state_rev.get()
-        model.state.get().last_slug() == slug
-      }, fn(rb : view::View) {
-        rb.over(true, edges=(Some(6.0), None, None, Some(6.0)))
-          .padding((6.0, 2.0, 6.0, 2.0)).radius(4.5)
-          .ground(col_badge_dark)
-          .words("上次玩到", look=look_at(9.5, weight=600, line=12.5))
-          .words_centered(true).words_middle(true)
-          .ink(col_accent)
+        model.state.get().is_fav(slug)
+      }, fn(slot : view::View, is_f : Bool) -> Unit {
+        let _ = mobile_ui::IconButton(
+          slot,
+          icon=if is_f { "star-filled" } else { "star" },
+          label=if is_f { "取消收藏" } else { "收藏" },
+          on_press=fn() { toggle_fav(model, worker, slug) },
+        )
       })
-    })
-
-    // Body copy
-    card.box(fn(body : view::View) {
-      body.padding((10.0, 9.0, 10.0, 9.0)).gap(4.0).grow(1.0).lies_along(view::Lies::Between)
-
-      body.box(fn(top : view::View) {
-        top.gap(2.0)
-        top.box(fn(title : view::View) {
-          title.words(g.display_title(), look=look_at(13.5, weight=700, line=18.0, max_lines=1))
-            .ink(col_ink)
-        })
-        let sub = g.subtitle()
-        if sub != "" {
-          top.box(fn(sb : view::View) {
-            sb.words(sub, look=look_at(10.5, weight=400, line=14.0, max_lines=1))
-              .ink(col_muted)
-          })
-        }
-        top.box(fn(note : view::View) {
-          note.padding((0.0, 2.0, 0.0, 0.0))
-            .words(g.note, look=look_at(11.5, weight=400, line=16.0, wrap=true, max_lines=2))
-            .ink(col_ink_2)
-        })
-      })
-
-      // Footer row
-      body.box(fn(foot : view::View) {
-        foot.rigid().row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between)
-          .padding((0.0, 6.0, 0.0, 0.0))
-        foot.box(fn(meta : view::View) {
-          meta.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
-          meta.words(fn() {
-            if !g.playable {
-              g.kind.label()
-            } else {
-              let secs = model.state.get().prefs_for(slug).total_secs
-              if secs > 0 {
-                "\{g.kind.label()} · \{gp_core::format_playtime(secs)}"
-              } else {
-                g.kind.label()
-              }
-            }
-          }, look=look_at(10.5, weight=600, line=13.0, tabular=true, max_lines=1))
-            .ink(fn() {
-              if !g.playable {
-                kind_ink(kind_index(g.kind))
-              } else if model.state.get().prefs_for(slug).total_secs > 0 {
-                col_ink_2
-              } else {
-                kind_ink(kind_index(g.kind))
-              }
-            })
-        })
-        foot.box(fn(star : view::View) {
-          star.rigid().width(32.0).height(28.0).radius(7.0)
-            .ground(col_surface).edge((1.0, col_border))
-            .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
-            .says(Some(view::said(view::Role::Button, label="收藏游戏")))
-            .on_press(fn() { toggle_fav(model, worker, slug) })
-          icon_box(star, model, fn() {
-            let _ = model.state_rev.get()
-            if model.state.get().is_fav(slug) { "ui_star_on.png" } else { "ui_star_off.png" }
-          }, 15.0)
-        })
-      })
-    })
-  })
+    },
+  )
 }
 
-fn build_detail_modal(
-  parent : view::View,
-  model : AppModel,
-  worker : ui::Worker[Cmd, Ev],
-  on_launch : (gp_core::GameEntry) -> Unit,
-) -> Unit {
-  let is_mobile = fn() { model.win_w.get() < 640.0 }
-  parent.show(fn() { model.detail_slug.get() != "" }, fn(scrim : view::View) {
-    let g_sig = fn() { gp_core::find_game_by_slug(model.games.get(), model.detail_slug.get()) }
-    scrim.over(true, edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
-      .modal(true)
-      .ground(col_scrim)
-      .lies_along(fn() { if is_mobile() { view::Lies::End } else { view::Lies::Middle } })
-      .align_items(view::Along::Middle)
-      .padding(fn() {
-        if is_mobile() {
-          (0.0, 40.0, 0.0, 0.0)
-        } else {
-          (16.0, 24.0, 16.0, 24.0)
-        }
-      })
-      .takes_back(fn() {
-        model.confirm_reset.set(false)
-        model.detail_slug.set("")
-      })
-      .on_press(fn() {
-        model.confirm_reset.set(false)
-        model.detail_slug.set("")
-      })
-
-    scrim.box(fn(modal : view::View) {
-      let max_w = fn() {
-        if is_mobile() {
-          model.win_w.get()
-        } else {
-          let w = model.win_w.get() - 32.0
-          if w > 480.0 { 480.0 } else if w < 300.0 { 300.0 } else { w }
-        }
-      }
-      modal.rigid().width(fn() { Some(max_w()) })
-        .corners(fn() {
-          if is_mobile() {
-            Some((18.0, 18.0, 0.0, 0.0))
-          } else {
-            Some((14.0, 14.0, 14.0, 14.0))
-          }
-        })
-        .ground(col_card).edge((1.0, col_border_hi)).clips(true)
-        .on_press(fn() { () }) // absorb tap inside modal
-
-      // Slim dedicated drag handle strip on mobile + inset rounded cover artwork (zero overlap, zero flat seam)
-      modal.show(is_mobile, fn(hstrip : view::View) {
-        hstrip.rigid().height(16.0).ground(col_card)
-          .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
-        hstrip.box(fn(bar : view::View) {
-          bar.rigid().width(36.0).height(4.0).radius(2.0).ground(col_border_hi)
-        })
-      })
-
-      modal.box(fn(art_wrap : view::View) {
-        art_wrap.rigid().padding((10.0, 0.0, 10.0, 0.0))
-        art_wrap.box(fn(art : view::View) {
-          art.rigid().height(166.0).radius(10.0).clips(true).ground(0x0A0C10FFL)
-            .image(fn() {
-              match g_sig() {
-                Some(g) => model.thumb_src(g)
-                None => None
-              }
-            })
-            .image_covers(true)
-
-          art.box(fn(top_bar : view::View) {
-            top_bar.over(true, edges=(Some(10.0), Some(10.0), Some(10.0), None))
-              .height(30.0).row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between)
-
-            top_bar.box(fn(tl : view::View) {
-              tl.rigid().height(28.0).padding((10.0, 0.0, 10.0, 0.0)).radius(6.0)
-                .ground(fn() {
-                  match g_sig() { Some(g) => tier_bg(g.tier), None => col_raised }
-                })
-                .words(fn() {
-                  match g_sig() { Some(g) => gp_core::tier_label(g.tier), None => "" }
-                }, look=look_at(11.5, weight=700, line=14.0))
-                .words_centered(true).words_middle(true)
-                .ink(fn() {
-                  match g_sig() { Some(g) => tier_ink(g.tier), None => col_ink }
-                })
-            })
-
-            top_bar.box(fn(cls : view::View) {
-              cls.rigid().width(30.0).height(30.0).radius(15.0)
-                .ground(0x181C24F2L).edge((1.0, 0xFFFFFF78L))
-                .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
-                .says(Some(view::said(view::Role::Button, label="关闭详情")))
-                .on_press(fn() {
-                  model.confirm_reset.set(false)
-                  model.detail_slug.set("")
-                })
-              icon_box(cls, model, fn() { "ui_close.png" }, 13.0)
-            })
-          })
-        })
-      })
-
-      modal.box(fn(body : view::View) {
-        body.padding(fn() {
-          let b = ui::system_bars()
-          if is_mobile() {
-            (18.0 + b.left, 16.0, 18.0 + b.right, b.bottom + 34.0)
-          } else {
-            (20.0, 18.0, 20.0, 20.0)
-          }
-        }).gap(12.0)
-
-        // Meta row: kind + language + size + playtime
-        body.box(fn(badges : view::View) {
-          badges.rigid().row(true).align_items(view::Along::Middle).gap(6.0)
-          badges.box(fn(kb : view::View) {
-            kb.rigid().padding((8.0, 3.0, 8.0, 3.0)).radius(5.0).ground(col_chip)
-              .words(fn() {
-                match g_sig() { Some(g) => g.kind.label(), None => "" }
-              }, look=look_at(11.5, weight=600, line=14.0))
-              .words_centered(true).words_middle(true)
-              .ink(col_ink_2)
-          })
-          badges.box(fn(lb : view::View) {
-            lb.rigid().padding((8.0, 3.0, 8.0, 3.0)).radius(5.0)
-              .ground(fn() {
-                match g_sig() {
-                  Some(g) if g.playable && g.is_zh() => col_zh_bg
-                  _ => col_en_bg
-                }
-              })
-              .words(fn() {
-                match g_sig() {
-                  Some(g) if !g.playable => "外链"
-                  Some(g) if g.is_zh() => "中文"
-                  _ => "EN"
-                }
-              }, look=look_at(11.5, weight=600, line=14.0))
-              .words_centered(true).words_middle(true)
-              .ink(fn() {
-                match g_sig() {
-                  Some(g) if g.playable && g.is_zh() => col_zh_ink
-                  _ => col_en_ink
-                }
-              })
-          })
-          badges.box(fn(sz : view::View) {
-            sz.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
-              .row(true).align_items(view::Along::Middle)
-            sz.box(fn(st_b : view::View) {
-              st_b.rigid().words(fn() {
-                match g_sig() {
-                  Some(g) if g.playable => {
-                    let secs = model.state.get().prefs_for(g.slug).total_secs
-                    if secs > 0 {
-                      gp_core::format_playtime(secs)
-                    } else {
-                      "尚未游玩"
-                    }
-                  }
-                  _ => ""
-                }
-              }, look=look_at(11.5, weight=500, line=14.0, tabular=true, max_lines=1))
-                .ink(fn() {
-                  match g_sig() {
-                    Some(g) if g.playable && model.state.get().prefs_for(g.slug).total_secs > 0 => col_ink_2
-                    _ => col_muted
-                  }
-                })
-            })
-          })
-        })
-
-        // Title + subtitle
-        body.box(fn(tt : view::View) {
-          tt.gap(2.0)
-          tt.box(fn(t1 : view::View) {
-            t1.words(fn() {
-              match g_sig() { Some(g) => g.display_title(), None => "" }
-            }, look=look_at(21.0, weight=700, line=27.0, wrap=true))
-              .ink(col_ink)
-          })
-          tt.show(fn() {
-            match g_sig() { Some(g) => g.subtitle() != "", None => false }
-          }, fn(t2 : view::View) {
-            t2.words(fn() {
-              match g_sig() { Some(g) => g.subtitle(), None => "" }
-            }, look=look_at(12.5, weight=500, line=17.0))
-              .ink(col_muted)
-          })
-        })
-
-        // Note & plain pacing metadata (no input-like bordered box)
-        body.box(fn(copy : view::View) {
-          copy.gap(6.0)
-          copy.box(fn(n1 : view::View) {
-            n1.words(fn() {
-              match g_sig() { Some(g) => g.note, None => "" }
-            }, look=look_at(13.0, weight=400, line=19.0, wrap=true))
-              .ink(col_ink_2)
-          })
-          copy.show(fn() {
-            match g_sig() { Some(g) => g.about != "", None => false }
-          }, fn(pace : view::View) {
-            pace.rigid().row(true).align_items(view::Along::Start).gap(7.0)
-            pace.box(fn(ptag : view::View) {
-              ptag.rigid().padding((6.0, 2.0, 6.0, 2.0)).radius(4.0).ground(col_chip)
-                .words("玩法", look=look_at(10.5, weight=600, line=13.5))
-                .words_centered(true).words_middle(true)
-                .ink(col_ink_2)
-            })
-            pace.box(fn(ptxt : view::View) {
-              ptxt.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
-                .words(fn() {
-                  match g_sig() { Some(g) => g.about, None => "" }
-                }, look=look_at(12.0, weight=400, line=17.5, wrap=true))
-                .ink(col_muted)
-            })
-          })
-        })
-
-        // Primary CTA + Favorite button with matching star icon
-        body.box(fn(cta_row : view::View) {
-          cta_row.rigid().row(true).gap(8.0).align_items(view::Along::Middle)
-          primary_cta(
-            cta_row,
-            fn() {
-              match g_sig() {
-                Some(g) if g.playable => {
-                  if model.state.get().prefs_for(g.slug).total_secs > 0 { "继续游玩" } else { "开始游玩" }
-                }
-                _ => "打开商店 / 网页"
-              }
-            },
-            fn() {
-              match g_sig() {
-                Some(g) => {
-                  if g.playable {
-                    on_launch(g)
-                  } else if g.url != "" {
-                    let _ = hostapi::open_url(g.url)
-                  }
-                }
-                None => ()
-              }
-            },
-            fill_w=true,
-            height=42.0,
-          )
-          cta_row.box(fn(fav_btn : view::View) {
-            fav_btn.rigid().row(true).height(42.0).padding((14.0, 0.0, 16.0, 0.0)).radius(8.0).gap(6.0)
-              .ground(col_raised).edge((1.0, col_border_hi))
-              .lies_along(view::Lies::Middle).align_items(view::Along::Middle)
-              .on_press(fn() {
-                match g_sig() {
-                  Some(g) => toggle_fav(model, worker, g.slug)
-                  None => ()
-                }
-              })
-            icon_box(fav_btn, model, fn() {
-              let _ = model.state_rev.get()
-              match g_sig() {
-                Some(g) if model.state.get().is_fav(g.slug) => "ui_star_on.png"
-                _ => "ui_star_off.png"
-              }
-            }, 15.0)
-            fav_btn.box(fn(ft : view::View) {
-              ft.words(fn() {
-                let _ = model.state_rev.get()
-                match g_sig() {
-                  Some(g) if model.state.get().is_fav(g.slug) => "已收藏"
-                  _ => "收藏"
-                }
-              }, look=look_at(12.5, weight=600, line=16.0))
-                .words_middle(true)
-                .ink(col_ink)
-            })
-          })
-        })
-
-        // Save management (safe copy/import grouped; compact destructive reset below hairline divider)
-        body.show(fn() {
-          match g_sig() { Some(g) => g.playable, None => false }
-        }, fn(sav_blk : view::View) {
-          sav_blk.gap(10.0)
-          sav_blk.box(fn(sav_row : view::View) {
-            sav_row.rigid().row(true).gap(8.0)
-            secondary_btn(sav_row, fn() { "复制存档" }, fn() {
-              match g_sig() {
-                Some(g) => worker.send(Cmd::LoadSaveForExport(g.slug))
-                None => ()
-              }
-            }, height=36.0, pad_x=10.0, fill_w=true)
-            secondary_btn(sav_row, fn() { "导入存档" }, fn() {
-              match g_sig() {
-                Some(g) => {
-                  match ui::clipboard_read() {
-                    Some(r) => {
-                      model.pending_clip = Some((r, g.slug, false))
-                      model.show_toast("正在读取剪贴板...")
-                    }
-                    None => model.show_toast("当前环境不支持读取剪贴板")
-                  }
-                }
-                None => ()
-              }
-            }, height=36.0, pad_x=10.0, fill_w=true)
-          })
-          sav_blk.box(fn(sep : view::View) {
-            sep.rigid().height(1.0).ground(col_border)
-          })
-          sav_blk.box(fn(util_blk : view::View) {
-            util_blk.rigid().gap(8.0)
-            util_blk.box(fn(dl : view::View) {
-              dl.words(fn() {
-                match g_sig() {
-                  Some(g) if model.is_installed(g.slug) => "清理缓存不影响存档；重置存档需二次确认"
-                  _ => "本机独立存档自动保存"
-                }
-              }, look=look_at(11.0, weight=400, line=14.5, max_lines=1)).ink(col_muted)
-            })
-            util_blk.box(fn(btns : view::View) {
-              btns.rigid().row(true).align_items(view::Along::Middle).gap(8.0)
-              btns.show(fn() {
-                match g_sig() {
-                  Some(g) => model.is_installed(g.slug)
-                  None => false
-                }
-              }, fn(ub : view::View) {
-                ub.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0).row(true)
-                secondary_btn(
-                  ub,
-                  fn() { "清理缓存" },
-                  fn() {
-                    match g_sig() {
-                      Some(g) => {
-                        let _ = worker.send(Cmd::UninstallGame(g.slug))
-                      }
-                      None => ()
-                    }
-                  },
-                  fill_w=true,
-                  height=36.0,
-                  pad_x=10.0,
-                )
-              })
-              secondary_btn(
-                btns,
-                fn() { if model.confirm_reset.get() { "再次点击确认清空" } else { "重置存档" } },
-                fn() {
-                  match g_sig() {
-                    Some(g) => {
-                      if model.confirm_reset.get() {
-                        model.confirm_reset.set(false)
-                        let _ = worker.send(Cmd::ResetSave(g.slug))
-                      } else {
-                        model.confirm_reset.set(true)
-                      }
-                    }
-                    None => ()
-                  }
-                },
-                danger=true,
-                fill_w=true,
-                height=36.0,
-                pad_x=10.0,
-              )
-            })
-          })
-        })
-      })
-    })
-  })
-}
-
+#render_thread
 pub fn build_library_view(
   parent : view::View,
   model : AppModel,
   worker : ui::Worker[Cmd, Ev],
   on_launch : (gp_core::GameEntry) -> Unit,
 ) -> Unit {
-  parent.box(fn(screen : view::View) {
-    screen.fill().ground(col_ground)
-    let _ = ui::scroll_box(screen, fn(content : view::View) {
-      content
-        .padding(fn() {
-          let b = ui::system_bars()
-          let w = model.win_w.get()
-          let px = if w >= 640.0 { 24.0 } else { 14.0 }
-          let top = b.top + 12.0
-          let bot = b.bottom + 28.0
-          (px + b.left, top, px + b.right, bot)
-        })
-        .gap(14.0)
+  let tabs = [
+    mobile_ui::TabItem::new("可玩", icon="play"),
+    mobile_ui::TabItem::new("全榜", icon="layers"),
+    mobile_ui::TabItem::new("收藏", icon="star"),
+  ]
+  let _ = mobile_ui::NavStack(
+    parent,
+    nav=model.nav_stack,
+    root=fn(home : view::View) -> Unit {
+      let _ = mobile_ui::screen(home)
+      let _ = mobile_ui::MobileShell(
+        home,
+        tabs~,
+        selected=fn() { model.tab.get() },
+        on_select=fn(i) { model.tab.set(i) },
+        presence=model.sheet_presence,
+        page=fn(col : view::View, _tab_idx : Int) -> Unit {
+          let _ = mobile_ui::Gap(col, step=mobile_tokens::Spacing::X6l)
+          let _ = mobile_ui::Gap(col, step=mobile_tokens::Spacing::Md)
 
-      build_masthead(content, model, worker)
-      build_search_bar(content, model)
-      build_update_banner(content, model)
-      build_spotlight(content, model, worker, on_launch)
-      build_filter_bar(content, model)
+          // Collapsible search field
+          col.show(fn() { model.search_open.get() }, fn(sb : view::View) -> Unit {
+            let _ = mobile_ui::PageInset(sb, side=mobile_ui::InsetSide::WellInset, children=fn(d : view::View) -> Unit {
+              let _ = mobile_ui::SearchField(
+                d,
+                field=model.search_field,
+                placeholder="搜索中英文名、标签或简介...",
+                label="搜索游戏",
+                cancel_label="取消",
+                on_submit=fn(txt) { model.query.set(txt) },
+                on_cancel=fn() {
+                  model.query.set("")
+                  model.search_field.set("")
+                  model.search_open.set(false)
+                },
+              )
+            })
+            let _ = mobile_ui::Gap(sb, step=mobile_tokens::Spacing::Md)
+          })
 
-      // Results summary header (count beside title when filtered; compact clear CTA on far right)
-      content.box(fn(res_hdr : view::View) {
-        res_hdr.rigid().row(true).align_items(view::Along::Middle).lies_along(view::Lies::Between).gap(8.0)
-        res_hdr.box(fn(lt : view::View) {
-          lt.rigid().words(fn() {
-            let total = model.filtered_games().length()
+          build_update_banner(col, model)
+          build_filter_strip(col, model)
+          let _ = mobile_ui::Gap(col, step=mobile_tokens::Spacing::Lg)
+          build_spotlight_card(col, model, on_launch)
+
+          let sec_title = fn() {
             if has_active_filter(model) {
-              "筛选结果 · 共 \{total} 款"
-            } else if !model.playable_only.get() {
+              "筛选结果"
+            } else if model.tab.get() == 1 {
               "130 款完整图鉴"
+            } else if model.tab.get() == 2 {
+              "收藏的游戏"
             } else if spotlight_visible(model) {
               "更多可玩游戏"
             } else {
-              "筛选结果"
+              "可玩游戏"
             }
-          }, look=look_at(14.5, weight=700, line=19.0, tabular=true))
-            .ink(col_ink)
-        })
-        res_hdr.box(fn(rt_grp : view::View) {
-          rt_grp.rigid().row(true).align_items(view::Along::Middle).gap(10.0)
-          rt_grp.show(fn() { has_active_filter(model) }, fn(clr_all : view::View) {
-            clr_all.rigid().height(26.0).padding((9.0, 0.0, 9.0, 0.0)).radius(6.0)
-              .ground(col_surface).edge((1.0, col_border_hi))
-              .on_press(fn() { clear_filters(model) })
-              .words("清除筛选", look=look_at(11.5, weight=600, line=14.5))
-              .words_centered(true).words_middle(true)
-              .ink(col_ink_2)
-          })
-          rt_grp.show(fn() { !has_active_filter(model) }, fn(rt : view::View) {
-            rt.rigid().words(fn() {
-              let total = model.filtered_games().length()
-              if spotlight_visible(model) && total > 1 {
-                "其余 \{total - 1} 款"
-              } else {
-                "共 \{total} 款"
-              }
-            }, look=look_at(12.0, weight=500, line=15.0, tabular=true))
-              .ink(col_muted)
-          })
-        })
-      })
-
-      // Responsive card grid (excludes spotlight game while spotlight card is visible)
-      let rows_sig = fn() {
-        let cols = grid_cols(model.win_w.get())
-        let list = model.filtered_games()
-        let show_spot = spotlight_visible(model)
-        let spot_slug = if show_spot {
-          match gp_core::pick_spotlight(model.games.get(), model.state.get().last_slug(), model.installed_slugs.get()) {
-            Some(g) => g.slug
-            None => ""
           }
-        } else {
-          ""
-        }
-        let filtered : Array[gp_core::GameEntry] = []
-        for g in list {
-          if spot_slug == "" || g.slug != spot_slug {
-            filtered.push(g)
-          }
-        }
-        chunk_games(filtered, cols)
-      }
-      content.box(fn(grid : view::View) {
-        grid.gap(fn() { if model.win_w.get() >= 640.0 { 14.0 } else { 10.0 } })
-        grid.each_of(
-          rows_sig,
-          fn(row_v : view::View, items : Array[gp_core::GameEntry]) -> Unit {
-            let cols = grid_cols(model.win_w.get())
-            let compact = cols <= 2
-            let gap = if cols >= 3 { 14.0 } else { 10.0 }
-            row_v.rigid().row(true).gap(gap)
-            for g in items {
-              build_game_card(row_v, model, worker, g, compact)
-            }
-            let mut pad = items.length()
-            while pad < cols {
-              row_v.box(fn(sp : view::View) {
-                sp.grow(1.0).shrink(1.0).basis(0.0).min_width(0.0)
-              })
-              pad += 1
-            }
-          },
-        )
-      })
-
-      // Empty state (loading state while booting, single clear CTA once booted)
-      content.show(fn() { model.filtered_games().length() == 0 }, fn(emp : view::View) {
-        emp.rigid().padding((20.0, 36.0, 20.0, 36.0)).radius(12.0)
-          .ground(col_surface).edge((1.0, col_border))
-          .align_items(view::Along::Middle).gap(10.0)
-        emp.box(fn(et : view::View) {
-          et.words(fn() {
-            if !model.booted.get() {
-              "正在加载游戏库..."
+          col.switch_by(fn() { has_active_filter(model) }, fn(sh : view::View, filtered : Bool) -> Unit {
+            if filtered {
+              let _ = mobile_ui::SectionHeader(
+                sh,
+                title=sec_title,
+                action=mobile_ui::SectionAction::Link("清除筛选", fn() { clear_filters(model) }),
+              )
             } else {
-              "没有匹配的游戏"
+              let _ = mobile_ui::SectionHeader(
+                sh,
+                title=sec_title,
+                action=mobile_ui::SectionAction::Counter(fn() {
+                  let total = model.filtered_games().length()
+                  if spotlight_visible(model) && total > 1 {
+                    "其余 \{total - 1} 款"
+                  } else {
+                    "共 \{total} 款"
+                  }
+                }),
+              )
             }
-          }, look=look_at(15.0, weight=600, line=20.0)).ink(col_ink_2)
-        })
-        emp.show(fn() { model.booted.get() }, fn(rb : view::View) {
-          secondary_btn(rb, fn() { "重置筛选条件" }, fn() {
-            clear_filters(model)
           })
-        })
-      })
-    })
-
-    build_detail_modal(screen, model, worker, on_launch)
-  })
+          build_catalog_grid(col, model)
+          let _ = mobile_ui::Gap(col, step=mobile_tokens::Spacing::X2l)
+        },
+      )
+      let _ = mobile_ui::NavBar(
+        home,
+        title=fn() { tab_title(model.tab.get()) },
+        mode=mobile_ui::TitleMode::Large,
+        trailing=fn(tr : view::View) -> Unit {
+          let _ = mobile_ui::IconButton(tr, icon="refresh", label="刷新与检查更新", on_press=fn() {
+            if !model.refreshing.get() {
+              model.refreshing.set(true)
+              let _ = worker.send(Cmd::RefreshCatalog(default_catalog_url))
+              let vc = hostapi::app_version()
+              if vc > 0 {
+                let _ = worker.send(Cmd::CheckUpdate(default_update_feed_url, vc, true))
+              }
+            }
+          })
+          let _ = mobile_ui::IconButton(tr, icon="search", label="搜索游戏", on_press=fn() {
+            let next = !model.search_open.get()
+            model.search_open.set(next)
+            if !next {
+              model.query.set("")
+              model.search_field.set("")
+            }
+          })
+        },
+      )
+    },
+    page=fn(v : view::View, slug : String) -> Unit {
+      build_detail_page(v, slug, model, worker, on_launch)
+    },
+  )
 }

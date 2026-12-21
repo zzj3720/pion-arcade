@@ -1,12 +1,192 @@
-/* Kittens Game mobile touch padding */
+/* Kittens Game — OLED Mobile Tabbed Layout (营火 / 资源 / 日志) */
+:root {
+  --page-background-color: #0b0d10 !important;
+  --button-border-color: rgba(255, 255, 255, 0.22) !important;
+  --text-color: #e8eaed !important;
+}
+
 @media (max-width: 760px) {
-  body {
-    padding-top: 40px !important;
+  html, body {
+    background: #0b0d10 !important;
+    color: #e8eaed !important;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    overflow: hidden !important;
+    height: 100vh !important;
   }
+
+  #getTheApp-link, #motd, #devPanel, .copyright, #footerLinks, .links-block {
+    display: none !important;
+  }
+
   #gamePageContainer {
-    min-width: 720px;
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    min-width: 0 !important;
+    max-width: 100vw !important;
+    height: 100vh !important;
+    overflow: hidden !important;
+    background: #0b0d10 !important;
   }
-  .btnContent {
-    min-height: 32px;
+
+  #topBar {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: auto !important;
+    min-height: 44px !important;
+    min-width: 0 !important;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 56px 8px 12px !important;
+    background: #12151a !important;
+    color: #e8eaed !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+    font-size: 13px !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    z-index: 20 !important;
+  }
+  #topBar > div > span:not(.gameTitle), #topBar a, #devPanelFPS, #fpsCounter, #autosaveTooltip, #saveTooltip {
+    display: none !important;
+  }
+  #topBar .gameTitle {
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    color: #f5f5f5 !important;
+  }
+
+  #game {
+    position: fixed !important;
+    top: calc(46px + env(safe-area-inset-top, 0px)) !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: calc(64px + max(8px, env(safe-area-inset-bottom, 0px))) !important;
+    width: 100vw !important;
+    min-width: 0 !important;
+    max-width: 100vw !important;
+    display: block !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding: 12px 14px 24px 14px !important;
+    white-space: normal !important;
+    background: #0b0d10 !important;
+  }
+
+  #leftColumn, #midColumn, #rightColumn {
+    display: none !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    float: none !important;
+    position: static !important;
+    color: #e8eaed !important;
+  }
+
+  body[data-pa-tab="mid"] #midColumn,
+  body:not([data-pa-tab]) #midColumn {
+    display: block !important;
+  }
+  body[data-pa-tab="left"] #leftColumn {
+    display: block !important;
+  }
+  body[data-pa-tab="right"] #rightColumn {
+    display: block !important;
+  }
+
+  #midColumn .tabInner {
+    border: 1px solid rgba(255, 255, 255, 0.10) !important;
+    border-radius: 16px !important;
+    background: #14171d !important;
+    padding: 14px !important;
+    color: #e8eaed !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+  #midColumn .btnContent {
+    white-space: nowrap !important;
+  }
+  .btn.disabled .btnContent, .btn.disabled {
+    opacity: 0.72 !important;
+    color: #b5bcc8 !important;
+  }
+  .panelContainer .tab-links, #midColumn .tabInner > div:first-child {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    margin-bottom: 10px !important;
+    font-size: 13px !important;
+  }
+
+  .tabsContainer {
+    position: static !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    margin-bottom: 12px !important;
+    height: auto !important;
+  }
+  .tab {
+    color: #9c9c9c !important;
+    background: #16181a !important;
+    border: 1px solid rgba(255, 255, 255, 0.10) !important;
+    border-radius: 999px !important;
+    padding: 6px 14px !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    text-decoration: none !important;
+  }
+  .tab.activeTab {
+    color: #3d9bff !important;
+    background: rgba(61, 155, 255, 0.16) !important;
+    border-color: rgba(61, 155, 255, 0.45) !important;
+  }
+  .tab-links, .tab-links a, .panelContainer a {
+    color: #b7c2d0 !important;
+  }
+
+  .btn, .btn.modern {
+    background: #20252d !important;
+    color: #f5f5f5 !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    border-radius: 12px !important;
+    min-height: 44px !important;
+    max-width: 100% !important;
+    width: auto !important;
+    margin: 4px 4px 4px 0 !important;
+    box-shadow: none !important;
+  }
+  .btn.disabled {
+    opacity: 0.48 !important;
+  }
+  .btnContent, .btnContent span {
+    color: #f5f5f5 !important;
+    font-size: 14px !important;
+    line-height: 1.3 !important;
+    min-height: 42px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 6px 14px !important;
+  }
+  .btn.modern a {
+    color: #f5f5f5 !important;
+    background: #2a303a !important;
+    border-left-color: rgba(255, 255, 255, 0.16) !important;
+  }
+  .res-table, table {
+    width: 100% !important;
+    color: #e8eaed !important;
+  }
+  .res-row .resAmount, .res-row .resource-name {
+    color: #e8eaed !important;
+  }
+  #gameLog, .msg {
+    color: #d0d7e2 !important;
   }
 }

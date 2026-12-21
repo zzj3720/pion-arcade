@@ -1,8 +1,10 @@
-// Render-thread reactive state shared across library, detail sheet, and in-game player views.
+// Render-thread reactive state shared across library, pushed detail page, and in-game player views.
 
 import "collections"
 import "gp_core"
 import "hostapi"
+import "mobile_ui"
+import "nav"
 import "signals"
 import "ui"
 import "view"
@@ -41,13 +43,17 @@ pub struct AppModel {
   pub win_w : signals::Signal[Double]
   pub win_h : signals::Signal[Double]
 
+  // invar-mobile navigation & overlay hosts
+  pub tab : signals::Signal[Int]              // 0 可玩, 1 全榜, 2 收藏
+  pub nav_stack : nav::NavController[String]
+  pub sheet_host : mobile_ui::SheetHost
+  pub sheet_presence : mobile_ui::SheetPresence
+  pub dialog_host : mobile_ui::DialogHost
+  pub toast_host : mobile_ui::ToastHost
+
   // Library filters
-  pub playable_only : signals::Signal[Bool]
-  pub installed_only : signals::Signal[Bool]
   pub tier_filter : signals::Signal[Int]      // -1 all, 0..4
-  pub kind_filter : signals::Signal[Int]      // 0 all, 1 增量, 2 放置, 3 双列
   pub zh_only : signals::Signal[Bool]
-  pub fav_only : signals::Signal[Bool]
   pub search_open : signals::Signal[Bool]
   pub query : signals::Signal[String]
   pub search_field : ui::Field
@@ -67,15 +73,10 @@ pub struct AppModel {
   pub mut boot_args : Option[(String, String, String, String)]
   pub mut boot_sent : Bool
 
-  // Navigation / modals
-  pub detail_slug : signals::Signal[String]
+  // Seamless loading & active gameplay
   pub loading_slug : signals::Signal[String]
   pub playing_slug : signals::Signal[String]
-  pub overlay_open : signals::Signal[Bool]
-  pub confirm_reset : signals::Signal[Bool]
-  pub toast : signals::Signal[String]
-  pub toast_seq : signals::Signal[Int]
-  pub mut toast_until_ms : Double
+  pub toast_msg : signals::Signal[String]
 
   // Active NativeView & session tracking (render-thread only)
   pub mut active_nv : Option[ui::NativeView]
@@ -99,14 +100,16 @@ pub fn AppModel::new() -> AppModel {
     state: signals::signal_by(gp_core::PlatformState::empty(), same=fn(_a, _b) { false }),
     installed_slugs: signals::signal_by(Map::new(), same=fn(_a, _b) { false }),
     thumbs_dir: signals::signal(""),
-    win_w: signals::signal(390.0),
-    win_h: signals::signal(844.0),
-    playable_only: signals::signal(true),
-    installed_only: signals::signal(false),
+    win_w: signals::signal(393.0),
+    win_h: signals::signal(852.0),
+    tab: signals::signal(0),
+    nav_stack: nav::NavController::new("root", ""),
+    sheet_host: mobile_ui::SheetHost::new(),
+    sheet_presence: mobile_ui::SheetPresence::new(),
+    dialog_host: mobile_ui::DialogHost::new(),
+    toast_host: mobile_ui::ToastHost::new(),
     tier_filter: signals::signal(-1),
-    kind_filter: signals::signal(0),
     zh_only: signals::signal(false),
-    fav_only: signals::signal(false),
     search_open: signals::signal(false),
     query: signals::signal(""),
     search_field: ui::Field::new(),
@@ -119,14 +122,9 @@ pub fn AppModel::new() -> AppModel {
     update_dismissed: signals::signal(false),
     boot_args: None,
     boot_sent: false,
-    detail_slug: signals::signal(""),
     loading_slug: signals::signal(""),
     playing_slug: signals::signal(""),
-    overlay_open: signals::signal(false),
-    confirm_reset: signals::signal(false),
-    toast: signals::signal(""),
-    toast_seq: signals::signal(0),
-    toast_until_ms: 0.0,
+    toast_msg: signals::signal(""),
     active_nv: None,
     loading_stage_view: None,
     player_stage_view: None,
@@ -143,9 +141,8 @@ pub fn AppModel::new() -> AppModel {
 }
 
 pub fn AppModel::show_toast(self : AppModel, msg : String) -> Unit {
-  self.toast.set(msg)
-  self.toast_seq.set(self.toast_seq.get() + 1)
-  self.toast_until_ms = hostapi::now() + 2600.0
+  self.toast_msg.set(msg)
+  self.toast_host.show(mobile_ui::ToastKind::Note, msg)
 }
 
 pub fn AppModel::is_installed(self : AppModel, slug : String) -> Bool {
@@ -155,39 +152,57 @@ pub fn AppModel::is_installed(self : AppModel, slug : String) -> Bool {
   }
 }
 
-pub fn AppModel::installed_count(self : AppModel) -> Int {
-  self.installed_slugs.get().length()
-}
-
-pub fn AppModel::thumb_src(self : AppModel, g : gp_core::GameEntry) -> Option[(String, String, Int)] {
+pub fn AppModel::thumb_path(self : AppModel, g : gp_core::GameEntry) -> String {
   let dir = self.thumbs_dir.get()
   if dir == "" || g.thumb == "" {
-    None
+    ""
   } else {
     let fname = match g.thumb.index_of("thumbs/") {
       0 => g.thumb.slice(7, g.thumb.length())
       _ => g.thumb
     }
-    Some(("file://" + dir + "/" + fname, "", 560))
+    dir + "/" + fname
   }
 }
 
-pub fn AppModel::icon_src(self : AppModel, fname : String) -> Option[(String, String, Int)] {
-  let dir = self.thumbs_dir.get()
-  if dir == "" { None } else { Some(("file://" + dir + "/" + fname, "", 96)) }
+pub fn AppModel::open_detail(self : AppModel, slug : String) -> Unit {
+  if slug == "" { return }
+  self.nav_stack.push("detail:" + slug, slug)
+}
+
+pub fn AppModel::close_detail_if(self : AppModel, slug : String) -> Unit {
+  match self.nav_stack.current() {
+    Some(cur) if cur.route == slug => {
+      let _ = self.nav_stack.pop()
+    }
+    _ => ()
+  }
 }
 
 pub fn AppModel::filtered_games(self : AppModel) -> Array[gp_core::GameEntry] {
+  let t = self.tab.get()
   let spec = gp_core::FilterSpec::{
-    playable_only: self.playable_only.get(),
-    installed_only: self.installed_only.get(),
+    playable_only: t == 0,
+    installed_only: false,
     tier: self.tier_filter.get(),
-    kind_filter: self.kind_filter.get(),
+    kind_filter: 0,
     zh_only: self.zh_only.get(),
-    fav_only: self.fav_only.get(),
+    fav_only: t == 2,
     query: self.query.get(),
   }
   let _ = self.state_rev.get()
   let st = self.state.get()
   gp_core::filter_games(self.games.get(), spec, st.favorites, st.recent, self.installed_slugs.get())
+}
+
+pub fn AppModel::grid_key(self : AppModel, list : Array[gp_core::GameEntry], spot_slug : String, cols : Int) -> String {
+  let mut k = "\{cols}:\{spot_slug}:\{list.length()}:"
+  let n = if list.length() < 8 { list.length() } else { 8 }
+  let mut i = 0
+  while i < n {
+    k = k + list[i].slug + ","
+    i += 1
+  }
+  let _ = self.thumbs_dir.get()
+  k
 }

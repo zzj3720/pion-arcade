@@ -1,157 +1,141 @@
-// Headless UI & layout craft audit tests for Pion Arcade (zero liquid glass / zero lg).
+// Layer A mobile_audit + regression tests for Pion Arcade v2.0.0 (invar-mobile OLED preset).
 
 import "gp_core"
+import "mobile_audit"
+import "mobile_tokens"
+import "mobile_ui"
 import "ui"
 import "view"
 
-test "library renders cleanly on mobile and desktop with zero scroll faults" {
-  let raw = "[{\"id\":11,\"slug\":\"paperclips\",\"name\":\"Universal Paperclips\",\"cn\":\"宇宙回形针\",\"tier\":0,\"kind\":\"增\",\"note\":\"从手工制作一枚回形针开始，一步步走向宇宙。\",\"about\":\"3-5 小时短流程神作\",\"tags\":[\"剧情\"],\"url\":\"https://example.com\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"index.html\",\"size_kb\":330,\"mobile_mode\":\"native\"},{\"id\":1,\"slug\":\"adarkroom\",\"name\":\"A Dark Room\",\"cn\":\"小黑屋\",\"tier\":0,\"kind\":\"增\",\"note\":\"生火建村探索荒野。\",\"about\":\"文字生存经典\",\"tags\":[\"文字\"],\"url\":\"https://example.com\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"index.html\",\"size_kb\":1100,\"mobile_mode\":\"fit\"}]"
-  let model = AppModel::new()
-  model.booted.set(true)
-  let inst : Map[String, Bool] = Map::new()
-  inst.set("paperclips", true)
-  model.installed_slugs.set(inst)
-  model.games.set(gp_core::parse_catalog_json(raw))
-  model.win_w.set(390.0)
-  model.win_h.set(844.0)
-  let worker = ui::Worker::inline(fn(_c : Cmd, _e : (Ev) -> Unit) { () })
-  let t = ui::Tester::tree(
-    fn(root : view::View) { build_root(root, model, worker) },
-    w=390.0,
-    h=844.0,
-    theme=arcade_theme,
-  )
-  t.frame(ms=50.0)
-  debug_assert(t.scroll_faults().length() == 0, "expected 0 scroll faults on mobile")
-  t.assert_ui_craft()
-  model.detail_slug.set("paperclips")
-  t.frame(ms=50.0)
-  t.assert_ui_craft()
-  t.back()
-  t.frame(ms=50.0)
-  debug_assert(model.detail_slug.get() == "", "expected Android Back to close detail modal")
-  worker.close()
-  t.dispose()
+fn sample_games_json() -> String {
+  "[{\"id\":11,\"slug\":\"paperclips\",\"name\":\"Universal Paperclips\",\"cn\":\"宇宙回形针\",\"tier\":0,\"kind\":\"增\",\"note\":\"从手工制作一枚回形针开始，一步步走向宇宙。\",\"about\":\"3-5 小时短流程神作\",\"tags\":[\"剧情\"],\"url\":\"https://example.com\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"index.html\",\"size_kb\":330,\"mobile_mode\":\"native\"},{\"id\":1,\"slug\":\"adarkroom\",\"name\":\"A Dark Room\",\"cn\":\"小黑屋\",\"tier\":0,\"kind\":\"增\",\"note\":\"生火建村探索荒野。\",\"about\":\"文字生存经典\",\"tags\":[\"文字\"],\"url\":\"https://example.com\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"index.html\",\"size_kb\":1100,\"mobile_mode\":\"fit\"}]"
 }
 
-test "desktop library and overlay drawer pass ui craft checks" {
-  let raw = "[{\"id\":11,\"slug\":\"paperclips\",\"name\":\"Universal Paperclips\",\"cn\":\"宇宙回形针\",\"tier\":0,\"kind\":\"增\",\"note\":\"从手工制作一枚回形针开始，一步步走向宇宙。\",\"about\":\"3-5 小时短流程神作\",\"tags\":[\"剧情\"],\"url\":\"https://example.com\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"index.html\",\"size_kb\":330,\"mobile_mode\":\"native\"},{\"id\":1,\"slug\":\"adarkroom\",\"name\":\"A Dark Room\",\"cn\":\"小黑屋\",\"tier\":0,\"kind\":\"增\",\"note\":\"生火建村探索荒野。\",\"about\":\"文字生存经典\",\"tags\":[\"文字\"],\"url\":\"https://example.com\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"index.html\",\"size_kb\":1100,\"mobile_mode\":\"fit\"}]"
-  let model = AppModel::new()
-  model.booted.set(true)
+fn make_test_model() -> AppModel {
+  let m = AppModel::new()
+  m.booted.set(true)
   let inst : Map[String, Bool] = Map::new()
   inst.set("paperclips", true)
-  model.installed_slugs.set(inst)
-  model.games.set(gp_core::parse_catalog_json(raw))
-  model.win_w.set(1280.0)
-  model.win_h.set(800.0)
-  let worker = ui::Worker::inline(fn(_c : Cmd, _e : (Ev) -> Unit) { () })
-  let td = ui::Tester::tree(
-    fn(root : view::View) { build_root(root, model, worker) },
-    w=1280.0,
-    h=800.0,
-    theme=arcade_theme,
-  )
-  td.frame(ms=50.0)
-  debug_assert(td.scroll_faults().length() == 0, "expected 0 scroll faults on desktop")
-  td.assert_ui_craft()
-  td.dispose()
+  m.installed_slugs.set(inst)
+  m.games.set(gp_core::parse_catalog_json(sample_games_json()))
+  m
+}
 
-  let mo = AppModel::new()
-  mo.games.set(gp_core::parse_catalog_json(raw))
-  mo.playing_slug.set("paperclips")
-  mo.overlay_open.set(true)
-  let to = ui::Tester::tree(
+test "home and pushed detail pass mobile_audit and idle quiet on Android 393 and 320" {
+  let worker = ui::Worker::inline(fn(_c : Cmd, _e : (Ev) -> Unit) { () })
+  for w in [393.0, 320.0] {
+    let model = make_test_model()
+    model.win_w.set(w)
+    let t = ui::Tester::tree(
+      fn(root : view::View) {
+        let _ = root.box(fn(p : view::View) -> Unit {
+          mobile_tokens::provide_safe_area(p, 44.0, 34.0)
+          let _ = p.fill()
+          build_root_with_platform(p, model, worker, true)
+        })
+      },
+      w=w,
+      h=852.0,
+      platform=2,
+      dark=true,
+      theme=arcade_theme,
+    )
+    let _ = t.frames(30, ms=16.0)
+    mobile_audit::assert_mobile_native(t, label="home w=\{w}", android=true)
+    mobile_audit::assert_idle_quiet(t, label="home w=\{w}")
+
+    // Push detail page via NavStack and pop with Android Back
+    model.open_detail("paperclips")
+    let _ = t.frames(30, ms=16.0)
+    mobile_audit::assert_mobile_native(t, label="detail w=\{w}", android=true)
+    mobile_audit::assert_idle_quiet(t, label="detail w=\{w}")
+    t.back()
+    let _ = t.frames(30, ms=16.0)
+    debug_assert(!model.nav_stack.can_pop(), "expected Android Back to pop detail page")
+    t.dispose()
+  }
+  worker.close()
+}
+
+test "android safe area bars, full-screen player, non-zero webview, loading stage, and update banner" {
+  let model = make_test_model()
+  let worker = ui::Worker::inline(fn(_c : Cmd, _e : (Ev) -> Unit) { () })
+  let t = ui::Tester::tree(
     fn(root : view::View) {
-      root.fill().ground(col_ground)
-      build_overlay_drawer(root, mo, worker)
+      build_root_with_platform(root, model, worker, true)
     },
-    w=390.0,
-    h=844.0,
-    theme=arcade_theme,
-  )
-  to.frame(ms=50.0)
-  to.assert_ui_craft()
-  to.back()
-  to.frame(ms=50.0)
-  debug_assert(!mo.overlay_open.get(), "expected Android Back to close overlay drawer")
-  worker.close()
-  to.dispose()
-}
-
-test "android safe area bars, full-screen player, non-zero webview, and update banner" {
-  let raw = "[{\"id\":11,\"slug\":\"paperclips\",\"name\":\"Universal Paperclips\",\"cn\":\"宇宙回形针\",\"tier\":0,\"kind\":\"增\",\"note\":\"从手工制作一枚回形针开始，一步步走向宇宙。\",\"about\":\"3-5 小时短流程神作\",\"tags\":[\"剧情\"],\"url\":\"https://example.com\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"index.html\",\"size_kb\":68,\"mobile_mode\":\"native\"}]"
-  let model = AppModel::new()
-  model.booted.set(true)
-  let inst : Map[String, Bool] = Map::new()
-  inst.set("paperclips", true)
-  model.installed_slugs.set(inst)
-  model.games.set(gp_core::parse_catalog_json(raw))
-  model.win_w.set(390.0)
-  model.win_h.set(844.0)
-  let worker = ui::Worker::inline(fn(_c : Cmd, _e : (Ev) -> Unit) { () })
-  let t = ui::Tester::tree(
-    fn(root : view::View) { build_root(root, model, worker) },
-    w=390.0,
-    h=844.0,
+    w=393.0,
+    h=852.0,
+    platform=2,
+    dark=true,
     theme=arcade_theme,
   )
   t.post("system", "{\"bars\":{\"top\":44.0,\"bottom\":34.0,\"left\":0.0,\"right\":0.0}}")
-  t.frame(ms=50.0)
+  let _ = t.frames(20, ms=16.0)
   let bars = ui::system_bars()
   debug_assert(bars.top == 44.0 && bars.bottom == 34.0, "expected system_bars top=44 bottom=34")
 
-  // Verify player view covers full viewport (no 50/50 split) and NativeView fills inside safe area (not 0x0)
+  // Verify full-screen player stage and non-zero WebView inside safe area
   model.playing_slug.set("paperclips")
-  t.frame(ms=50.0)
+  let _ = t.frames(10, ms=16.0)
   match model.player_stage_view {
     Some(sv) => {
       let (sw, sh) = sv.laid_size()
-      debug_assert(sw == 390.0 && sh == 844.0, "expected full-screen player stage 390x844, got \{sw}x\{sh}")
+      debug_assert(sw == 393.0 && sh == 852.0, "expected full-screen player stage 393x852, got \{sw}x\{sh}")
     }
     None => panic("expected player_stage_view to be mounted")
   }
   match model.player_native_view {
     Some(nv) => {
       let (nw, nh) = nv.laid_size()
-      debug_assert(nw == 390.0 && nh == 766.0, "expected native webview 390x766 inside safe bars, got \{nw}x\{nh}")
+      debug_assert(nw == 393.0 && nh == 774.0, "expected native webview 393x774 inside safe bars, got \{nw}x\{nh}")
     }
     None => panic("expected player_native_view to be mounted")
   }
-  t.assert_ui_craft()
 
-  // Close player and verify seamless loading stage (full-screen 390x844, Back clears loading_slug)
+  // Open in-game sheet and verify Layer A + idle quiet
+  model.sheet_host.open(detent=mobile_ui::Detent::Large)
+  let _ = t.frames(30, ms=16.0)
+  mobile_audit::assert_mobile_native(t, label="ingame sheet", android=true)
+  mobile_audit::assert_idle_quiet(t, label="ingame sheet")
+  t.back()
+  let _ = t.frames(30, ms=16.0)
+  debug_assert(!model.sheet_host.is_open(), "expected Android Back to close in-game sheet")
+
+  // Close player and verify full-screen loading stage + Back exit
   close_active_game(model, worker)
   model.loading_slug.set("paperclips")
   model.dl_slug.set("paperclips")
   model.dl_pct.set(64)
   model.dl_label.set("正在加载 · 64%")
-  t.frame(ms=50.0)
+  let _ = t.frames(20, ms=16.0)
   match model.loading_stage_view {
     Some(lv) => {
       let (lw, lh) = lv.laid_size()
-      debug_assert(lw == 390.0 && lh == 844.0, "expected full-screen loading stage 390x844, got \{lw}x\{lh}")
+      debug_assert(lw == 393.0 && lh == 852.0, "expected full-screen loading stage 393x852, got \{lw}x\{lh}")
     }
     None => panic("expected loading_stage_view to be mounted")
   }
-  t.assert_ui_craft()
+  mobile_audit::assert_mobile_native(t, label="loading stage", android=true)
+  mobile_audit::assert_idle_quiet(t, label="loading stage")
   t.back()
-  t.frame(ms=50.0)
+  let _ = t.frames(20, ms=16.0)
   debug_assert(model.loading_slug.get() == "", "expected Android Back to exit loading stage")
 
-  // Verify self-update ready banner renders cleanly
+  // Verify self-update ready Banner renders cleanly with zero Layer A faults
   model.update_feed.set(Some(gp_core::UpdateFeed::{
-    version: "1.3.0",
-    version_code: 4,
-    file: "pion-arcade-v1.3.0.apk",
-    url: "https://github.com/zzj3720/pion-arcade/releases/download/v1.3.0/pion-arcade-v1.3.0.apk",
+    version: "2.0.0",
+    version_code: 5,
+    file: "pion-arcade-v2.0.0.apk",
+    url: "https://github.com/zzj3720/pion-arcade/releases/download/v2.0.0/pion-arcade-v2.0.0.apk",
     sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-    size: 10200000L,
-    notes: "Seamless tap-to-play",
+    size: 10500000L,
+    notes: "invar-mobile OLED redesign",
   }))
-  t.tells_update("{\"phase\":\"ready\",\"percent\":100,\"error\":\"\",\"file\":\"pion-arcade-v1.3.0.apk\",\"away\":true}")
-  t.frame(ms=50.0)
-  debug_assert(t.scroll_faults().length() == 0, "expected 0 scroll faults with update banner")
-  t.assert_ui_craft()
+  t.tells_update("{\"phase\":\"ready\",\"percent\":100,\"error\":\"\",\"file\":\"pion-arcade-v2.0.0.apk\",\"away\":true}")
+  let _ = t.frames(30, ms=16.0)
+  mobile_audit::assert_mobile_native(t, label="update banner", android=true)
+  mobile_audit::assert_idle_quiet(t, label="update banner")
   t.tells_update("")
   worker.close()
   t.dispose()

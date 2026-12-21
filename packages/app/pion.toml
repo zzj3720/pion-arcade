@@ -1,18 +1,25 @@
 [package]
 name = "gp_app"
-version = "0.1.0"
+version = "0.2.0"
 
 [dependencies]
 gp_core = { path = "../core" }
 fetch = { path = "../../.pion/std/fetch" }
 codec = { path = "../../deps/invar/packages/codec" }
 collections = { path = "../../deps/invar/packages/collections" }
+headless_core = { path = "../../deps/invar/packages/headless_core" }
 host = { path = "../../deps/invar/packages/host" }
 hostapi = { path = "../../deps/invar/packages/hostapi" }
+nav = { path = "../../deps/invar/packages/nav" }
 paint = { path = "../../deps/invar/packages/paint" }
 signals = { path = "../../deps/invar/packages/signals" }
 view = { path = "../../deps/invar/packages/view" }
 ui = { path = "../../deps/invar/packages/ui" }
+mobile_tokens = { path = "../../deps/invar-mobile/packages/mobile_tokens" }
+mobile_ui = { path = "../../deps/invar-mobile/packages/mobile_ui" }
+
+[dev-dependencies]
+mobile_audit = { path = "../../deps/invar-mobile/packages/mobile_audit" }
 
 [link.macos]
 c_sources = ["../../native/gp_pack.c"]
