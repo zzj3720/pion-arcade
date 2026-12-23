@@ -213,6 +213,15 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
               }
             }
           }
+        } else if !is_tick {
+          model.wasm_loaded = false
+          model.wasm_load_slow.set(false)
+          let err = "卡带未返回界面快照"
+          let changed = model.wasm_err.get() != err
+          model.wasm_err.set(err)
+          if changed {
+            model.show_toast_kind(mobile_ui::ToastKind::Failure, err)
+          }
         }
         let _ = parsed_ok
         // Controls in wasm_player_view already play one crisp 0ms haptic on user press;

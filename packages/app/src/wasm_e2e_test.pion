@@ -219,11 +219,18 @@ test "wasm worker routing isolates network stalls, blocks tick haptics, surfaces
   debug_assert(model.wasm_err.get().contains("快照解析失败"), "expected parse error surfaced, got: " + model.wasm_err.get())
   debug_assert(t.haptics().length() == h_after_load + 1, "expected exactly 1 failure toast haptic, got \{t.haptics().length() - h_after_load}")
 
+  // 5b. Empty non-tick snapshot (e.g. from broken WasmLoad/WasmReset) fails loudly instead of spinning forever
+  model.wasm_err.set("")
+  emit(Ev::WasmSnapshot("paperclips", "", 0, false))
+  let _ = t.frames(4, ms=16.0)
+  debug_assert(model.wasm_err.get().contains("未返回界面快照"), "expected empty snapshot error surfaced, got: " + model.wasm_err.get())
+  debug_assert(t.haptics().length() == h_after_load + 2, "expected 1 haptic for empty snapshot error")
+
   // 6. Repeated identical WasmError never spams haptics, and pump emits zero further ticks on error
   emit(Ev::WasmError("paperclips", "运行异常：trap"))
   let _ = t.frames(4, ms=16.0)
   let h_err1 = t.haptics().length()
-  debug_assert(h_err1 == h_after_load + 2, "expected 1 haptic for new error message")
+  debug_assert(h_err1 == h_after_load + 3, "expected 1 haptic for new error message")
   emit(Ev::WasmError("paperclips", "运行异常：trap"))
   let _ = t.frames(40, ms=16.0)
   debug_assert(t.haptics().length() == h_err1, "duplicate error must not vibrate again")

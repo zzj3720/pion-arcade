@@ -1,0 +1,40 @@
+--- a/src/exec.pion
++++ b/src/exec.pion
+@@ -150,7 +150,7 @@
+         let link = fp + (u8(pc + 2L) << 3)
+         let rpc = ld(link)
+         fp = fp - ld(link + 8L)
+-        if rpc < 0L { break }
++        if rpc == -1L { break }
+         pc = rpc
+       }
+       11 => {
+@@ -162,7 +162,7 @@
+         let stride = ld(link + 8L)
+         st(fp, v)
+         fp = fp - stride
+-        if rpc < 0L { break }
++        if rpc == -1L { break }
+         pc = rpc
+       }
+       12 => {
+--- a/src/exec_cold.pion
++++ b/src/exec_cold.pion
+@@ -760,7 +760,7 @@
+         let link = fp + wb(pc)
+         let rpc = ld(link)
+         fp = fp - ld(link + 8L)
+-        if rpc < 0L {
++        if rpc == -1L {
+           inst.w_pc = rpc; inst.w_fp = fp; inst.fuel = fuel; inst.depth_left = left
+           return -1
+         }
+@@ -778,7 +778,7 @@
+         let stride = ld(link + 8L)
+         st(fp, v)
+         fp = fp - stride
+-        if rpc < 0L {
++        if rpc == -1L {
+           inst.w_pc = rpc; inst.w_fp = fp; inst.fuel = fuel; inst.depth_left = left
+           return -1
+         }

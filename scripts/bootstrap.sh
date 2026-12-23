@@ -23,6 +23,10 @@ if [[ ! -d deps/wasm_vm ]]; then
   rm -rf "$tmp_pkgs"
 fi
 
+if grep -q "if rpc < 0L" deps/wasm_vm/src/exec.pion deps/wasm_vm/src/exec_cold.pion 2>/dev/null; then
+  patch -d deps/wasm_vm -p1 < scripts/wasm-vm-tagged-ptr.patch
+fi
+
 if [[ ! -d .pion ]]; then
   echo "Clone AFK-surf/pion at $PION_COMMIT, build pionc2 + qbe + libpionrt.a into .pion/out, and copy std/ + runtime/ into .pion/."
   echo "Expected exports in scripts/env.sh: PIONC, PION_QBE, PION_RT_LIB, PION_STD, PION_RUNTIME_DIR, ANDROID_SDK, ANDROID_NDK."

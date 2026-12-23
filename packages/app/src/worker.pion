@@ -245,8 +245,13 @@ pub fn handle_local_cmd(paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> Unit) -> 
         }
         match wasm_load_bytes(slug, wb, saved, now_ms) {
           Ok((aw, snap, flags)) => {
-            paths.active_wasm = Some(aw)
-            emit(Ev::WasmSnapshot(slug, snap, flags & 67, false))
+            if snap == "" {
+              paths.active_wasm = None
+              emit(Ev::WasmError(slug, "卡带未返回初始界面快照"))
+            } else {
+              paths.active_wasm = Some(aw)
+              emit(Ev::WasmSnapshot(slug, snap, flags & 67, false))
+            }
           }
           Err(e) => {
             paths.active_wasm = None
