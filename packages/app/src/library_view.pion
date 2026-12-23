@@ -648,6 +648,15 @@ pub fn build_library_view(
     mobile_ui::TabItem::new("全榜", icon="layers"),
     mobile_ui::TabItem::new("收藏", icon="star"),
   ]
+  let tab_scrolls = [
+    view::Scroll::list(),
+    view::Scroll::list(),
+    view::Scroll::list(),
+  ]
+  let active_scroll = fn() -> view::Scroll {
+    let i = model.tab.get()
+    if i >= 0 && i < tab_scrolls.length() { tab_scrolls[i] } else { tab_scrolls[0] }
+  }
   let _ = mobile_ui::NavStack(
     parent,
     nav=model.nav_stack,
@@ -659,6 +668,7 @@ pub fn build_library_view(
         selected=fn() { model.tab.get() },
         on_select=fn(i) { model.tab.set(i) },
         presence=model.sheet_presence,
+        scrolls=tab_scrolls,
         page=fn(col : view::View, _tab_idx : Int) -> Unit {
           let _ = mobile_ui::Gap(col, step=mobile_tokens::Spacing::X6l)
           let _ = mobile_ui::Gap(col, step=mobile_tokens::Spacing::Md)
@@ -731,6 +741,8 @@ pub fn build_library_view(
         home,
         title=fn() { tab_title(model.tab.get()) },
         mode=mobile_ui::TitleMode::Large,
+        scrolled=fn() { active_scroll().drawn_now() },
+        scroll=fn() { Some(active_scroll()) },
         trailing=fn(tr : view::View) -> Unit {
           tr.switch_by(fn() { model.refreshing.get() }, fn(slot : view::View, is_busy : Bool) -> Unit {
             if is_busy {

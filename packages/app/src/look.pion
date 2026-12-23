@@ -16,7 +16,7 @@ pub fn arcade_look() -> mobile_tokens::MobilePreset {
     roundness: mobile_tokens::Roundness::Crisp,
     finish: mobile_tokens::MobileFinish::Tactile3D,
     feel: mobile_tokens::MobileFeel::Snappy,
-    material: mobile_tokens::SurfaceMaterial::Solid,
+    material: mobile_tokens::SurfaceMaterial::Frosted,
     dark: true,
     fill: mobile_tokens::AccentFill::Vivid,
     brand_on: Some(0x121B18FFL),

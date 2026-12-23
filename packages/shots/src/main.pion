@@ -4,6 +4,7 @@ import "film"
 import "gp_app"
 import "gp_core"
 import "host"
+import "hostapi"
 import "mobile_tokens"
 import "mobile_ui"
 import "ui"
@@ -41,6 +42,7 @@ fn render_app_shot(
   h : Double,
   scale : Double,
   build : (view::View) -> Unit,
+  script~ : String = "",
 ) -> Bool {
   film::picture(
     fn(root : view::View) {
@@ -57,12 +59,17 @@ fn render_app_shot(
     platform=2,
     dark=true,
     at=1200.0,
+    script=script,
     theme=gp_app::arcade_theme,
   )
 }
 
 pub fn main(world : World) -> Int {
   host::install()
+  let prefix = {
+    let p = hostapi::env("PA_SHOT_PREFIX")
+    if p != "" { p } else { "shot_v26" }
+  }
   let assets_dir = "assets"
   let thumbs_dir = gp_app::gp_abspath("assets/thumbs")
   let _ = gp_app::gp_init("", "assets", assets_dir, "out/shots_data")
@@ -74,77 +81,55 @@ pub fn main(world : World) -> Int {
   let noop_worker = ui::Worker::inline(fn(_c : gp_app::Cmd, _e : (gp_app::Ev) -> Unit) { () })
   let mut failed = 0
 
-  // 1. Mobile Home (393x852 @ 3x)
+  // 1. Mobile Home at rest (393x852 @ 3x)
   let m1 = make_demo_model(cat_json, thumbs_dir, 393.0, 852.0)
-  if !render_app_shot("out/shots/shot_v2_home.png", 393.0, 852.0, 3.0, fn(p) {
+  if !render_app_shot("out/shots/\{prefix}_home_top.png", 393.0, 852.0, 3.0, fn(p) {
     gp_app::build_root_with_platform(p, m1, noop_worker, true)
   }) { failed = failed + 1 }
 
-  // 2. Pushed Detail Page (393x852 @ 3x)
+  // 2. Mobile Home mid-fold (scrolled 24pt: large title fading while sliding up)
+  let m1f = make_demo_model(cat_json, thumbs_dir, 393.0, 852.0)
+  if !render_app_shot(
+    "out/shots/\{prefix}_home_fold.png",
+    393.0, 852.0, 3.0,
+    fn(p) { gp_app::build_root_with_platform(p, m1f, noop_worker, true) },
+    script="wheel 24\n",
+  ) { failed = failed + 1 }
+
+  // 3. Mobile Home scrolled with bright amber button directly behind frosted top bar
+  let m1a = make_demo_model(cat_json, thumbs_dir, 393.0, 852.0)
+  if !render_app_shot(
+    "out/shots/\{prefix}_home_amber.png",
+    393.0, 852.0, 3.0,
+    fn(p) { gp_app::build_root_with_platform(p, m1a, noop_worker, true) },
+    script="wheel 400\n",
+  ) { failed = failed + 1 }
+
+  // 4. Mobile Home scrolled with colorful game covers bisecting top NavBar edge AND bottom TabBar
+  let m1s = make_demo_model(cat_json, thumbs_dir, 393.0, 852.0)
+  if !render_app_shot(
+    "out/shots/\{prefix}_home_mid.png",
+    393.0, 852.0, 3.0,
+    fn(p) { gp_app::build_root_with_platform(p, m1s, noop_worker, true) },
+    script="wheel 575\n",
+  ) { failed = failed + 1 }
+
+  // 4. Pushed Detail Page at rest (393x852 @ 3x)
   let m2 = make_demo_model(cat_json, thumbs_dir, 393.0, 852.0)
   m2.open_detail("paperclips")
-  if !render_app_shot("out/shots/shot_v2_detail.png", 393.0, 852.0, 3.0, fn(p) {
+  if !render_app_shot("out/shots/\{prefix}_detail_top.png", 393.0, 852.0, 3.0, fn(p) {
     gp_app::build_root_with_platform(p, m2, noop_worker, true)
   }) { failed = failed + 1 }
 
-  // 3. Seamless Loading Stage (393x852 @ 3x)
-  let m3 = make_demo_model(cat_json, thumbs_dir, 393.0, 852.0)
-  m3.loading_slug.set("antimatter")
-  m3.dl_slug.set("antimatter")
-  m3.dl_pct.set(64)
-  m3.dl_label.set("正在加载 · 64%")
-  if !render_app_shot("out/shots/shot_v2_loading.png", 393.0, 852.0, 3.0, fn(p) {
-    gp_app::build_root_with_platform(p, m3, noop_worker, true)
-  }) { failed = failed + 1 }
-
-  // 4. In-Game Control Sheet over calm mock backdrop (393x852 @ 3x)
-  let m4 = make_demo_model(cat_json, thumbs_dir, 393.0, 852.0)
-  m4.playing_slug.set("paperclips")
-  m4.sheet_host.open(detent=mobile_ui::Detent::Large)
-  if !render_app_shot("out/shots/shot_v2_ingame_sheet.png", 393.0, 852.0, 3.0, fn(p) {
-    gp_app::provide_arcade_look(p, true)
-    let _ = mobile_ui::Screen(p, children=fn(sc : view::View) -> Unit {
-      let _ = mobile_ui::ScrollColumn(
-        sc,
-        top=fn(c) { mobile_ui::nav_bar_room(c) },
-        foot=fn(c) { mobile_tokens::foot_of(c) },
-        children=fn(col) {
-          let _ = mobile_ui::PageInset(col, children=fn(d) {
-            let _ = mobile_ui::Title(d, text=fn() { "1,428" }, level=0, tabular=true)
-            let _ = mobile_ui::Footnote(d, text=fn() { "回形针总数 · $24.50 · 铁丝 842 英寸" }, ink=mobile_ui::Ink::Secondary, tabular=true)
-          })
-        },
-      )
-      gp_app::build_ingame_sheet(sc, m4, noop_worker)
-    })
-  }) { failed = failed + 1 }
-
-  // 5. Home with Auto-Update Ready Banner (393x852 @ 3x)
-  let m5 = make_demo_model(cat_json, thumbs_dir, 393.0, 852.0)
-  m5.update_feed.set(Some(gp_core::UpdateFeed::{
-    version: "2.0.0",
-    version_code: 5,
-    file: "pion-arcade-v2.0.0.apk",
-    url: "https://github.com/zzj3720/pion-arcade/releases/download/v2.0.0/pion-arcade-v2.0.0.apk",
-    sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-    size: 10500000L,
-    notes: "invar-mobile OLED redesign",
-    deltas: [],
-    adapters: None,
-  }))
-  if !film::picture(
-    fn(root : view::View) {
-      ui::update_told_as("{\"phase\":\"ready\",\"percent\":100,\"error\":\"\",\"file\":\"pion-arcade-v2.0.0.apk\",\"away\":true}")
-      let _ = root.box(fn(p : view::View) -> Unit {
-        mobile_tokens::provide_safe_area(p, 44.0, 34.0)
-        let _ = p.fill()
-        gp_app::build_root_with_platform(p, m5, noop_worker, true)
-      })
-    },
-    path="out/shots/shot_v2_update.png",
-    w=393.0, h=852.0, scale=3.0, platform=2, dark=true, at=1200.0, theme=gp_app::arcade_theme,
+  // 5. Pushed Detail Page scrolled (cover banner & text behind frosted NavBar)
+  let m2s = make_demo_model(cat_json, thumbs_dir, 393.0, 852.0)
+  m2s.open_detail("paperclips")
+  if !render_app_shot(
+    "out/shots/\{prefix}_detail_scrolled.png",
+    393.0, 852.0, 3.0,
+    fn(p) { gp_app::build_root_with_platform(p, m2s, noop_worker, true) },
+    script="wheel 180\n",
   ) { failed = failed + 1 }
-  ui::update_told_as("")
 
   if !film::flush_pictures() {
     failed = failed + 1
@@ -153,6 +138,6 @@ pub fn main(world : World) -> Int {
     io_eprintln(world, "SHOTS FAILED: \{failed}")
     return 1
   }
-  io_println(world, "SHOTS OK")
+  io_println(world, "SHOTS OK (\{prefix})")
   0
 }

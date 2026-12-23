@@ -18,6 +18,7 @@ test "Scheme B tabletop baize theme tokens and preset invariants" {
   debug_assert(lk.edge == mobile_tokens::MobileEdge::Crisp, "expected Crisp edge")
   debug_assert(lk.roundness == mobile_tokens::Roundness::Crisp, "expected Crisp roundness")
   debug_assert(lk.tab_bar == mobile_tokens::TabBarStyle::Docked, "expected Docked tab bar")
+  debug_assert(lk.material == mobile_tokens::SurfaceMaterial::Frosted, "expected Frosted material")
   debug_assert(mt.shadow_raised.blur == 0.0, "expected 0px-blur hard press shadow")
   debug_assert(mt.shadow_float.blur == 0.0, "expected 0px-blur hard float shadow")
 }
@@ -58,6 +59,14 @@ test "home and pushed detail pass mobile_audit and idle quiet on Android 393 and
     let _ = t.frames(30, ms=16.0)
     mobile_audit::assert_mobile_native(t, label="home w=\{w}", android=true)
     mobile_audit::assert_idle_quiet(t, label="home w=\{w}")
+
+    // Scroll home down past the spotlight card so frosted top & bottom bars overlap content
+    t.wheel(w / 2.0, 426.0, 420.0)
+    let _ = t.frames(40, ms=16.0)
+    let hg = t.drawn_glass()
+    debug_assert(hg.length() == 2, "expected 2 docked frosted bars on home (top + bottom), got \{hg.length()}")
+    mobile_audit::assert_mobile_native(t, label="home scrolled w=\{w}", android=true)
+    mobile_audit::assert_idle_quiet(t, label="home scrolled w=\{w}")
 
     // Push detail page via NavStack and pop with Android Back
     model.open_detail("paperclips")
