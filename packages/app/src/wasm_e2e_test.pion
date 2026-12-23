@@ -30,7 +30,7 @@ test "wasm_vm loads paperclips.wasm, executes ticks/events, round-trips save, an
     None => panic("failed to parse initial snapshot")
   }
   debug_assert(ps0.abi == "pa-game-v1" && ps0.slug == "paperclips", "expected pa-game-v1 paperclips")
-  debug_assert(ps0.header.length() == 3 && ps0.dock.is_some(), "expected 3 KPI headers and primary dock")
+  debug_assert(ps0.header.length() == 3 && ps0.sections.length() >= 1 && ps0.sections[0].items.length() >= 1 && ps0.sections[0].items[0].kind == "press_stage", "expected 3 KPI headers and live press_stage")
 
   // Execute 3 clicks + 250ms tick
   let mut snap_last = snap0
@@ -244,9 +244,10 @@ test "wasm worker routing isolates network stalls, blocks tick haptics, surfaces
 test "user flows: legacy v2.7.0 save backup+migrate, WasmReset recovery when active_wasm=None, export/import, reopen" {
   let tmp_dir = "out/test_user_flow_data"
   let _ = gp_mkdir(tmp_dir + "/saves")
-  let _ = gp_init("", "assets", {
-    if gp_exists("wasm/paperclips.wasm") { "assets" } else { "../../assets" }
-  }, tmp_dir)
+  let _ = gp_init("", "assets", "assets", tmp_dir)
+  if gp_read("wasm/paperclips.wasm").length() == 0 {
+    let _ = gp_init("", "assets", "../../assets", tmp_dir)
+  }
   // Seed real v2.7.0 WebView localStorage save (stringified values)
   let legacy_path = tmp_dir + "/saves/paperclips.json"
   let bak_path = tmp_dir + "/saves/paperclips.webview.bak.json"

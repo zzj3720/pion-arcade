@@ -187,8 +187,8 @@ pub fn main(world : World) -> Int {
     Err(e) => { io_eprintln(world, "WASM PROJ ERROR: " + e); failed = failed + 1 }
   }
 
-  // 9. Real Pion Wasm Paperclips — Phase 2 Energy & Swarm
-  let p2_save = "{\"v\":1,\"slug\":\"paperclips\",\"tab\":\"energy\",\"clips\":4.2e16,\"unusedClips\":3.8e16,\"clipRate\":1.5e13,\"humanFlag\":0,\"compFlag\":1,\"projectsFlag\":1,\"wireProductionFlag\":1,\"factoryFlag\":1,\"harvesterFlag\":1,\"wireDroneFlag\":1,\"factoryLevel\":12,\"harvesterLevel\":180,\"wireDroneLevel\":160,\"farmLevel\":42,\"batteryLevel\":18,\"storedPower\":145000,\"powMod\":1.35,\"swarmFlag\":1,\"swarmStatus\":0,\"swarmGifts\":24,\"sliderPos\":60,\"availableMatter\":4.1e27,\"acquiredMatter\":1.2e18,\"wire\":9.5e15,\"operations\":85000,\"standardOps\":85000,\"memory\":120,\"yomi\":42000,\"creativity\":18500,\"creativityOn\":true,\"pf\":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],\"msgs\":[\"蜂群生成了一份礼物：3 额外计算容量\",\"电网运行在 135% 效能\",\"\",\"\",\"\"]}"
+  // 9. Real Pion Wasm Paperclips — Phase 2 Energy (with real power deficit -640 MW to verify coral alert + ETA!)
+  let p2_save = "{\"v\":1,\"slug\":\"paperclips\",\"tab\":\"energy\",\"clips\":4.2e16,\"unusedClips\":3.8e16,\"clipRate\":1.5e13,\"humanFlag\":0,\"compFlag\":1,\"projectsFlag\":1,\"wireProductionFlag\":1,\"factoryFlag\":1,\"harvesterFlag\":1,\"wireDroneFlag\":1,\"factoryLevel\":12,\"harvesterLevel\":180,\"wireDroneLevel\":160,\"farmLevel\":38,\"batteryLevel\":18,\"storedPower\":145000,\"powMod\":1.0,\"swarmFlag\":1,\"swarmStatus\":0,\"swarmGifts\":24,\"sliderPos\":60,\"availableMatter\":4.1e27,\"acquiredMatter\":1.2e18,\"wire\":9.5e15,\"operations\":85000,\"standardOps\":85000,\"memory\":120,\"yomi\":42000,\"creativity\":18500,\"creativityOn\":true,\"pf\":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],\"msgs\":[\"储能正在放电维持工厂运转\",\"蜂群生成了一份礼物：3 额外计算容量\",\"\",\"\",\"\"]}"
   match gp_app::wasm_load_preview_with_save("paperclips", "wasm/paperclips.wasm", p2_save, [], 150) {
     Ok(snap) => {
       let mw3 = make_wasm_model(snap)
@@ -197,6 +197,31 @@ pub fn main(world : World) -> Int {
       }) { failed = failed + 1 }
     }
     Err(e) => { io_eprintln(world, "WASM P2 ERROR: " + e); failed = failed + 1 }
+  }
+
+  // 9b. Phase 1 Mid-Game (auto-clipper, marketing, low wire spool + gap bars)
+  let p1_work_save = "{\"v\":1,\"slug\":\"paperclips\",\"tab\":\"make\",\"clips\":842,\"unusedClips\":842,\"clipRate\":14.2,\"clipmakerLevel\":12,\"clipperCost\":20.0,\"unsoldClips\":42,\"funds\":12.50,\"margin\":0.22,\"wire\":118,\"wireCost\":19,\"compFlag\":1,\"projectsFlag\":1,\"autoClipperFlag\":1,\"revPerSecFlag\":1,\"marketingLvl\":3,\"adCost\":400,\"msgs\":[\"自动回形针机已上线\",\"金属丝余量偏低\",\"\",\"\",\"\"]}"
+  match gp_app::wasm_load_preview_with_save("paperclips", "wasm/paperclips.wasm", p1_work_save, [], 120) {
+    Ok(snap) => {
+      let mw1m = make_wasm_model(snap)
+      if !render_app_shot("out/shots/\{prefix}_wasm_p1_mid.png", 393.0, 852.0, 3.0, fn(p) {
+        gp_app::build_root_with_platform(p, mw1m, noop_worker, true)
+      }) { failed = failed + 1 }
+      // Also render same-layer in-game menu sheet over live press stage
+      let mwm = make_wasm_model(snap)
+      mwm.sheet_host.open(detent=mobile_ui::Detent::Medium)
+      if !render_app_shot("out/shots/\{prefix}_wasm_menu_sheet.png", 393.0, 852.0, 3.0, fn(p) {
+        gp_app::build_root_with_platform(p, mwm, noop_worker, true)
+      }) { failed = failed + 1 }
+      // Also 320x640 narrow screen check on P1 stamping press!
+      let mw320 = make_wasm_model(snap)
+      mw320.win_w.set(320.0)
+      mw320.win_h.set(640.0)
+      if !render_app_shot("out/shots/\{prefix}_wasm_p1_320.png", 320.0, 640.0, 3.0, fn(p) {
+        gp_app::build_root_with_platform(p, mw320, noop_worker, true)
+      }) { failed = failed + 1 }
+    }
+    Err(e) => { io_eprintln(world, "WASM P1 MID ERROR: " + e); failed = failed + 1 }
   }
 
   // 10. Real Pion Wasm Paperclips — Phase 3 Space Combat Radar

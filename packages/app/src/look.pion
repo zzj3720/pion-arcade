@@ -86,6 +86,95 @@ pub fn arcade_theme() -> ui::Theme {
   }
 }
 
+///| Phase-evolving surface & ink palettes for the A -> C -> Space progression.
+///| Keeps semantic alert coral (`danger`) strictly reserved for real deficits/threats.
+pub struct PhasePalette {
+  pub phase_id : Int
+  pub tex_name : String
+  pub canvas : Int64
+  pub sheet : Int64
+  pub well : Int64
+  pub pill : Int64
+  pub rule : Int64
+  pub rim : Int64
+  pub ink : Int64
+  pub ink2 : Int64
+  pub ink3 : Int64
+  pub accent : Int64
+  pub on_accent : Int64
+  pub positive : Int64
+  pub warning : Int64
+  pub danger : Int64
+  pub radar_ring : Int64
+}
+
+pub fn phase_palette(phase_id : Int) -> PhasePalette {
+  if phase_id == 2 {
+    // Phase 2: Brushed graphite substation + phosphor mint + coral deficit ONLY
+    PhasePalette::{
+      phase_id: 2,
+      tex_name: "tex_graphite.png",
+      canvas: 0x14191DFFL,
+      sheet: 0x0E1216FFL,
+      well: 0x1C2329FFL,
+      pill: 0x252E36FFL,
+      rule: 0x090C0EFFL,
+      rim: 0x35414CFFL,
+      ink: 0xEDF1F5FFL,
+      ink2: 0x9AAAB8FFL,
+      ink3: 0x6E8090FFL,
+      accent: 0x4FD1A5FFL,
+      on_accent: 0x0B1412FFL,
+      positive: 0x4FD1A5FFL,
+      warning: 0xE0A94BFFL,
+      danger: 0xF06449FFL,
+      radar_ring: 0x2A3640FFL,
+    }
+  } else if phase_id == 3 {
+    // Phase 3: Deep space astronomical slate + ice cyan + coral drifters + gold honor sparks
+    PhasePalette::{
+      phase_id: 3,
+      tex_name: "tex_space.png",
+      canvas: 0x090C11FFL,
+      sheet: 0x05070AFFL,
+      well: 0x111722FFL,
+      pill: 0x1B2433FFL,
+      rule: 0x030508FFL,
+      rim: 0x2B3A50FFL,
+      ink: 0xEAF2FAFFL,
+      ink2: 0x94A9C2FFL,
+      ink3: 0x647A94FFL,
+      accent: 0x6CC4E8FFL,
+      on_accent: 0x061018FFL,
+      positive: 0x5CC9A1FFL,
+      warning: 0xE8B24AFFL,
+      danger: 0xF06449FFL,
+      radar_ring: 0x243448FFL,
+    }
+  } else {
+    // Phase 1: Matte emerald baize workshop + machined brass/ochre
+    PhasePalette::{
+      phase_id: 1,
+      tex_name: "tex_baize.png",
+      canvas: 0x1A2622FFL,
+      sheet: 0x121B18FFL,
+      well: 0x20302AFFL,
+      pill: 0x2A3E36FFL,
+      rule: 0x0B110FFFL,
+      rim: 0x3D574CFFL,
+      ink: 0xF4EFE4FFL,
+      ink2: 0xA9BFB6FFL,
+      ink3: 0x7A9389FFL,
+      accent: 0xDF9F38FFL,
+      on_accent: 0x121B18FFL,
+      positive: 0x62B284FFL,
+      warning: 0xDF9F38FFL,
+      danger: 0xF06449FFL,
+      radar_ring: 0x2B4038FFL,
+    }
+  }
+}
+
 ///| Provide `arcade_look()`, the Scheme B `mobile_tokens::Theme`, and platform conventions on a view subtree.
 #render_thread
 pub fn provide_arcade_look(root : view::View, is_android : Bool) -> Unit {

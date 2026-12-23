@@ -1,10 +1,12 @@
-///| Pion Arcade library, search/filter, update banner, and pushed game detail page.
-///| Built strictly from public `invar-mobile` components (zero bare colors/radii/borders).
+///| Pion Arcade cartridge library & zero-Settings-list game detail page.
+///| Matte emerald baize tabletop (`tex_baize.png`), single-frame chamfered spotlight card,
+///| full-bleed fading hero detail cover, horizontal 4-badge strip, and same-layer utility sheet.
 
 import "gp_core"
 import "hostapi"
 import "mobile_tokens"
 import "mobile_ui"
+import "paint"
 import "signals"
 import "ui"
 import "view"
@@ -62,6 +64,17 @@ fn tab_title(tab : Int) -> String {
     2 => "我的收藏"
     _ => "增量游戏库"
   }
+}
+
+fn lib_rule(parent : view::View, vertical~ : Bool = false) -> Unit {
+  parent.box(fn(ln : view::View) -> Unit {
+    let _ = ln.ground(view::Live::By(fn() { mobile_tokens::theme(ln).rule }))
+    if vertical {
+      let _ = ln.width(view::Live::Is(Some(1.0))).fills_across(view::Live::Is(false))
+    } else {
+      let _ = ln.height(view::Live::Is(Some(1.0))).fills_across(view::Live::Is(true))
+    }
+  })
 }
 
 fn build_update_banner(parent : view::View, model : AppModel) -> Unit {
@@ -190,37 +203,52 @@ fn build_filter_strip(parent : view::View, model : AppModel) -> Unit {
     (3, "NPC"),
     (4, "拉完了"),
   ]
-  let _ = mobile_ui::ChipRow(parent, label="筛选条件", children=fn(row : view::View) -> Unit {
-    for t in tiers {
-      let tid = t.0
-      let tlbl = t.1
+  parent.box(fn(wrap : view::View) -> Unit {
+    let _ = wrap.fills_across(view::Live::Is(true))
+    let _ = mobile_ui::ChipRow(wrap, label="筛选条件", children=fn(row : view::View) -> Unit {
+      for t in tiers {
+        let tid = t.0
+        let tlbl = t.1
+        let _ = mobile_ui::Chip(
+          row,
+          label=fn() { tlbl },
+          selected=fn() {
+            if tid == -1 { model.tier_filter.get() == -1 && !model.zh_only.get() } else { model.tier_filter.get() == tid }
+          },
+          on_press=fn() {
+            if tid == -1 {
+              model.tier_filter.set(-1)
+              model.zh_only.set(false)
+            } else if model.tier_filter.get() == tid {
+              model.tier_filter.set(-1)
+            } else {
+              model.tier_filter.set(tid)
+            }
+          },
+        )
+      }
       let _ = mobile_ui::Chip(
         row,
-        label=fn() { tlbl },
-        selected=fn() {
-          if tid == -1 { model.tier_filter.get() == -1 && !model.zh_only.get() } else { model.tier_filter.get() == tid }
-        },
-        on_press=fn() {
-          if tid == -1 {
-            model.tier_filter.set(-1)
-            model.zh_only.set(false)
-          } else if model.tier_filter.get() == tid {
-            model.tier_filter.set(-1)
-          } else {
-            model.tier_filter.set(tid)
-          }
-        },
+        label=fn() { "中文" },
+        selected=fn() { model.zh_only.get() },
+        on_press=fn() { model.zh_only.toggle() },
       )
-    }
-    let _ = mobile_ui::Chip(
-      row,
-      label=fn() { "中文" },
-      selected=fn() { model.zh_only.get() },
-      on_press=fn() { model.zh_only.toggle() },
-    )
+    })
+    // Subtle right-edge fade dissolves peeking horizontal chip cleanly
+    wrap.box(fn(rf : view::View) -> Unit {
+      let _ = rf
+        .over(view::Live::Is(true), edges=(None, Some(0.0), Some(0.0), Some(0.0)))
+        .width(view::Live::Is(Some(28.0)))
+        .points(view::Live::Is(false))
+        .gradient(view::Live::By(fn() {
+          let cv = mobile_tokens::theme(rf).canvas
+          Some(paint::linear_gradient(from=mobile_tokens::with_alpha(cv, 0.0), to=cv, angle=90.0))
+        }))
+    })
   })
 }
 
+///| Single-frame chamfered cartridge spotlight card (zero double nested borders!).
 #render_thread
 fn build_spotlight_card(
   parent : view::View,
@@ -233,92 +261,135 @@ fn build_spotlight_card(
       gp_core::pick_spotlight(model.games.get(), model.state.get().last_slug(), model.installed_slugs.get())
     }
     let _ = mobile_ui::PageInset(slot, side=mobile_ui::InsetSide::WellInset, children=fn(d : view::View) -> Unit {
-      let _ = mobile_ui::Surface(
-        d,
-        kind=mobile_ui::SurfaceKind::Well,
-        tone=mobile_tokens::SurfaceTone::Kind,
-        children=fn(card : view::View) -> Unit {
-          let _ = mobile_ui::Padded(card, x=mobile_tokens::Spacing::Lg, y=mobile_tokens::Spacing::Lg, children=fn(inner : view::View) -> Unit {
-            let _ = mobile_ui::Thumbnail(
-              inner,
-              source=fn() {
-                match g_sig() {
-                  Some(g) => model.thumb_path(g)
-                  None => ""
-                }
-              },
-              size=mobile_ui::ThumbnailSize::Fill(16.0 / 9.0),
-              label=fn() {
-                match g_sig() {
-                  Some(g) => g.display_title()
-                  None => "推荐游戏"
-                }
-              },
-              rimmed=true,
-              on_press=fn() {
+      d.box(fn(card : view::View) -> Unit {
+        let _ = card
+          .fills_across(view::Live::Is(true))
+          .corners(view::Live::Is(Some((4.0, 4.0, 4.0, 4.0))))
+          .ground(view::Live::By(fn() { mobile_tokens::theme(card).well }))
+          .edge(view::Live::By(fn() { (1.0, mobile_tokens::theme(card).rim) }))
+          .shadows(view::Live::By(fn() { [paint::drop_shadow(color=mobile_tokens::theme(card).rule, dx=0.0, dy=4.0, blur=0.0)] }))
+          .clips(view::Live::Is(true))
+        // Seamless full-bleed cover fading into the emerald card body
+        card.by_room(fn(held : view::View, room : view::Room) -> Unit {
+          held.box(fn(hero : view::View) -> Unit {
+            let _ = hero
+              .fills_across(view::Live::Is(true))
+              .height(view::Live::By(fn() { Some((if room.width() > 20.0 { room.width() } else { 361.0 }) * 0.50) }))
+              .clips(view::Live::Is(true))
+              .on_press(fn() {
                 match g_sig() {
                   Some(g) => model.open_detail(g.slug)
                   None => ()
                 }
-              },
-            )
-            let _ = mobile_ui::Gap(inner, step=mobile_tokens::Spacing::Md)
-            let _ = mobile_ui::Footnote(
-              inner,
-              text=fn() {
-                let _ = model.state_rev.get()
-                if model.state.get().last_slug() != "" { "上次玩到" } else { "本期推荐" }
-              },
-              ink=mobile_ui::Ink::Accent,
-              weight=mobile_tokens::w_commit,
-            )
-            let _ = mobile_ui::Gap(inner, step=mobile_tokens::Spacing::Xxs)
-            let _ = mobile_ui::Title(
-              inner,
-              text=fn() {
-                match g_sig() {
-                  Some(g) => g.display_title()
-                  None => ""
-                }
-              },
-              level=1,
-            )
-            let _ = mobile_ui::Gap(inner, step=mobile_tokens::Spacing::Xxs)
-            let _ = mobile_ui::Footnote(
-              inner,
-              text=fn() {
-                let _ = model.state_rev.get()
-                match g_sig() {
-                  Some(g) => card_meta_line(g, model.state.get().prefs_for(g.slug).total_secs)
-                  None => ""
-                }
-              },
-              ink=mobile_ui::Ink::Secondary,
-              tabular=true,
-            )
-            let _ = mobile_ui::Gap(inner, step=mobile_tokens::Spacing::Lg)
-            let _ = mobile_ui::Button(
-              inner,
-              label=fn() {
-                let _ = model.state_rev.get()
-                match g_sig() {
-                  Some(g) if g.playable && model.state.get().prefs_for(g.slug).total_secs > 0 => "继续游玩"
-                  Some(g) if g.playable => "开始游玩"
-                  _ => "查看详情"
-                }
-              },
-              icon="play-filled",
-              fill=true,
-              on_press=fn() {
-                match g_sig() {
-                  Some(g) => on_launch(g)
-                  None => ()
-                }
-              },
-            )
+              })
+            hero.box(fn(img : view::View) -> Unit {
+              let _ = img
+                .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
+                .points(view::Live::Is(false))
+                .ground(view::Live::By(fn() { mobile_tokens::theme(img).sheet }))
+                .image(view::Live::By(fn() {
+                  match g_sig() {
+                    Some(g) => {
+                      let p = model.thumb_path(g)
+                      if p == "" { None } else { Some((p, "", 1080)) }
+                    }
+                    None => None
+                  }
+                }))
+                .image_covers(view::Live::Is(true))
+            })
+            // Bottom seamless fade into well color
+            hero.box(fn(fade : view::View) -> Unit {
+              let _ = fade
+                .over(view::Live::Is(true), edges=(Some(0.0), None, Some(0.0), Some(0.0)))
+                .height(view::Live::Is(Some(68.0)))
+                .points(view::Live::Is(false))
+                .gradient(view::Live::By(fn() {
+                  let wc = mobile_tokens::theme(fade).well
+                  Some(paint::linear_gradient(from=mobile_tokens::with_alpha(wc, 0.0), to=wc, angle=180.0))
+                }))
+            })
+            // Subtle eyebrow chip floating on top-left of cover
+            hero.box(fn(ey : view::View) -> Unit {
+              let _ = ey
+                .over(view::Live::Is(true), edges=(Some(12.0), Some(12.0), None, None))
+                .padding(view::Live::Is((8.0, 4.0, 8.0, 4.0)))
+                .corners(view::Live::Is(Some((2.0, 2.0, 2.0, 2.0))))
+                .ground(view::Live::Is(0x0E1613CCL))
+                .edge(view::Live::By(fn() { (1.0, mobile_tokens::theme(ey).rim) }))
+                .points(view::Live::Is(false))
+              let _ = mobile_ui::Label(
+                ey,
+                text=fn() {
+                  let _ = model.state_rev.get()
+                  match g_sig() {
+                    Some(g) if g.is_wasm() || model.is_wasm_ready(g.slug) => "Pion Wasm 原生"
+                    _ if model.state.get().last_slug() != "" => "上次玩到"
+                    _ => "精选"
+                  }
+                },
+                style=mobile_tokens::TextStyle::Caption1,
+                weight=mobile_tokens::w_commit,
+                ink=mobile_ui::Ink::Accent,
+              )
+            })
           })
-        },
-      )
+        })
+        // Body plate (tight, high contrast, zero clutter)
+        card.box(fn(body : view::View) -> Unit {
+          let _ = body.fills_across(view::Live::Is(true)).padding(view::Live::Is((16.0, 4.0, 16.0, 16.0))).gap(view::Live::Is(4.0))
+          let _ = mobile_ui::Title(
+            body,
+            text=fn() {
+              match g_sig() {
+                Some(g) => g.display_title()
+                None => ""
+              }
+            },
+            level=1,
+          )
+          let _ = mobile_ui::Footnote(
+            body,
+            text=fn() {
+              let _ = model.state_rev.get()
+              match g_sig() {
+                Some(g) => card_meta_line(g, model.state.get().prefs_for(g.slug).total_secs)
+                None => ""
+              }
+            },
+            ink=mobile_ui::Ink::Secondary,
+            tabular=true,
+          )
+          let _ = mobile_ui::Gap(body, step=mobile_tokens::Spacing::Sm)
+          let _ = mobile_ui::Button(
+            body,
+            label=fn() {
+              let _ = model.state_rev.get()
+              match g_sig() {
+                Some(g) if g.playable && model.state.get().prefs_for(g.slug).total_secs > 0 => "继续游玩"
+                Some(g) if g.playable => "开始游玩"
+                _ => "查看详情"
+              }
+            },
+            icon="play-filled",
+            fill=true,
+            on_press=fn() {
+              match g_sig() {
+                Some(g) => on_launch(g)
+                None => ()
+              }
+            },
+          )
+        })
+        // 1px top specular lip on the single frame (flush edge avoids audit rule fault)
+        card.box(fn(bv : view::View) -> Unit {
+          let _ = bv
+            .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), None))
+            .height(view::Live::Is(Some(1.0)))
+            .points(view::Live::Is(false))
+            .ground(view::Live::Is(0xFFFFFF1EL))
+        })
+      })
     })
     let _ = mobile_ui::Gap(slot, step=mobile_tokens::Spacing::Lg)
   })
@@ -388,37 +459,51 @@ fn build_catalog_grid(parent : view::View, model : AppModel) -> Unit {
       cell=fn(cell : view::View, idx : Int) -> Unit {
         let g = items[idx]
         let gslug = g.slug
-        let _ = mobile_ui::Thumbnail(
-          cell,
-          source=fn() { model.thumb_path(g) },
-          size=mobile_ui::ThumbnailSize::Fill(16.0 / 9.0),
-          label=fn() { g.display_title() },
-          rimmed=true,
-          on_press=fn() { model.open_detail(gslug) },
-        )
-        let _ = mobile_ui::Gap(cell, step=mobile_tokens::Spacing::Sm)
-        let _ = mobile_ui::Label(
-          cell,
-          text=fn() { g.display_title() },
-          style=mobile_tokens::TextStyle::Subheadline,
-          weight=mobile_tokens::w_commit,
-          lines=mobile_ui::Lines::One,
-        )
-        let _ = mobile_ui::Footnote(
-          cell,
-          text=fn() {
-            let _ = model.state_rev.get()
-            card_meta_line(g, model.state.get().prefs_for(gslug).total_secs)
-          },
-          ink=mobile_ui::Ink::Secondary,
-          lines=mobile_ui::Lines::One,
-          tabular=true,
-        )
+        cell.box(fn(cart : view::View) -> Unit {
+          let _ = cart
+            .fills_across(view::Live::Is(true))
+            .corners(view::Live::Is(Some((3.0, 3.0, 3.0, 3.0))))
+            .ground(view::Live::By(fn() { mobile_tokens::theme(cart).well }))
+            .edge(view::Live::By(fn() { (1.0, mobile_tokens::theme(cart).rim) }))
+            .shadows(view::Live::By(fn() { [paint::drop_shadow(color=mobile_tokens::theme(cart).rule, dx=0.0, dy=2.0, blur=0.0)] }))
+            .clips(view::Live::Is(true))
+            .on_press(fn() { model.open_detail(gslug) })
+          let _ = mobile_ui::Thumbnail(
+            cart,
+            source=fn() { model.thumb_path(g) },
+            size=mobile_ui::ThumbnailSize::Fill(16.0 / 9.0),
+            label=fn() { g.display_title() },
+            radius=mobile_ui::SurfaceRadius::Keep,
+            rimmed=false,
+          )
+          cart.box(fn(meta : view::View) -> Unit {
+            let _ = meta.fills_across(view::Live::Is(true)).padding(view::Live::Is((10.0, 8.0, 10.0, 9.0))).gap(view::Live::Is(2.0))
+            let _ = mobile_ui::Label(
+              meta,
+              text=fn() { g.display_title() },
+              style=mobile_tokens::TextStyle::Subheadline,
+              weight=mobile_tokens::w_commit,
+              lines=mobile_ui::Lines::One,
+            )
+            let _ = mobile_ui::Footnote(
+              meta,
+              text=fn() {
+                let _ = model.state_rev.get()
+                card_meta_line(g, model.state.get().prefs_for(gslug).total_secs)
+              },
+              ink=mobile_ui::Ink::Secondary,
+              lines=mobile_ui::Lines::One,
+              tabular=true,
+            )
+          })
+        })
       },
     )
   })
 }
 
+///| Zero-Settings-list cartridge detail page with edge-to-edge fading cover,
+///| 4-column horizontal attribute strip, compact overview plate, and same-layer More sheet.
 #render_thread
 fn build_detail_page(
   v : view::View,
@@ -430,9 +515,22 @@ fn build_detail_page(
   let _ = mobile_ui::screen(v)
   let g_sig = fn() { gp_core::find_game_by_slug(model.games.get(), slug) }
   let sc = view::Scroll::list()
-  let room = signals::signal(signals::untracked(fn() {
-    mobile_ui::nav_bar_room(v, mode=mobile_ui::TitleMode::Large, leads=true)
-  }))
+  let more_host = mobile_ui::SheetHost::new()
+  let more_presence = mobile_ui::SheetPresence::new()
+  let confirm_reset = signals::signal(false)
+
+  // Baked lit emerald felt backdrop behind the entire detail scroll surface
+  v.box(fn(bg_tex : view::View) -> Unit {
+    let _ = bg_tex
+      .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
+      .points(view::Live::Is(false))
+      .image(view::Live::By(fn() {
+        let p = model.ui_tex_path("tex_baize.png")
+        if p == "" { None } else { Some((p, "", 0)) }
+      }))
+      .image_covers(view::Live::Is(true))
+  })
+
   let tail = fn(p : view::View) -> Double {
     mobile_tokens::foot_of(p) + mobile_tokens::btn_l + mobile_tokens::sp_24
   }
@@ -440,30 +538,82 @@ fn build_detail_page(
   let _ = mobile_ui::ScrollColumn(
     v,
     scroll=sc,
-    top=fn(_c : view::View) -> Double { room.get() },
+    top=fn(_c : view::View) -> Double { 0.0 },
     foot=tail,
-    gap=mobile_tokens::sp_8,
+    gap=mobile_tokens::sp_12,
     children=fn(page : view::View) -> Unit {
-      mobile_ui::nav_fold_room(page, v, fn() { room.get() })
-      let _ = mobile_ui::PageInset(page, side=mobile_ui::InsetSide::WellInset, children=fn(d : view::View) -> Unit {
-        let _ = mobile_ui::Thumbnail(
-          d,
-          source=fn() {
-            match g_sig() {
-              Some(g) => model.thumb_path(g)
-              None => ""
-            }
-          },
-          size=mobile_ui::ThumbnailSize::Fill(2.6),
-          label=fn() {
-            match g_sig() {
-              Some(g) => g.display_title()
-              None => slug
-            }
-          },
-          rimmed=true,
-        )
+      // 1. Edge-to-edge Hero Cover smoothly dissolving into the emerald felt canvas
+      page.box(fn(hero : view::View) -> Unit {
+        let _ = hero
+          .fills_across(view::Live::Is(true))
+          .height(view::Live::Is(Some(286.0)))
+          .clips(view::Live::Is(true))
+        hero.box(fn(img : view::View) -> Unit {
+          let _ = img
+            .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
+            .ground(view::Live::By(fn() { mobile_tokens::theme(img).sheet }))
+            .image(view::Live::By(fn() {
+              match g_sig() {
+                Some(g) => {
+                  let p = model.thumb_path(g)
+                  if p == "" { None } else { Some((p, "", 1200)) }
+                }
+                None => None
+              }
+            }))
+            .image_covers(view::Live::Is(true))
+        })
+        // Top scrim behind floating back/favorite buttons
+        hero.box(fn(tf : view::View) -> Unit {
+          let _ = tf
+            .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), None))
+            .height(view::Live::Is(Some(92.0)))
+            .points(view::Live::Is(false))
+            .gradient(view::Live::By(fn() {
+              let sc_c = mobile_tokens::theme(tf).sheet
+              Some(paint::linear_gradient(from=mobile_tokens::with_alpha(sc_c, 0.72), to=mobile_tokens::with_alpha(sc_c, 0.0), angle=180.0))
+            }))
+        })
+        // Bottom fade into canvas
+        hero.box(fn(bf : view::View) -> Unit {
+          let _ = bf
+            .over(view::Live::Is(true), edges=(Some(0.0), None, Some(0.0), Some(0.0)))
+            .height(view::Live::Is(Some(140.0)))
+            .points(view::Live::Is(false))
+            .gradient(view::Live::By(fn() {
+              let cv = mobile_tokens::theme(bf).canvas
+              Some(paint::linear_gradient(from=mobile_tokens::with_alpha(cv, 0.0), to=cv, angle=180.0))
+            }))
+        })
+        // Anchored bold title + original subtitle sitting seamlessly on the lower fade
+        hero.box(fn(title_blk : view::View) -> Unit {
+          let _ = title_blk
+            .over(view::Live::Is(true), edges=(Some(16.0), None, Some(16.0), Some(6.0)))
+            .gap(view::Live::Is(3.0))
+          let _ = mobile_ui::Title(
+            title_blk,
+            text=fn() {
+              match g_sig() {
+                Some(g) => g.display_title()
+                None => slug
+              }
+            },
+            level=1,
+          )
+          let _ = mobile_ui::Footnote(
+            title_blk,
+            text=fn() {
+              match g_sig() {
+                Some(g) => g.subtitle()
+                None => ""
+              }
+            },
+            ink=mobile_ui::Ink::Secondary,
+          )
+        })
       })
+
+      // 2. Concise 2-line hook
       let _ = mobile_ui::PageInset(page, children=fn(d : view::View) -> Unit {
         let _ = mobile_ui::Body(
           d,
@@ -475,117 +625,165 @@ fn build_detail_page(
           },
           compact=true,
         )
-        d.show(fn() {
-          match g_sig() { Some(g) => g.about != "", None => false }
-        }, fn(ab : view::View) -> Unit {
-          let _ = mobile_ui::Gap(ab, step=mobile_tokens::Spacing::Sm)
-          let _ = mobile_ui::Footnote(
-            ab,
-            text=fn() {
-              match g_sig() {
-                Some(g) => "玩法：" + g.about
-                None => ""
-              }
-            },
-            ink=mobile_ui::Ink::Secondary,
-            lines=mobile_ui::Lines::Wrap,
-          )
-        })
       })
-      let _ = mobile_ui::WellGroup(page, label="游戏信息", children=fn(grp : view::View) -> Unit {
-        let _ = mobile_ui::ValueRow(
-          grp,
-          title=fn() { "评级" },
-          value=fn() {
+
+      // 3. Single Horizontal 4-Badge Attribute Strip (replaces 4 giant iOS Settings rows!)
+      let _ = mobile_ui::PageInset(page, side=mobile_ui::InsetSide::WellInset, children=fn(d : view::View) -> Unit {
+        d.box(fn(strip : view::View) -> Unit {
+          let _ = strip
+            .row(view::Live::Is(true))
+            .fills_across(view::Live::Is(true))
+            .corners(view::Live::Is(Some((4.0, 4.0, 4.0, 4.0))))
+            .ground(view::Live::By(fn() { mobile_tokens::theme(strip).well }))
+            .edge(view::Live::By(fn() { (1.0, mobile_tokens::theme(strip).rim) }))
+            .shadows(view::Live::By(fn() { [paint::drop_shadow(color=mobile_tokens::theme(strip).rule, dx=0.0, dy=2.0, blur=0.0)] }))
+          let badge = fn(lbl : String, val_fn : () -> String, is_acc : Bool, first : Bool) {
+            if !first { lib_rule(strip, vertical=true) }
+            strip.box(fn(b : view::View) -> Unit {
+              let _ = b.grow(view::Live::Is(1.0)).padding(view::Live::Is((8.0, 10.0, 8.0, 10.0))).center().gap(view::Live::Is(2.0))
+              let _ = mobile_ui::Label(b, text=fn() { lbl }, style=mobile_tokens::TextStyle::Caption1, ink=mobile_ui::Ink::Secondary)
+              let _ = mobile_ui::Label(
+                b,
+                text=val_fn,
+                style=mobile_tokens::TextStyle::Footnote,
+                weight=mobile_tokens::w_commit,
+                ink=if is_acc { mobile_ui::Ink::Accent } else { mobile_ui::Ink::Primary },
+                tabular=true,
+                lines=mobile_ui::Lines::One,
+              )
+            })
+          }
+          badge("评级", fn() { match g_sig() { Some(g) => gp_core::tier_label(g.tier), None => "" } }, true, true)
+          badge("语言", fn() { match g_sig() { Some(g) if g.is_zh() => "中文", _ => "英文" } }, false, false)
+          badge("引擎", fn() {
             match g_sig() {
-              Some(g) => gp_core::tier_label(g.tier)
-              None => ""
+              Some(g) if g.is_wasm() || model.is_wasm_ready(g.slug) => "Wasm"
+              Some(g) if g.playable => "离线"
+              _ => "外链"
             }
-          },
-          icon="sparkles",
-        )
-        let _ = mobile_ui::ValueRow(
-          grp,
-          title=fn() { "语言" },
-          value=fn() {
-            match g_sig() {
-              Some(g) if g.is_zh() => "简体中文"
-              _ => "English"
-            }
-          },
-          icon="globe",
-        )
-        let _ = mobile_ui::ValueRow(
-          grp,
-          title=fn() { "引擎" },
-          value=fn() {
-            match g_sig() {
-              Some(g) if g.is_wasm() || model.is_wasm_ready(g.slug) => "Pion Wasm 原生"
-              Some(g) if g.playable => "离线 Web"
-              _ => "外部链接"
-            }
-          },
-          icon="code",
-        )
-        let _ = mobile_ui::ValueRow(
-          grp,
-          title=fn() { "已玩时长" },
-          value=fn() {
+          }, false, false)
+          badge("已玩", fn() {
             let _ = model.state_rev.get()
             match g_sig() {
               Some(g) if g.playable => {
                 let secs = model.state.get().prefs_for(g.slug).total_secs
-                if secs > 0 { gp_core::format_playtime(secs).replace("已玩 ", "") } else { "尚未游玩" }
+                if secs > 0 { gp_core::format_playtime(secs).replace("已玩 ", "") } else { "新开" }
               }
-              _ => "外部链接"
+              _ => "—"
             }
-          },
-          icon="clock",
-        )
+          }, false, false)
+        })
       })
-      page.show(fn() {
-        match g_sig() { Some(g) => g.playable, None => false }
-      }, fn(sav : view::View) -> Unit {
-        let _ = mobile_ui::WellGroup(sav, label="存档与缓存", children=fn(grp : view::View) -> Unit {
-          let _ = mobile_ui::ListRow(grp, title=fn() { "复制存档" }, icon="copy", on_press=fn() {
-            let _ = worker.send(Cmd::LoadSaveForExport(slug))
-          })
-          let _ = mobile_ui::ListRow(grp, title=fn() { "导入存档" }, icon="download", on_press=fn() {
-            match ui::clipboard_read() {
-              Some(r) => {
-                model.pending_clip = Some((r, slug, false))
-                model.show_toast("正在读取剪贴板...")
-              }
-              None => model.show_toast("当前环境不支持读取剪贴板")
-            }
-          })
-          grp.show(fn() {
-            match model.installed_slugs.get().get(slug) { Some(v) => v, None => false }
-          }, fn(clr : view::View) -> Unit {
-            let _ = mobile_ui::ListRow(clr, title=fn() { "清理缓存" }, icon="eraser", on_press=fn() {
-              let _ = worker.send(Cmd::UninstallGame(slug))
-            })
+
+      // 4. Compact Overview & Progress Plate
+      page.show(fn() { match g_sig() { Some(g) => g.about != "", None => false } }, fn(ov : view::View) -> Unit {
+        let _ = mobile_ui::PageInset(ov, side=mobile_ui::InsetSide::WellInset, children=fn(d : view::View) -> Unit {
+          d.box(fn(box : view::View) -> Unit {
+            let _ = box
+              .fills_across(view::Live::Is(true))
+              .padding(view::Live::Is((14.0, 12.0, 14.0, 12.0)))
+              .gap(view::Live::Is(4.0))
+              .corners(view::Live::Is(Some((4.0, 4.0, 4.0, 4.0))))
+              .ground(view::Live::By(fn() { mobile_tokens::theme(box).well }))
+              .edge(view::Live::By(fn() { (1.0, mobile_tokens::theme(box).rim) }))
+            let _ = mobile_ui::Label(box, text=fn() { "核心循环" }, style=mobile_tokens::TextStyle::Caption1, weight=mobile_tokens::w_commit, ink=mobile_ui::Ink::Secondary)
+            let _ = mobile_ui::Footnote(
+              box,
+              text=fn() { match g_sig() { Some(g) => g.about, None => "" } },
+              ink=mobile_ui::Ink::Primary,
+              lines=mobile_ui::Lines::Wrap,
+            )
+            let _ = mobile_ui::Gap(box, step=mobile_tokens::Spacing::Sm)
+            lib_rule(box)
+            let _ = mobile_ui::Gap(box, step=mobile_tokens::Spacing::Xs)
+            let _ = mobile_ui::Label(
+              box,
+              text=fn() {
+                match g_sig() {
+                  Some(g) if g.is_wasm() || model.is_wasm_ready(g.slug) => "运行方式：Pion Wasm 原生离线 · 本地自动保存"
+                  Some(g) if g.playable => "运行方式：离线包 · 本地自动保存"
+                  _ => "外部链接 · 需联网访问"
+                }
+              },
+              style=mobile_tokens::TextStyle::Caption1,
+              ink=mobile_ui::Ink::Secondary,
+            )
           })
         })
-        let _ = mobile_ui::Gap(sav, step=mobile_tokens::Spacing::Sm)
-        let _ = mobile_ui::WellGroup(sav, label="危险操作", children=fn(grp : view::View) -> Unit {
-          let _ = mobile_ui::DestructiveRow(grp, title=fn() { "重置存档" }, icon="trash", on_press=fn() {
-            model.dialog_host.show(
-              title="重置存档",
-              message="确定要清空该游戏的本地存档吗？此操作无法撤销。",
-              actions=[
-                mobile_ui::DialogAction::new("清空存档", destructive=true, on_press=fn() {
-                  let _ = worker.send(Cmd::ResetSave(slug))
-                }),
-              ],
-              cancel_label="取消",
-            )
+      })
+
+      // 5. Single-row 3-action Utility Strip (`复制存档 | 导入存档 | 更多`) — zero Settings row stack!
+      page.show(fn() { match g_sig() { Some(g) => g.playable, None => false } }, fn(sav : view::View) -> Unit {
+        let _ = mobile_ui::PageInset(sav, side=mobile_ui::InsetSide::WellInset, children=fn(d : view::View) -> Unit {
+          d.box(fn(row : view::View) -> Unit {
+            let _ = row.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).gap(view::Live::Is(8.0))
+            let util_btn = fn(lbl : String, on_tap : () -> Unit) {
+              row.box(fn(ub : view::View) -> Unit {
+                let _ = ub
+                  .grow(view::Live::Is(1.0))
+                  .min_height(view::Live::Is(Some(44.0)))
+                  .center()
+                  .corners(view::Live::Is(Some((3.0, 3.0, 3.0, 3.0))))
+                  .ground(view::Live::By(fn() { mobile_tokens::theme(ub).pill }))
+                  .edge(view::Live::By(fn() { (1.0, mobile_tokens::theme(ub).rim) }))
+                  .shadows(view::Live::By(fn() { [paint::drop_shadow(color=mobile_tokens::theme(ub).rule, dx=0.0, dy=2.0, blur=0.0)] }))
+                  .on_press(fn() {
+                    mobile_tokens::haptic_tap()
+                    on_tap()
+                  })
+                let _ = mobile_ui::Label(ub, text=fn() { lbl }, style=mobile_tokens::TextStyle::Footnote, weight=mobile_tokens::w_commit)
+              })
+            }
+            util_btn("复制存档", fn() { let _ = worker.send(Cmd::LoadSaveForExport(slug)) })
+            util_btn("导入存档", fn() {
+              match ui::clipboard_read() {
+                Some(r) => {
+                  model.pending_clip = Some((r, slug, false))
+                  model.show_toast("正在读取剪贴板...")
+                }
+                None => model.show_toast("当前环境不支持读取剪贴板")
+              }
+            })
+            util_btn("更多", fn() {
+              confirm_reset.set(false)
+              more_host.open(detent=mobile_ui::Detent::Medium)
+            })
           })
         })
       })
     },
   )
 
+  // Floating transparent back & favorite buttons over the edge-to-edge hero cover
+  v.box(fn(topbar : view::View) -> Unit {
+    let _ = topbar
+      .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), None))
+      .padding(view::Live::By(fn() {
+        let b = ui::system_bars()
+        let st = mobile_tokens::safe_top(topbar)
+        let top = if b.top > st { b.top } else { st }
+        (b.left + 12.0, top + 6.0, b.right + 12.0, 6.0)
+      }))
+      .row(view::Live::Is(true))
+      .lines_up(view::Live::Is(Some(view::Along::Middle)))
+    let _ = mobile_ui::IconButton(topbar, icon="chevron-left", label="返回", on_press=fn() {
+      let _ = model.nav_stack.pop()
+    })
+    let _ = topbar.box(fn(sp : view::View) { let _ = sp.grow(view::Live::Is(1.0)) })
+    topbar.switch_by(fn() {
+      let _ = model.state_rev.get()
+      model.state.get().is_fav(slug)
+    }, fn(slot : view::View, is_f : Bool) -> Unit {
+      let _ = mobile_ui::IconButton(
+        slot,
+        icon=if is_f { "star-filled" } else { "star" },
+        label=if is_f { "取消收藏" } else { "收藏" },
+        on_press=fn() { toggle_fav(model, worker, slug) },
+      )
+    })
+  })
+
+  // Pinned wide primary Play CTA
   let _ = mobile_ui::EasingEdge(v, top=false, height=0.0, reach=tail, past=fn() { mobile_ui::scroll_past_foot(sc) })
   let _ = mobile_ui::FootBar(v, children=fn(f : view::View) -> Unit {
     let _ = f.box(fn(b : view::View) -> Unit {
@@ -611,41 +809,59 @@ fn build_detail_page(
       )
     })
   })
-  let _ = mobile_ui::NavBar(
+
+  // Same-layer bottom sheet for More actions (cache clear + inline reset confirm; zero stacked dialogs!)
+  let _ = mobile_ui::Sheet(
     v,
-    title=fn() {
-      match g_sig() {
-        Some(g) => g.display_title()
-        None => slug
-      }
+    host=more_host,
+    detents=[mobile_ui::Detent::Medium],
+    presence=more_presence,
+    on_closed=fn() { confirm_reset.set(false) },
+    head=fn(hd : view::View) -> Unit {
+      let _ = mobile_ui::SheetHead(
+        hd,
+        title=fn() { if confirm_reset.get() { "确认重置存档" } else { "存档与管理" } },
+        subtitle=fn() { match g_sig() { Some(g) => g.display_title(), None => slug } },
+        on_close=fn() {
+          if confirm_reset.get() { confirm_reset.set(false) } else { more_host.close() }
+        },
+      )
     },
-    subtitle=fn() {
-      match g_sig() {
-        Some(g) => g.subtitle()
-        None => ""
-      }
-    },
-    mode=mobile_ui::TitleMode::Large,
-    scrolled=fn() { sc.drawn_now() },
-    scroll=fn() { Some(sc) },
-    room~,
-    edge_blur=true,
-    leading=fn(l : view::View) -> Unit {
-      let _ = mobile_ui::IconButton(l, icon="chevron-left", label="返回", on_press=fn() {
-        let _ = model.nav_stack.pop()
-      })
-    },
-    trailing=fn(tr : view::View) -> Unit {
-      tr.switch_by(fn() {
-        let _ = model.state_rev.get()
-        model.state.get().is_fav(slug)
-      }, fn(slot : view::View, is_f : Bool) -> Unit {
-        let _ = mobile_ui::IconButton(
-          slot,
-          icon=if is_f { "star-filled" } else { "star" },
-          label=if is_f { "取消收藏" } else { "收藏" },
-          on_press=fn() { toggle_fav(model, worker, slug) },
-        )
+    content=fn(body : view::View) -> Unit {
+      body.switch_by(fn() { confirm_reset.get() }, fn(holder : view::View, asking : Bool) -> Unit {
+        if asking {
+          let _ = mobile_ui::PageInset(holder, children=fn(d : view::View) -> Unit {
+            let _ = mobile_ui::Body(d, text=fn() { "确定要清空该游戏的本地存档吗？此操作无法撤销。" }, compact=true)
+            let _ = mobile_ui::Gap(d, step=mobile_tokens::Spacing::Lg)
+            let _ = mobile_ui::Button(
+              d,
+              label=fn() { "确认清空存档" },
+              kind=mobile_ui::ButtonKind::Destructive,
+              fill=true,
+              on_press=fn() {
+                confirm_reset.set(false)
+                let _ = worker.send(Cmd::ResetSave(slug))
+                more_host.close()
+              },
+            )
+            let _ = mobile_ui::Gap(d, step=mobile_tokens::Spacing::Sm)
+            let _ = mobile_ui::Button(d, label=fn() { "取消" }, kind=mobile_ui::ButtonKind::Secondary, fill=true, on_press=fn() { confirm_reset.set(false) })
+          })
+        } else {
+          let _ = mobile_ui::WellGroup(holder, label="缓存与危险操作", children=fn(grp : view::View) -> Unit {
+            grp.show(fn() {
+              match model.installed_slugs.get().get(slug) { Some(v) => v, None => false }
+            }, fn(clr : view::View) -> Unit {
+              let _ = mobile_ui::ListRow(clr, title=fn() { "清理缓存（保留存档）" }, icon="eraser", on_press=fn() {
+                let _ = worker.send(Cmd::UninstallGame(slug))
+                more_host.close()
+              })
+            })
+            let _ = mobile_ui::DestructiveRow(grp, title=fn() { "重置存档" }, icon="trash", on_press=fn() {
+              confirm_reset.set(true)
+            })
+          })
+        }
       })
     },
   )
@@ -685,10 +901,38 @@ pub fn build_library_view(
         presence=model.sheet_presence,
         scrolls=tab_scrolls,
         page=fn(col : view::View, _tab_idx : Int) -> Unit {
+          // Subtle lit emerald baize top canopy blending into the scroll ground
+          col.box(fn(canopy : view::View) -> Unit {
+            let _ = canopy
+              .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), None))
+              .height(view::Live::Is(Some(420.0)))
+              .points(view::Live::Is(false))
+              .clips(view::Live::Is(true))
+            canopy.box(fn(ctex : view::View) -> Unit {
+              let _ = ctex
+                .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
+                .points(view::Live::Is(false))
+                .image(view::Live::By(fn() {
+                  let p = model.ui_tex_path("tex_baize.png")
+                  if p == "" { None } else { Some((p, "", 0)) }
+                }))
+                .image_covers(view::Live::Is(true))
+            })
+            canopy.box(fn(cfade : view::View) -> Unit {
+              let _ = cfade
+                .over(view::Live::Is(true), edges=(Some(0.0), None, Some(0.0), Some(0.0)))
+                .height(view::Live::Is(Some(140.0)))
+                .points(view::Live::Is(false))
+                .gradient(view::Live::By(fn() {
+                  let cv = mobile_tokens::theme(cfade).canvas
+                  Some(paint::linear_gradient(from=mobile_tokens::with_alpha(cv, 0.0), to=cv, angle=180.0))
+                }))
+            })
+          })
+
           let _ = mobile_ui::Gap(col, step=mobile_tokens::Spacing::X6l)
           let _ = mobile_ui::Gap(col, step=mobile_tokens::Spacing::Md)
 
-          // Collapsible search field
           col.show(fn() { model.search_open.get() }, fn(sb : view::View) -> Unit {
             let _ = mobile_ui::PageInset(sb, side=mobile_ui::InsetSide::WellInset, children=fn(d : view::View) -> Unit {
               let _ = mobile_ui::SearchField(

@@ -79,6 +79,7 @@ pub fn load_boot_state(
   if zip_path != "" {
     let dest = data_dir + "/cache/thumbs"
     let _ = gp_extract_thumbs("thumbs", dest)
+    let _ = gp_extract_thumbs("ui", data_dir + "/cache/ui")
     thumbs_dir = dest
   }
   thumbs_dir = gp_abspath(thumbs_dir)

@@ -424,8 +424,8 @@ pub struct GameState {
 pub fn strat_name(idx : Int) -> String {
   match idx {
     0 => "随机"
-    1 => "A100"
-    2 => "B100"
+    1 => "恒选 A"
+    2 => "恒选 B"
     3 => "贪婪"
     4 => "慷慨"
     5 => "极小极大"
@@ -1187,6 +1187,18 @@ pub fn load_into_state(s : GameState, json_txt : String) -> Unit {
   s.battery_level = pa_game_sdk::j_num(src, "batteryLevel", s.battery_level)
   s.farm_cost = pa_game_sdk::j_num(src, "farmCost", s.farm_cost)
   s.battery_cost = pa_game_sdk::j_num(src, "batteryCost", s.battery_cost)
+  if s.harvester_level > 0.0 && s.harvester_cost == 1000000.0 {
+    s.harvester_cost = pa_game_sdk::d_pow(s.harvester_level + 1.0, 2.25) * 1000000.0
+  }
+  if s.wire_drone_level > 0.0 && s.wire_drone_cost == 1000000.0 {
+    s.wire_drone_cost = pa_game_sdk::d_pow(s.wire_drone_level + 1.0, 2.25) * 1000000.0
+  }
+  if s.farm_level > 0.0 && s.farm_cost == 10000000.0 {
+    s.farm_cost = pa_game_sdk::d_pow(s.farm_level + 1.0, 2.78) * 100000000.0
+  }
+  if s.battery_level > 0.0 && s.battery_cost == 1000000.0 {
+    s.battery_cost = pa_game_sdk::d_pow(s.battery_level + 1.0, 2.54) * 10000000.0
+  }
   s.stored_power = pa_game_sdk::j_num(src, "storedPower", s.stored_power)
   s.pow_mod = pa_game_sdk::j_num(src, "powMod", s.pow_mod)
   s.farm_bill = pa_game_sdk::j_num(src, "farmBill", s.farm_bill)

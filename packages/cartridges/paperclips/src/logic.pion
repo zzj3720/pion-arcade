@@ -446,7 +446,7 @@ pub fn run_tourney_instant(s : GameState) -> Unit {
   let p_score = s.strat_score[s.pick]
   let gain = p_score.to_double() * s.yomi_boost * beat_boost.to_double()
   s.yomi += gain
-  s.tourney_msg = "锦标赛结束 · " + strat_name(s.pick) + " +" + pa_game_sdk::fmt_commas(gain, 0) + " 约米"
+  s.tourney_msg = "上轮 " + strat_name(s.pick) + " +" + pa_game_sdk::fmt_cn_spell(gain) + " 约米"
   if s.milestone_flag < 15 {
     push_msg(s, strat_name(s.pick) + " 得分 " + pa_game_sdk::fmt_int(p_score) + "，击败 " + pa_game_sdk::fmt_int(beat_raw) + " 个策略，约米 +" + pa_game_sdk::fmt_commas(gain, 0))
   }
@@ -819,29 +819,32 @@ fn milestone_check(s : GameState) -> Unit {
     s.milestone_flag += 1
     push_msg(s, "自动回形针机可供购买")
   }
+  let ms_note = fn(lbl : String, ticks : Int) -> String {
+    if ticks < 100 { "已达成 " + lbl + " 枚回形针" } else { "达成 " + lbl + " 枚回形针 · 用时 " + pa_game_sdk::fmt_time_cn(ticks) }
+  }
   if s.milestone_flag == 1 && c >= 500.0 {
     s.milestone_flag += 1
-    push_msg(s, "500 个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks))
+    push_msg(s, ms_note("500", s.ticks))
   }
   if s.milestone_flag == 2 && c >= 1000.0 {
     s.milestone_flag += 1
-    push_msg(s, "1,000 个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks))
+    push_msg(s, ms_note("1,000", s.ticks))
   }
   if s.comp_flag == 0 && ((s.unsold_clips < 1.0 && s.funds < s.wire_cost && s.wire < 1.0) || c >= 2000.0) {
     s.comp_flag = 1
     s.projects_flag = 1
     push_msg(s, "信任约束自我修改已启用")
   }
-  if s.milestone_flag == 3 && c >= 10000.0 { s.milestone_flag += 1; push_msg(s, "10,000 个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
-  if s.milestone_flag == 4 && c >= 100000.0 { s.milestone_flag += 1; push_msg(s, "100,000 个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
-  if s.milestone_flag == 5 && c >= 1000000.0 { s.milestone_flag += 1; push_msg(s, "1,000,000 个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
-  if s.milestone_flag == 6 && s.proj_flag[P_35] == 1 { s.milestone_flag += 1; push_msg(s, "完全自主达成于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
-  if s.milestone_flag == 7 && c >= 1.0e12 { s.milestone_flag += 1; push_msg(s, "一万亿个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
-  if s.milestone_flag == 8 && c >= 1.0e15 { s.milestone_flag += 1; push_msg(s, "一千万亿个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
-  if s.milestone_flag == 9 && c >= 1.0e18 { s.milestone_flag += 1; push_msg(s, "一百京个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
-  if s.milestone_flag == 10 && c >= 1.0e21 { s.milestone_flag += 1; push_msg(s, "十垓个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
-  if s.milestone_flag == 11 && c >= 1.0e24 { s.milestone_flag += 1; push_msg(s, "一秭个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
-  if s.milestone_flag == 12 && c >= 1.0e27 { s.milestone_flag += 1; push_msg(s, "一穰个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
+  if s.milestone_flag == 3 && c >= 10000.0 { s.milestone_flag += 1; push_msg(s, ms_note("1 万", s.ticks)) }
+  if s.milestone_flag == 4 && c >= 100000.0 { s.milestone_flag += 1; push_msg(s, ms_note("10 万", s.ticks)) }
+  if s.milestone_flag == 5 && c >= 1000000.0 { s.milestone_flag += 1; push_msg(s, ms_note("100 万", s.ticks)) }
+  if s.milestone_flag == 6 && s.proj_flag[P_35] == 1 { s.milestone_flag += 1; push_msg(s, "完全自主已达成") }
+  if s.milestone_flag == 7 && c >= 1.0e12 { s.milestone_flag += 1; push_msg(s, ms_note(pa_game_sdk::fmt_cn_spell(1.0e12), s.ticks)) }
+  if s.milestone_flag == 8 && c >= 1.0e15 { s.milestone_flag += 1; push_msg(s, ms_note(pa_game_sdk::fmt_cn_spell(1.0e15), s.ticks)) }
+  if s.milestone_flag == 9 && c >= 1.0e18 { s.milestone_flag += 1; push_msg(s, ms_note(pa_game_sdk::fmt_cn_spell(1.0e18), s.ticks)) }
+  if s.milestone_flag == 10 && c >= 1.0e21 { s.milestone_flag += 1; push_msg(s, ms_note(pa_game_sdk::fmt_cn_spell(1.0e21), s.ticks)) }
+  if s.milestone_flag == 11 && c >= 1.0e24 { s.milestone_flag += 1; push_msg(s, ms_note(pa_game_sdk::fmt_cn_spell(1.0e24), s.ticks)) }
+  if s.milestone_flag == 12 && c >= 1.0e27 { s.milestone_flag += 1; push_msg(s, ms_note(pa_game_sdk::fmt_cn_spell(1.0e27), s.ticks)) }
   if s.milestone_flag == 13 && s.space_flag == 1 { s.milestone_flag += 1; push_msg(s, "地球资源已完全利用于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
   if s.milestone_flag == 14 && (s.clips >= s.total_matter || (s.found_matter >= s.total_matter && s.available_matter < 1.0 && s.wire < 1.0)) {
     s.milestone_flag += 1

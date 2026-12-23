@@ -420,32 +420,75 @@ pub fn fmt_sci(x : Double, decimals : Int) -> String {
   b.to_string()
 }
 
-///| Clean Chinese compact unit formatting matching Universal Paperclips' progression scale.
+fn sup_digits(exp : Int) -> String {
+  let b = StrBuf::new(16)
+  let s = fmt_int(exp)
+  for i in 0..<s.length() {
+    let ch = s.code_unit_at(i).to_int()
+    if ch == 45 {
+      b.push_str("⁻")
+    } else if ch == 48 {
+      b.push_str("⁰")
+    } else if ch == 49 {
+      b.push_str("¹")
+    } else if ch == 50 {
+      b.push_str("²")
+    } else if ch == 51 {
+      b.push_str("³")
+    } else if ch == 52 {
+      b.push_str("⁴")
+    } else if ch == 53 {
+      b.push_str("⁵")
+    } else if ch == 54 {
+      b.push_str("⁶")
+    } else if ch == 55 {
+      b.push_str("⁷")
+    } else if ch == 56 {
+      b.push_str("⁸")
+    } else if ch == 57 {
+      b.push_str("⁹")
+    }
+  }
+  b.to_string()
+}
+
+///| Clean, self-consistent Chinese short-scale formatting (万 / 亿 / 万亿, then scientific ×10ⁿ).
+///| Avoids ambiguous mixed K/M or obscure 古大数 labels so players compare magnitudes effortlessly.
 pub fn fmt_cn_spell(x : Double) -> String {
   if !d_is_finite(x) { return "0" }
   let ax = d_abs(x)
   if ax < 1.0 { return "0" }
-  if ax < 1000.0 {
-    return fmt_i64(d_floor(x).to_int64())
+  let sign = if x < 0.0 { "-" } else { "" }
+  if ax < 10000.0 {
+    return sign + fmt_commas_i64(d_floor(ax).to_int64())
   }
-  if ax < 1000000.0 {
-    return fmt_commas_i64(d_floor(x).to_int64())
-  }
-  let units = [
-    "", "千", "百万", "十亿", "万亿", "千万亿", "百京", "十垓",
-    "秭", "千秭", "穰", "沟", "涧", "正", "载", "极",
-    "恒河沙", "阿僧祇", "那由他", "不可思议", "无量大数"
-  ]
-  let (_, m, exp) = split_sci(ax)
-  let g = exp / 3
-  if g < units.length() {
-    let shift = exp - g * 3
-    let v = m * d_pow10(shift)
-    let sign = if x < 0.0 { "-" } else { "" }
+  if ax < 1.0e8 {
+    let v = ax / 1.0e4
     let dec = if v < 10.0 { 2 } else if v < 100.0 { 1 } else { 0 }
-    return sign + fmt_fixed(v, dec) + " " + units[g]
+    return sign + fmt_commas(v, dec) + " 万"
   }
-  fmt_sci(x, 2)
+  if ax < 1.0e12 {
+    let v = ax / 1.0e8
+    let dec = if v < 10.0 { 2 } else if v < 100.0 { 1 } else { 0 }
+    return sign + fmt_commas(v, dec) + " 亿"
+  }
+  if ax < 1.0e16 {
+    let v = ax / 1.0e12
+    let dec = if v < 10.0 { 2 } else if v < 100.0 { 1 } else { 0 }
+    return sign + fmt_commas(v, dec) + " 万亿"
+  }
+  let (neg, m, exp0) = split_sci(x)
+  let (digits, bump) = extract_digits(m, 3)
+  let exp = exp0 + bump
+  let b = StrBuf::new(24)
+  if neg { b.push_byte(45) }
+  b.push_byte(digit_char(digits[0]))
+  b.push_byte(46)
+  b.push_byte(digit_char(digits[1]))
+  b.push_byte(digit_char(digits[2]))
+  b.push_str("×10")
+  b.push_str(sup_digits(exp))
+  b.to_string()
 }
 
 pub fn fmt_money(x : Double) -> String {
@@ -454,6 +497,39 @@ pub fn fmt_money(x : Double) -> String {
   } else {
     "$" + fmt_commas(x, 2)
   }
+}
+
+///| Compact money readout for narrow pills/cost chips while preserving precision under $10万.
+pub fn fmt_money_compact(x : Double) -> String {
+  let ax = d_abs(x)
+  if ax < 100000.0 {
+    return fmt_money(x)
+  }
+  let sign = if x < 0.0 { "-$" } else { "$" }
+  sign + fmt_cn_spell(ax)
+}
+
+///| Formats a countdown duration in seconds neutrally (`3:46`, `1 小时 12 分`, `> 99 小时`).
+pub fn fmt_eta_cn(secs : Double) -> String {
+  if !d_is_finite(secs) || secs < 0.0 { return "" }
+  if secs >= 356400.0 { return "> 99 小时" }
+  let total = d_floor(secs).to_int()
+  let h = total / 3600
+  let m = (total % 3600) / 60
+  let s = total % 60
+  let b = StrBuf::new(24)
+  if h > 0 {
+    b.push_int(h)
+    b.push_str(" 小时 ")
+    b.push_int(m)
+    b.push_str(" 分")
+  } else {
+    b.push_int(m)
+    b.push_byte(58)
+    if s < 10 { b.push_byte(48) }
+    b.push_int(s)
+  }
+  b.to_string()
 }
 
 ///| Formats ticks (10ms each) as Chinese duration matching Paperclips `timeCruncher`.

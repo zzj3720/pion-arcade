@@ -51,8 +51,8 @@ pub fn proj_title(s : GameState, i : Int) -> String {
     44 => "太空探索"
     45 => "量子计算"
     46 => "光子芯片"
-    47 => "新策略：A100"
-    48 => "新策略：B100"
+    47 => "新策略：恒选 A"
+    48 => "新策略：恒选 B"
     49 => "新策略：贪婪"
     50 => "新策略：慷慨"
     51 => "新策略：极小极大"
@@ -117,8 +117,8 @@ pub fn proj_cost_label(s : GameState, i : Int) -> String {
     6 => "1,750 运算"
     7 => "3,500 运算"
     8 => "7,500 运算"
-    9 => "12,000 运算"
-    10 => "15,000 运算"
+    9 => "1.20 万 运算"
+    10 => "1.50 万 运算"
     11 => "25 创造力 · 2,500 运算"
     12 => "45 创造力 · 4,500 运算"
     13 => "50 创造力"
@@ -126,62 +126,62 @@ pub fn proj_cost_label(s : GameState, i : Int) -> String {
     15 => "150 创造力"
     16 => "200 创造力"
     17 => "6,000 运算"
-    18 => "45,000 运算"
+    18 => "4.50 万 运算"
     19 => "250 创造力"
-    20 => "12,000 运算"
-    21 => "10,000 运算"
-    22 => "12,000 运算"
-    23 => "14,000 运算"
-    24 => "17,000 运算"
-    25 => "19,500 运算"
+    20 => "1.20 万 运算"
+    21 => "1.00 万 运算"
+    22 => "1.20 万 运算"
+    23 => "1.40 万 运算"
+    24 => "1.70 万 运算"
+    25 => "1.95 万 运算"
     26 => "7,000 运算"
     27 => "7,500 运算 · 1 信任"
-    28 => "70,000 运算"
+    28 => "7.00 万 运算"
     29 => "100 信任"
-    30 => "500 创造力 · 3,000 约米 · 20,000 运算"
-    31 => "25,000 运算"
-    32 => "15,000 约米 · 30,000 运算"
-    33 => "4,500 约米 · 50,000 运算"
-    34 => "20,000 运算"
-    35 => "35,000 运算"
-    36 => "$1,000,000"
-    37 => "3,000 约米 · $10,000,000"
+    30 => "500 创造力 · 3,000 约米 · 2.00 万 运算"
+    31 => "2.50 万 运算"
+    32 => "1.50 万 约米 · 3.00 万 运算"
+    33 => "4,500 约米 · 5.00 万 运算"
+    34 => "2.00 万 运算"
+    35 => "3.50 万 运算"
+    36 => "$100 万"
+    37 => "3,000 约米 · $1,000 万"
     38 => "500 运算"
-    39 => "25,000 运算"
-    40 => "25,000 运算"
-    41 => "35,000 运算"
-    42 => "$500,000"
-    43 => pa_game_sdk::fmt_money(s.bribe)
-    44 => "120,000 运算 · 10M MWs · 5 千秭 回形针"
-    45 => "10,000 运算"
-    46 => pa_game_sdk::fmt_commas(s.q_chip_cost, 0) + " 运算"
-    47 => "15,000 运算"
-    48 => "17,500 运算"
-    49 => "20,000 运算"
-    50 => "22,500 运算"
-    51 => "25,000 运算"
-    52 => "30,000 运算"
-    53 => "32,500 运算"
-    54 => "80,000 运算"
-    55 => "85,000 运算"
-    56 => "1 十垓 回形针"
-    57 => "80,000 运算"
-    58 => "100,000 运算"
-    59 => "50,000 约米"
-    60 => "50,000 创造力"
-    61 => "25,000 创造力"
-    62 => "175,000 运算 · 45,000 约米"
-    63 => "225,000 创造力"
-    64 => "20,000 创造力"
-    65 => "36,000 约米"
-    66 => "40,000 运算"
-    67 => "175,000 创造力"
-    68 => "125,000 运算"
-    69 => "100,000 运算"
-    70 => "150,000 运算"
-    71 => "250K 运算 · 125K 创造力 · 50 千秭 回形针"
-    72 => pa_game_sdk::fmt_commas(s.threnody_cost, 0) + " 创造力 · " + pa_game_sdk::fmt_commas(2.0 * (s.threnody_cost / 5.0), 0) + " 约米"
-    73 => "200,000 运算 · 30,000 约米"
+    39 => "2.50 万 运算"
+    40 => "2.50 万 运算"
+    41 => "3.50 万 运算"
+    42 => "$50 万"
+    43 => pa_game_sdk::fmt_money_compact(s.bribe)
+    44 => "12 万 运算 · 1,000 万 MWs · 5.00×10²⁷ 针"
+    45 => "1.00 万 运算"
+    46 => pa_game_sdk::fmt_cn_spell(s.q_chip_cost) + " 运算"
+    47 => "1.50 万 运算"
+    48 => "1.75 万 运算"
+    49 => "2.00 万 运算"
+    50 => "2.25 万 运算"
+    51 => "2.50 万 运算"
+    52 => "3.00 万 运算"
+    53 => "3.25 万 运算"
+    54 => "8.00 万 运算"
+    55 => "8.50 万 运算"
+    56 => "1.00×10²¹ 回形针"
+    57 => "8.00 万 运算"
+    58 => "10 万 运算"
+    59 => "5.00 万 约米"
+    60 => "5.00 万 创造力"
+    61 => "2.50 万 创造力"
+    62 => "17.5 万 运算 · 4.50 万 约米"
+    63 => "22.5 万 创造力"
+    64 => "2.00 万 创造力"
+    65 => "3.60 万 约米"
+    66 => "4.00 万 运算"
+    67 => "17.5 万 创造力"
+    68 => "12.5 万 运算"
+    69 => "10 万 运算"
+    70 => "15 万 运算"
+    71 => "25 万 运算 · 12.5 万 创造力 · 5.00×10³¹ 针"
+    72 => pa_game_sdk::fmt_cn_spell(s.threnody_cost) + " 创造力 · " + pa_game_sdk::fmt_cn_spell(2.0 * (s.threnody_cost / 5.0)) + " 约米"
+    73 => "20 万 运算 · 3.00 万 约米"
     74 => "10 内存"
     75 => ""
     76 => ""
@@ -316,6 +316,124 @@ pub fn proj_desc(i : Int) -> String {
 
 pub fn proj_desc_fixed(i : Int) -> String {
   proj_desc(i)
+}
+
+///| Neutral functional category for projects (NEVER used to steer player choice).
+///| Categories: "system" (新系统解锁), "boost" (产能与效率), "trust" (信任与算力), "story" (讯息与记录).
+pub fn proj_cat(i : Int) -> String {
+  match i {
+    2 | 18 | 20 | 21 | 22 | 26 | 28 | 29 | 35 | 38 | 39 | 40 | 41 | 44 | 45 | 46 | 60 | 65 | 66 | 69 | 70 => "system"
+    0 | 3 | 4 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 17 | 23 | 24 | 25 | 27 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 61 | 62 | 64 | 67 | 68 => "boost"
+    1 | 5 | 13 | 14 | 15 | 16 | 19 | 30 | 31 | 32 | 33 | 34 | 36 | 37 | 42 | 43 | 63 | 71 | 72 | 73 | 74 | 84 | 85 | 93 | 95 | 96 | 97 => "trust"
+    _ => "story"
+  }
+}
+
+fn res_gap(have : Double, need : Double, unit : String) -> (Double, String) {
+  if need <= 0.0 { return (1.0, "") }
+  if have >= need {
+    let rem = have - need
+    let r_str = if unit == "$" { pa_game_sdk::fmt_money_compact(rem) } else { pa_game_sdk::fmt_cn_spell(rem) }
+    (1.0, "余 " + r_str)
+  } else {
+    let miss = need - have
+    let m_str = if unit == "$" { pa_game_sdk::fmt_money_compact(miss) } else { pa_game_sdk::fmt_cn_spell(miss) + " " + unit }
+    let ratio = if have <= 0.0 { 0.0 } else { pa_game_sdk::d_clamp(have / need, 0.0, 0.99) }
+    (ratio, "差 " + m_str)
+  }
+}
+
+fn min_pair(a : (Double, String), b : (Double, String)) -> (Double, String) {
+  if a.0 < b.0 { a } else { b }
+}
+
+///| Neutral cost progress ratio (0..1) and factual remaining/shortfall note for any project.
+pub fn proj_cost_info(s : GameState, i : Int) -> (Double, String) {
+  match i {
+    0 => res_gap(s.operations, 750.0, "运算")
+    1 => if s.trust >= 1 { (1.0, "买后余 " + pa_game_sdk::fmt_int(s.trust - 1) + " 信任") } else { (1.0, "信任 -1") }
+    2 => res_gap(s.operations, 1000.0, "运算")
+    3 => res_gap(s.operations, 2500.0, "运算")
+    4 => res_gap(s.operations, 5000.0, "运算")
+    5 => res_gap(s.creativity, 10.0, "创造力")
+    6 => res_gap(s.operations, 1750.0, "运算")
+    7 => res_gap(s.operations, 3500.0, "运算")
+    8 => res_gap(s.operations, 7500.0, "运算")
+    9 => res_gap(s.operations, 12000.0, "运算")
+    10 => res_gap(s.operations, 15000.0, "运算")
+    11 => min_pair(res_gap(s.operations, 2500.0, "运算"), res_gap(s.creativity, 25.0, "创造力"))
+    12 => min_pair(res_gap(s.operations, 4500.0, "运算"), res_gap(s.creativity, 45.0, "创造力"))
+    13 => res_gap(s.creativity, 50.0, "创造力")
+    14 => res_gap(s.creativity, 100.0, "创造力")
+    15 => res_gap(s.creativity, 150.0, "创造力")
+    16 => res_gap(s.creativity, 200.0, "创造力")
+    17 => res_gap(s.operations, 6000.0, "运算")
+    18 => res_gap(s.operations, 45000.0, "运算")
+    19 => res_gap(s.creativity, 250.0, "创造力")
+    20 => res_gap(s.operations, 12000.0, "运算")
+    21 => res_gap(s.operations, 10000.0, "运算")
+    22 => res_gap(s.operations, 12000.0, "运算")
+    23 => res_gap(s.operations, 14000.0, "运算")
+    24 => res_gap(s.operations, 17000.0, "运算")
+    25 => res_gap(s.operations, 19500.0, "运算")
+    26 => res_gap(s.operations, 7000.0, "运算")
+    27 => min_pair(res_gap(s.operations, 7500.0, "运算"), res_gap(s.trust.to_double(), 1.0, "信任"))
+    28 => res_gap(s.operations, 70000.0, "运算")
+    29 => res_gap(s.trust.to_double(), 100.0, "信任")
+    30 => min_pair(res_gap(s.yomi, 3000.0, "约米"), min_pair(res_gap(s.operations, 20000.0, "运算"), res_gap(s.creativity, 500.0, "创造力")))
+    31 => res_gap(s.operations, 25000.0, "运算")
+    32 => min_pair(res_gap(s.yomi, 15000.0, "约米"), res_gap(s.operations, 30000.0, "运算"))
+    33 => min_pair(res_gap(s.yomi, 4500.0, "约米"), res_gap(s.operations, 50000.0, "运算"))
+    34 => res_gap(s.operations, 20000.0, "运算")
+    35 => res_gap(s.operations, 35000.0, "运算")
+    36 => res_gap(s.funds, 1000000.0, "$")
+    37 => min_pair(res_gap(s.funds, 10000000.0, "$"), res_gap(s.yomi, 3000.0, "约米"))
+    38 => res_gap(s.operations, 500.0, "运算")
+    39 => res_gap(s.operations, 25000.0, "运算")
+    40 => res_gap(s.operations, 25000.0, "运算")
+    41 => res_gap(s.operations, 35000.0, "运算")
+    42 => res_gap(s.funds, 500000.0, "$")
+    43 => res_gap(s.funds, s.bribe, "$")
+    44 => min_pair(res_gap(s.operations, 120000.0, "运算"), min_pair(res_gap(s.stored_power, 10000000.0, "MWs"), res_gap(s.unused_clips, 5.0e27, "针")))
+    45 => res_gap(s.operations, 10000.0, "运算")
+    46 => res_gap(s.operations, s.q_chip_cost, "运算")
+    47 => res_gap(s.operations, 15000.0, "运算")
+    48 => res_gap(s.operations, 17500.0, "运算")
+    49 => res_gap(s.operations, 20000.0, "运算")
+    50 => res_gap(s.operations, 22500.0, "运算")
+    51 => res_gap(s.operations, 25000.0, "运算")
+    52 => res_gap(s.operations, 30000.0, "运算")
+    53 => res_gap(s.operations, 32500.0, "运算")
+    54 => res_gap(s.operations, 80000.0, "运算")
+    55 => res_gap(s.operations, 85000.0, "运算")
+    56 => res_gap(s.unused_clips, 1.0e21, "针")
+    57 => res_gap(s.operations, 80000.0, "运算")
+    58 => res_gap(s.operations, 100000.0, "运算")
+    59 => res_gap(s.yomi, 50000.0, "约米")
+    60 => res_gap(s.creativity, 50000.0, "创造力")
+    61 => res_gap(s.creativity, 25000.0, "创造力")
+    62 => min_pair(res_gap(s.operations, 175000.0, "运算"), res_gap(s.yomi, 45000.0, "约米"))
+    63 => res_gap(s.creativity, 225000.0, "创造力")
+    64 => res_gap(s.creativity, 20000.0, "创造力")
+    65 => res_gap(s.yomi, 36000.0, "约米")
+    66 => res_gap(s.operations, 40000.0, "运算")
+    67 => res_gap(s.creativity, 175000.0, "创造力")
+    68 => res_gap(s.operations, 125000.0, "运算")
+    69 => res_gap(s.operations, 100000.0, "运算")
+    70 => res_gap(s.operations, 150000.0, "运算")
+    71 => min_pair(res_gap(s.operations, 250000.0, "运算"), min_pair(res_gap(s.creativity, 125000.0, "创造力"), res_gap(s.unused_clips, 5.0e31, "针")))
+    72 => min_pair(res_gap(s.creativity, s.threnody_cost, "创造力"), res_gap(s.yomi, 2.0 * (s.threnody_cost / 5.0), "约米"))
+    73 => min_pair(res_gap(s.operations, 200000.0, "运算"), res_gap(s.yomi, 30000.0, "约米"))
+    74 => res_gap(s.memory.to_double(), 10.0, "内存")
+    84 => res_gap(s.operations, 300000.0, "运算")
+    85 => res_gap(s.creativity, 300000.0, "创造力")
+    86 | 87 | 88 | 89 | 90 | 91 => res_gap(s.operations, 100000.0, "运算")
+    92 => (1.0, "")
+    93 => (if s.operations <= -10000.0 { 1.0 } else { 0.0 }, "重新开始")
+    94 => res_gap(s.creativity, 1000000.0, "创造力")
+    95 | 96 | 97 => res_gap(s.creativity, 100000.0, "创造力")
+    _ => (1.0, "")
+  }
 }
 
 pub fn proj_trigger(s : GameState, i : Int) -> Bool {
@@ -828,8 +946,8 @@ pub fn buy_project(s : GameState, i : Int, now_ms : Int64) -> Bool {
       if s.next_qchip < 10 { s.proj_uses[P_51] += 1 }
       push_msg(s, "光子芯片已添加")
     }
-    47 => { s.standard_ops -= 15000.0; s.strat_active[1] = 1; s.tourney_cost += 1000.0; push_msg(s, "A100已添加到策略池") }
-    48 => { s.standard_ops -= 17500.0; s.strat_active[2] = 1; s.tourney_cost += 1000.0; push_msg(s, "B100已添加到策略池") }
+    47 => { s.standard_ops -= 15000.0; s.strat_active[1] = 1; s.tourney_cost += 1000.0; push_msg(s, "恒选 A 已添加到策略池") }
+    48 => { s.standard_ops -= 17500.0; s.strat_active[2] = 1; s.tourney_cost += 1000.0; push_msg(s, "恒选 B 已添加到策略池") }
     49 => { s.standard_ops -= 20000.0; s.strat_active[3] = 1; s.tourney_cost += 1000.0; push_msg(s, "贪婪已添加到策略池") }
     50 => { s.standard_ops -= 22500.0; s.strat_active[4] = 1; s.tourney_cost += 1000.0; push_msg(s, "慷慨已添加到策略池") }
     51 => { s.standard_ops -= 25000.0; s.strat_active[5] = 1; s.tourney_cost += 1000.0; push_msg(s, "极小极大已添加到策略池") }

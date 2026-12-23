@@ -14,6 +14,7 @@ pub struct PaTab {
   pub id : String
   pub label : String
   pub badge : Int
+  pub dot : String
 }
 
 pub struct PaDock {
@@ -52,6 +53,11 @@ pub struct PaItem {
   pub label : String
   pub sub : String
   pub meta : String
+  pub gap : String
+  pub cat : String
+  pub reboot_id : String
+  pub reboot_label : String
+  pub reboot_sub : String
   pub enabled : Bool
   pub primary : Bool
   pub danger : Bool
@@ -75,6 +81,11 @@ pub struct PaItem {
   pub ratio : Double
   pub chips : Array[Double]
   pub chip_active : Int
+  pub net_sum : Double
+  pub net_ops : Double
+  pub max_ops : Int
+  pub cur_ops : Double
+  pub overflow : Bool
   pub hint : String
   pub action_id : String
   pub action_label : String
@@ -97,6 +108,35 @@ pub struct PaItem {
   pub b_h : Int
   pub b_status : String
   pub b_rects : Array[Int]
+  pub probe_total : Double
+  pub drifter_total : Double
+  pub combat_lvl : Int
+  pub speed_lvl : Int
+  pub ooda_on : Bool
+  // Press stage fields
+  pub wire_val : Double
+  pub wire_supply : Double
+  pub unsold_val : Double
+  pub funds_val : Double
+  pub sales_rate : Double
+  pub clip_rate : Double
+  pub wire_text : String
+  pub unsold_text : String
+  pub can_buy_wire : Bool
+  pub wire_cost_text : String
+  // Power gauge fields
+  pub supply : Double
+  pub demand : Double
+  pub fac_demand : Double
+  pub drone_demand : Double
+  pub stored : Double
+  pub cap : Double
+  pub net_mw : Double
+  pub eff_pct : Double
+  pub eta_sec : Double
+  pub eta_text : String
+  pub farm_add_mw : Double
+  pub bat_add_mws : Double
 }
 
 pub struct PaSection {
@@ -111,6 +151,9 @@ pub struct PaSnapshot {
   pub slug : String
   pub title : String
   pub phase : String
+  pub phase_id : Int
+  pub power_deficit : Bool
+  pub q_positive : Bool
   pub console : Array[String]
   pub header : Array[PaStatCell]
   pub tabs : Array[PaTab]
@@ -129,6 +172,9 @@ pub fn PaSnapshot::empty() -> PaSnapshot {
     slug: "",
     title: "",
     phase: "",
+    phase_id: 1,
+    power_deficit: false,
+    q_positive: false,
     console: [],
     header: [],
     tabs: [],
@@ -144,7 +190,7 @@ pub fn PaSnapshot::empty() -> PaSnapshot {
 
 ///| Structural fingerprint controlling when the native view tree rebuilds vs updates text/rects in place.
 pub fn PaSnapshot::layout_key(self : PaSnapshot) -> String {
-  let mut k = self.slug + "|" + self.phase + "|" + self.active_tab + "|"
+  let mut k = self.slug + "|" + "\{self.phase_id}" + "|" + self.phase + "|" + self.active_tab + "|"
   k = k + (if self.dock.is_some() { "D" } else { "-" })
   k = k + (if self.banner.is_some() { "B" } else { "-" })
   k = k + (if self.ending.is_some() { "E" } else { "-" })
@@ -161,7 +207,8 @@ pub fn PaSnapshot::layout_key(self : PaSnapshot) -> String {
       } else {
         ""
       }
-      k = k + it.kind + ":" + it.id + ":" + en_s + ":" + "\{it.btns.length()}:\{it.options.length()}:\{it.tbl_rows.length()}:\{it.cells.length()}" + ","
+      let rb_s = if it.reboot_id != "" { "R" } else { "" }
+      k = k + it.kind + ":" + it.id + ":" + en_s + rb_s + ":" + "\{it.btns.length()}:\{it.options.length()}:\{it.tbl_rows.length()}:\{it.cells.length()}" + ","
     }
     k = k + ")"
   }
@@ -207,7 +254,7 @@ pub fn pa_dock_same(a : Option[PaDock], b : Option[PaDock]) -> Bool {
 pub fn pa_tabs_same(a : Array[PaTab], b : Array[PaTab]) -> Bool {
   if a.length() != b.length() { return false }
   for i in 0..<a.length() {
-    if a[i].id != b[i].id || a[i].label != b[i].label || a[i].badge != b[i].badge {
+    if a[i].id != b[i].id || a[i].label != b[i].label || a[i].badge != b[i].badge || a[i].dot != b[i].dot {
       return false
     }
   }
@@ -260,15 +307,24 @@ pub fn pa_item_same(a : Option[PaItem], b : Option[PaItem]) -> Bool {
     (None, None) => true
     (Some(x), Some(y)) => {
       if x.kind != y.kind || x.id != y.id || x.label != y.label || x.sub != y.sub || x.meta != y.meta ||
+        x.gap != y.gap || x.cat != y.cat || x.reboot_id != y.reboot_id || x.reboot_label != y.reboot_label || x.reboot_sub != y.reboot_sub ||
         x.enabled != y.enabled || x.primary != y.primary || x.danger != y.danger || x.cols != y.cols ||
         x.dec_id != y.dec_id || x.dec_enabled != y.dec_enabled || x.inc_id != y.inc_id || x.inc_enabled != y.inc_enabled ||
         x.on != y.on || x.left != y.left || x.right != y.right || x.slider_val != y.slider_val || x.selected != y.selected ||
         x.title != y.title || x.cost != y.cost || x.desc != y.desc || x.value_text != y.value_text || x.ratio != y.ratio ||
-        x.chip_active != y.chip_active || x.hint != y.hint || x.action_id != y.action_id || x.action_label != y.action_label ||
+        x.chip_active != y.chip_active || x.net_sum != y.net_sum || x.net_ops != y.net_ops || x.max_ops != y.max_ops || x.cur_ops != y.cur_ops || x.overflow != y.overflow ||
+        x.hint != y.hint || x.action_id != y.action_id || x.action_label != y.action_label ||
         x.ha != y.ha || x.hb != y.hb || x.aa != y.aa || x.ab != y.ab || x.ba != y.ba || x.bb != y.bb || x.hi != y.hi ||
         x.text != y.text || x.tone != y.tone ||
         x.b_name != y.b_name || x.b_scale != y.b_scale || x.b_left != y.b_left || x.b_right != y.b_right ||
-        x.b_w != y.b_w || x.b_h != y.b_h || x.b_status != y.b_status {
+        x.b_w != y.b_w || x.b_h != y.b_h || x.b_status != y.b_status ||
+        x.probe_total != y.probe_total || x.drifter_total != y.drifter_total || x.combat_lvl != y.combat_lvl || x.speed_lvl != y.speed_lvl || x.ooda_on != y.ooda_on ||
+        x.wire_val != y.wire_val || x.wire_supply != y.wire_supply || x.unsold_val != y.unsold_val || x.funds_val != y.funds_val ||
+        x.sales_rate != y.sales_rate || x.clip_rate != y.clip_rate || x.wire_text != y.wire_text || x.unsold_text != y.unsold_text ||
+        x.can_buy_wire != y.can_buy_wire || x.wire_cost_text != y.wire_cost_text ||
+        x.supply != y.supply || x.demand != y.demand || x.fac_demand != y.fac_demand || x.drone_demand != y.drone_demand ||
+        x.stored != y.stored || x.cap != y.cap || x.net_mw != y.net_mw || x.eff_pct != y.eff_pct || x.eta_sec != y.eta_sec ||
+        x.eta_text != y.eta_text || x.farm_add_mw != y.farm_add_mw || x.bat_add_mws != y.bat_add_mws {
         return false
       }
       if !pa_stats_same(x.cells, y.cells) { return false }
@@ -462,6 +518,11 @@ fn parse_item(j : codec::Json) -> Option[PaItem] {
     label: j_str(m, "label"),
     sub: j_str(m, "sub"),
     meta: j_str(m, "meta"),
+    gap: j_str(m, "gap"),
+    cat: j_str(m, "cat"),
+    reboot_id: j_str(m, "reboot_id"),
+    reboot_label: j_str(m, "reboot_label"),
+    reboot_sub: j_str(m, "reboot_sub"),
     enabled: j_bool(m, "enabled"),
     primary: j_bool(m, "primary"),
     danger: j_bool(m, "danger"),
@@ -488,6 +549,11 @@ fn parse_item(j : codec::Json) -> Option[PaItem] {
     ratio: j_num(m, "ratio"),
     chips,
     chip_active: j_int(m, "active"),
+    net_sum: j_num(m, "net_sum"),
+    net_ops: j_num(m, "net_ops"),
+    max_ops: j_int(m, "max_ops"),
+    cur_ops: j_num(m, "cur_ops"),
+    overflow: j_bool(m, "overflow"),
     hint: j_str(m, "hint"),
     action_id: j_str(m, "action_id"),
     action_label: j_str(m, "action_label"),
@@ -510,6 +576,33 @@ fn parse_item(j : codec::Json) -> Option[PaItem] {
     b_h: j_int(m, "h"),
     b_status: j_str(m, "status"),
     b_rects,
+    probe_total: j_num(m, "probe_total"),
+    drifter_total: j_num(m, "drifter_total"),
+    combat_lvl: j_int(m, "combat_lvl"),
+    speed_lvl: j_int(m, "speed_lvl"),
+    ooda_on: j_bool(m, "ooda_on"),
+    wire_val: j_num(m, "wire"),
+    wire_supply: j_num(m, "wire_supply"),
+    unsold_val: j_num(m, "unsold"),
+    funds_val: j_num(m, "funds"),
+    sales_rate: j_num(m, "sales_rate"),
+    clip_rate: j_num(m, "clip_rate"),
+    wire_text: j_str(m, "wire_text"),
+    unsold_text: j_str(m, "unsold_text"),
+    can_buy_wire: j_bool(m, "can_buy_wire"),
+    wire_cost_text: j_str(m, "wire_cost_text"),
+    supply: j_num(m, "supply"),
+    demand: j_num(m, "demand"),
+    fac_demand: j_num(m, "fac_demand"),
+    drone_demand: j_num(m, "drone_demand"),
+    stored: j_num(m, "stored"),
+    cap: j_num(m, "cap"),
+    net_mw: j_num(m, "net_mw"),
+    eff_pct: j_num(m, "eff_pct"),
+    eta_sec: j_num(m, "eta_sec"),
+    eta_text: j_str(m, "eta_text"),
+    farm_add_mw: j_num(m, "farm_add_mw"),
+    bat_add_mws: j_num(m, "bat_add_mws"),
   })
 }
 
@@ -540,6 +633,7 @@ pub fn parse_pa_snapshot(text : String) -> Option[PaSnapshot] {
             id: j_str(tm, "id"),
             label: j_str(tm, "label"),
             badge: j_int(tm, "badge"),
+            dot: j_str(tm, "dot"),
           })
           _ => ()
         }
@@ -623,11 +717,21 @@ pub fn parse_pa_snapshot(text : String) -> Option[PaSnapshot] {
     Some(codec::Json::Object(mm)) => (j_str(mm, "toast"), j_str(mm, "active_tab"), j_bool(mm, "tab_switched"))
     _ => ("", "", false)
   }
+  let raw_pid = j_int(root, "phase_id")
+  let phase_id = if raw_pid >= 1 && raw_pid <= 3 {
+    raw_pid
+  } else {
+    let ph = j_str(root, "phase")
+    if ph == "太空" { 3 } else if ph == "自动化" { 2 } else { 1 }
+  }
   Some(PaSnapshot::{
     abi: j_str(root, "abi"),
     slug: j_str(root, "slug"),
     title: j_str(root, "title"),
     phase: j_str(root, "phase"),
+    phase_id,
+    power_deficit: j_bool(root, "power_deficit"),
+    q_positive: j_bool(root, "q_positive"),
     console: parse_str_arr(root, "console"),
     header,
     tabs,

@@ -37,6 +37,7 @@ pub fn parse_installed_csv(csv : String) -> Map[String, Bool] {
 pub struct WasmUiSignals {
   pub mut snap : PaSnapshot
   pub layout_key : signals::Signal[String]
+  pub phase_id : signals::Signal[Int]
   pub hdr : Array[signals::Signal[PaStatCell]]
   pub console : signals::Signal[Array[String]]
   pub dock : signals::Signal[Option[PaDock]]
@@ -53,6 +54,7 @@ pub fn WasmUiSignals::new() -> WasmUiSignals {
   WasmUiSignals::{
     snap: empty,
     layout_key: signals::signal(empty.layout_key()),
+    phase_id: signals::signal(1),
     hdr: [
       signals::signal_by(empty_stat_cell(), same=pa_stat_same),
       signals::signal_by(empty_stat_cell(), same=pa_stat_same),
@@ -72,6 +74,10 @@ pub fn WasmUiSignals::new() -> WasmUiSignals {
 pub fn WasmUiSignals::apply(self : WasmUiSignals, ps : PaSnapshot) -> Unit {
   let lk = ps.layout_key()
   self.snap = ps
+  let pid = if ps.phase_id >= 1 && ps.phase_id <= 3 { ps.phase_id } else { 1 }
+  if self.phase_id.untracked() != pid {
+    self.phase_id.set(pid)
+  }
   for ki in 0..<3 {
     let cell = if ki < ps.header.length() { ps.header[ki] } else { empty_stat_cell() }
     if !pa_stat_same(self.hdr[ki].untracked(), cell) {
@@ -330,6 +336,18 @@ pub fn AppModel::thumb_path(self : AppModel, g : gp_core::GameEntry) -> String {
     }
     dir + "/" + fname
   }
+}
+
+pub fn AppModel::ui_tex_path(self : AppModel, fname : String) -> String {
+  let dir = self.thumbs_dir.get()
+  if dir == "" || fname == "" {
+    return ""
+  }
+  let suffix = "/thumbs"
+  if dir.length() >= suffix.length() && dir.slice(dir.length() - suffix.length(), dir.length()) == suffix {
+    return dir.slice(0, dir.length() - suffix.length()) + "/ui/" + fname
+  }
+  dir + "/../ui/" + fname
 }
 
 pub fn AppModel::open_detail(self : AppModel, slug : String) -> Unit {
