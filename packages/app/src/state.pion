@@ -86,11 +86,14 @@ pub struct AppModel {
   pub wasm_snap : signals::Signal[PaSnapshot]
   pub wasm_snap_rev : signals::Signal[Int]
   pub wasm_err : signals::Signal[String]
+  pub wasm_load_slow : signals::Signal[Bool]
+  pub mut wasm_loaded : Bool
   pub mut wasm_tick_inflight : Bool
   pub mut wasm_last_tick_ms : Double
   pub mut wasm_battle_active : Bool
   pub mut wasm_stage_view : Option[view::View]
   pub toast_msg : signals::Signal[String]
+  pub mut net_worker : Option[ui::Worker[Cmd, Ev]]
 
   // Active NativeView & session tracking (render-thread only)
   pub mut active_nv : Option[ui::NativeView]
@@ -148,11 +151,14 @@ pub fn AppModel::new() -> AppModel {
     wasm_snap: signals::signal_by(PaSnapshot::empty(), same=fn(_a, _b) { false }),
     wasm_snap_rev: signals::signal(0),
     wasm_err: signals::signal(""),
+    wasm_load_slow: signals::signal(false),
+    wasm_loaded: false,
     wasm_tick_inflight: false,
     wasm_last_tick_ms: 0.0,
     wasm_battle_active: false,
     wasm_stage_view: None,
     toast_msg: signals::signal(""),
+    net_worker: None,
     active_nv: None,
     loading_stage_view: None,
     player_stage_view: None,
@@ -166,6 +172,16 @@ pub fn AppModel::new() -> AppModel {
     play_landscape: signals::signal(false),
     state_rev: signals::signal(0),
   }
+}
+
+pub fn AppModel::send_cmd(self : AppModel, worker : ui::Worker[Cmd, Ev], cmd : Cmd) -> Bool {
+  if is_net_cmd(cmd) {
+    match self.net_worker {
+      Some(nw) => return nw.send(cmd)
+      None => ()
+    }
+  }
+  worker.send(cmd)
 }
 
 pub fn AppModel::show_toast_kind(self : AppModel, kind : mobile_ui::ToastKind, msg : String) -> Unit {

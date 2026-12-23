@@ -979,15 +979,18 @@ pub fn build_wasm_player_view(
       })
     model.wasm_stage_view = Some(stage)
 
-    // Keep live Wasm simulation ticking hands-free (10 Hz normally, 25 Hz during combat) ONLY while this view is mounted.
+    // Keep live Wasm simulation ticking hands-free (10 Hz normally, 25 Hz during combat) ONLY after initial load succeeds.
     let pump_box : signals::Ref[() -> Unit] = ui::ref_new(fn() { () })
     pump_box.v = fn() {
       let pslug = model.playing_slug.untracked()
       if pslug == "" || !model.playing_is_wasm.untracked() {
         return
       }
+      if model.wasm_err.untracked() != "" {
+        return
+      }
       let interval = if model.wasm_battle_active { 40.0 } else { 100.0 }
-      if !model.wasm_tick_inflight {
+      if model.wasm_loaded && !model.wasm_tick_inflight {
         let now_f = hostapi::now()
         let dt = now_f - model.wasm_last_tick_ms
         let clamped_dt = if dt < 16.0 { 100 } else if dt > 250.0 { 250 } else { dt.round().to_int() }
@@ -998,6 +1001,11 @@ pub fn build_wasm_player_view(
       let _ = ui::after_active(stage, interval, fn() { (pump_box.v)() })
     }
     let _ = ui::after_active(stage, 100.0, fn() { (pump_box.v)() })
+    let _ = ui::after_active(stage, 5000.0, fn() {
+      if !model.wasm_loaded && model.wasm_err.untracked() == "" && model.playing_slug.untracked() != "" && model.playing_is_wasm.untracked() {
+        model.wasm_load_slow.set(true)
+      }
+    })
 
     // 1. Fixed Top Header Strip (safe top inset + 3 KPI stats + compact menu button)
     stage.box(fn(hdr_wrap : view::View) -> Unit {
@@ -1114,15 +1122,44 @@ pub fn build_wasm_player_view(
       let sc = view::Scroll::list()
       let _ = ui::scroll_box(wrap, scroll=sc, fn(col : view::View) -> Unit {
         let _ = col.padding(view::Live::Is((14.0, 12.0, 14.0, 28.0))).gap(view::Live::Is(14.0))
-        col.switch_by(fn() { model.wasm_snap.get().layout_key() }, fn(holder : view::View, _lk : String) -> Unit {
+        col.switch_by(fn() {
+          let state_tag = if model.wasm_err.get() != "" {
+            "E"
+          } else if model.wasm_load_slow.get() {
+            "S"
+          } else {
+            "L"
+          }
+          model.wasm_snap.get().layout_key() + "|" + state_tag
+        }, fn(holder : view::View, _lk : String) -> Unit {
           let snap = signals::untracked(fn() { model.wasm_snap.get() })
           if snap.sections.length() == 0 {
-            let _ = mobile_ui::EmptyState(
-              holder,
-              icon="layers",
-              title=fn() { if model.wasm_err.get() != "" { "启动失败" } else { "正在启动 Wasm 引擎..." } },
-              message=fn() { model.wasm_err.get() },
-            )
+            let err_now = signals::untracked(fn() { model.wasm_err.get() })
+            let slow_now = signals::untracked(fn() { model.wasm_load_slow.get() })
+            if err_now != "" {
+              let _ = mobile_ui::EmptyState(
+                holder,
+                icon="layers",
+                title=fn() { "启动失败" },
+                message=fn() { model.wasm_err.get() },
+                action=("返回游戏库", fn() { close_active_game(model, worker) }),
+              )
+            } else if slow_now {
+              let _ = mobile_ui::EmptyState(
+                holder,
+                icon="layers",
+                title=fn() { "启动耗时较长" },
+                message=fn() { "Wasm 引擎仍在初始化，可继续等待或返回重试" },
+                action=("返回游戏库", fn() { close_active_game(model, worker) }),
+              )
+            } else {
+              let _ = mobile_ui::EmptyState(
+                holder,
+                icon="layers",
+                title=fn() { "正在启动 Wasm 引擎..." },
+                message=fn() { "" },
+              )
+            }
             return
           }
           let _ = holder.gap(view::Live::Is(14.0))

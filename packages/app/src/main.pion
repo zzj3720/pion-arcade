@@ -8,8 +8,9 @@ import "mobile_ui"
 import "ui"
 import "view"
 
-// One-shot handoff so the detached OS worker thread survives main() returning on Android.
+// Separate detached OS threads so slow/blocked network IO can never stall local APK/save/Wasm commands.
 let bg_boot_ch : Channel[(World, ui::WorkerCtx[Cmd, Ev], String, Bool)] = Channel::new(1)
+let net_boot_ch : Channel[(World, ui::WorkerCtx[Cmd, Ev], String, Bool)] = Channel::new(1)
 
 extern "C" fn gp_worker_entry(_env : Ptr) -> Unit = "gp_worker_entry" {
   match bg_boot_ch.recv() {
@@ -23,8 +24,20 @@ extern "C" fn gp_worker_entry(_env : Ptr) -> Unit = "gp_worker_entry" {
   }
 }
 
+extern "C" fn gp_net_worker_entry(_env : Ptr) -> Unit = "gp_net_worker_entry" {
+  match net_boot_ch.recv() {
+    Some((w, ctx, data_dir, use_sys_proxy)) => {
+      let paths = make_worker_paths(data_dir, use_sys_proxy)
+      ctx.run_loop(fn(cmd : Cmd, emit : (Ev) -> Unit) -> Unit {
+        handle_cmd(w, paths, cmd, emit)
+      })
+    }
+    None => ()
+  }
+}
+
 pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
-  worker.bind(fn(ev : Ev) -> Unit {
+  let apply = fn(ev : Ev) -> Unit {
     match ev {
       Ev::Booted(cat_json, st_json, tdir, inst_csv, wasm_csv, _status) => {
         if cat_json != "" {
@@ -39,7 +52,7 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
         model.booted.set(true)
         model.state_rev.set(model.state_rev.get() + 1)
         let vc = hostapi::app_version()
-        let _ = worker.send(Cmd::CheckUpdate(default_update_feed_url, vc, false))
+        let _ = model.send_cmd(worker, Cmd::CheckUpdate(default_update_feed_url, vc, false))
       }
       Ev::SiteAnswer(req_id, status, ctype, body) => {
         match model.pending_replies.get(req_id) {
@@ -174,9 +187,15 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
         if model.playing_slug.get() != slug || !model.playing_is_wasm.get() {
           return
         }
+        let mut parsed_ok = false
         if snap_json != "" {
           match parse_pa_snapshot(snap_json) {
             Some(ps) => {
+              parsed_ok = true
+              model.wasm_load_slow.set(false)
+              if ps.sections.length() > 0 {
+                model.wasm_loaded = true
+              }
               model.wasm_battle_active = ps.has_active_battle()
               if (flags & 64) != 0 && ps.toast != "" {
                 model.show_toast(ps.toast)
@@ -184,19 +203,35 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
               model.wasm_snap.set(ps)
               model.wasm_snap_rev.set(model.wasm_snap_rev.get() + 1)
             }
-            None => ()
+            None => {
+              model.wasm_loaded = false
+              model.wasm_load_slow.set(false)
+              let err = "快照解析失败 (\{snap_json.length()}B)"
+              let changed = model.wasm_err.get() != err
+              model.wasm_err.set(err)
+              if changed {
+                model.show_toast_kind(mobile_ui::ToastKind::Failure, err)
+              }
+            }
           }
         }
-        if (flags & 8) != 0 { mobile_tokens::haptic_confirm() }
-        else if (flags & 16) != 0 { mobile_tokens::haptic_reject() }
-        else if (flags & 32) != 0 { mobile_tokens::haptic_select() }
-        else if (flags & 4) != 0 { mobile_tokens::haptic_tap() }
+        if !is_tick && parsed_ok {
+          if (flags & 8) != 0 { mobile_tokens::haptic_confirm() }
+          else if (flags & 16) != 0 { mobile_tokens::haptic_reject() }
+          else if (flags & 32) != 0 { mobile_tokens::haptic_select() }
+          else if (flags & 4) != 0 { mobile_tokens::haptic_tap() }
+        }
       }
       Ev::WasmError(slug, err) => {
         model.wasm_tick_inflight = false
+        model.wasm_loaded = false
+        model.wasm_load_slow.set(false)
         if model.playing_slug.get() == slug {
+          let changed = model.wasm_err.get() != err
           model.wasm_err.set(err)
-          model.show_toast_kind(mobile_ui::ToastKind::Failure, err)
+          if changed {
+            model.show_toast_kind(mobile_ui::ToastKind::Failure, err)
+          }
         }
       }
       Ev::WasmExportReady(_slug, payload) => {
@@ -204,7 +239,12 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
         model.show_toast("存档已复制到剪贴板")
       }
     }
-  })
+  }
+  worker.bind(apply)
+  match model.net_worker {
+    Some(nw) => nw.bind(apply)
+    None => ()
+  }
 }
 
 #render_thread
@@ -315,7 +355,7 @@ pub fn build_root_with_platform(
         model.dl_slug.set(g.slug)
         model.dl_pct.set(0)
         model.dl_label.set("正在连接...")
-        let _ = worker.send(Cmd::DownloadGame(g.slug, g.pack_url, g.pack_sha256, g.pack_rev, true))
+        let _ = model.send_cmd(worker, Cmd::DownloadGame(g.slug, g.pack_url, g.pack_sha256, g.pack_rev, true))
       }
     } else {
       model.show_toast("暂不支持在线启动该游戏")
@@ -361,10 +401,14 @@ pub fn main(world : World) -> Int {
   let model = AppModel::new()
   model.boot_args = Some((apk_path, assets_prefix, assets_dir, data_dir))
   let (worker, ctx) : (ui::Worker[Cmd, Ev], ui::WorkerCtx[Cmd, Ev]) = ui::Worker::pair()
+  let (net_worker, net_ctx) : (ui::Worker[Cmd, Ev], ui::WorkerCtx[Cmd, Ev]) = ui::Worker::pair()
+  model.net_worker = Some(net_worker)
 
-  // Spawn persistent detached worker thread (outlives invar_main on Android where mb_host_run is non-blocking).
+  // Spawn persistent detached worker threads (outlive invar_main on Android where mb_host_run is non-blocking).
   let _ = bg_boot_ch.send((world, ctx, data_dir, use_sys_proxy))
   gp_spawn_detached(c_fn_ptr(gp_worker_entry))
+  let _ = net_boot_ch.send((world, net_ctx, data_dir, use_sys_proxy))
+  gp_spawn_detached(c_fn_ptr(gp_net_worker_entry))
 
   ui::run(
     "Pion Arcade",
@@ -373,9 +417,10 @@ pub fn main(world : World) -> Int {
     },
     theme=arcade_theme,
   )
-  // On macOS ui::run blocks until window closes; on Android it returns immediately so keep worker alive.
+  // On macOS ui::run blocks until window closes; on Android it returns immediately so keep workers alive.
   if apk_path == "" {
     worker.close()
+    net_worker.close()
   }
   0
 }

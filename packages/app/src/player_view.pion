@@ -50,6 +50,8 @@ pub fn close_active_game(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit
     let _ = worker.send(Cmd::WasmClose(slug))
     model.wasm_stage_view = None
     model.wasm_tick_inflight = false
+    model.wasm_loaded = false
+    model.wasm_load_slow.set(false)
     model.wasm_battle_active = false
     model.wasm_err.set("")
     model.wasm_snap.set(PaSnapshot::empty())
@@ -95,6 +97,8 @@ pub fn launch_game(model : AppModel, worker : ui::Worker[Cmd, Ev], g : gp_core::
   let use_wasm = g.is_wasm() || model.is_wasm_ready(g.slug)
   if use_wasm {
     model.wasm_err.set("")
+    model.wasm_load_slow.set(false)
+    model.wasm_loaded = false
     model.wasm_snap.set(PaSnapshot::empty())
     model.wasm_tick_inflight = false
     model.wasm_last_tick_ms = hostapi::now()
@@ -376,7 +380,7 @@ pub fn build_loading_stage(
                   model.dl_slug.set(g.slug)
                   model.dl_pct.set(0)
                   model.dl_label.set("正在连接...")
-                  let _ = worker.send(Cmd::DownloadGame(g.slug, g.pack_url, g.pack_sha256, g.pack_rev, true))
+                  let _ = model.send_cmd(worker, Cmd::DownloadGame(g.slug, g.pack_url, g.pack_sha256, g.pack_rev, true))
                 }
                 None => ()
               }

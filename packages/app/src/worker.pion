@@ -104,7 +104,25 @@ fn current_adapters_rev(data_dir : String) -> Int {
   if o > b { o } else { b }
 }
 
-fn configure_req(req : fetch::Request, use_sys_proxy : Bool) -> Unit {
+pub fn is_net_cmd(cmd : Cmd) -> Bool {
+  match cmd {
+    Cmd::DownloadGame(_, _, _, _, _) => true
+    Cmd::RefreshCatalog(_) => true
+    Cmd::CheckUpdate(_, _, _) => true
+    _ => false
+  }
+}
+
+fn configure_req(req : fetch::Request, use_sys_proxy : Bool, is_download : Bool) -> Unit {
+  if is_download {
+    req.connect_timeout_ms = 8000
+    req.read_timeout_ms = 15000
+    req.timeout_ms = 120000
+  } else {
+    req.connect_timeout_ms = 5000
+    req.read_timeout_ms = 8000
+    req.timeout_ms = 12000
+  }
   fetch::follow_redirects(req, 8)
   if use_sys_proxy {
     fetch::use_system_proxy(req)
@@ -208,7 +226,7 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
       let tmp_zip = tmp_dir + "/" + slug + ".zip"
       emit(Ev::DownloadProgress(slug, 0, "正在连接..."))
       let req = fetch::request("GET", url)
-      configure_req(req, paths.use_sys_proxy)
+      configure_req(req, paths.use_sys_proxy, true)
       let prog = ProgState::{ last_pct: -1, last_bytes: 0L }
       let res = fetch::download(world, req, tmp_zip, fn(received : Int64, total : Int64) {
         if total > 0L {
@@ -254,7 +272,7 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
     }
     Cmd::RefreshCatalog(url) => {
       let req = fetch::request("GET", url)
-      configure_req(req, paths.use_sys_proxy)
+      configure_req(req, paths.use_sys_proxy, false)
       match fetch::send(world, req) {
         Ok(resp) => {
           if resp.status >= 200 && resp.status < 300 {
@@ -277,7 +295,7 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
     }
     Cmd::CheckUpdate(url, current_code, force_now) => {
       let req = fetch::request("GET", url)
-      configure_req(req, paths.use_sys_proxy)
+      configure_req(req, paths.use_sys_proxy, false)
       match fetch::send(world, req) {
         Ok(resp) => {
           if resp.status >= 200 && resp.status < 300 {
@@ -295,7 +313,7 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
                       let _ = gp_mkdir(tmp_dir)
                       let tmp_zip = tmp_dir + "/adapters.zip"
                       let areq = fetch::request("GET", af.url)
-                      configure_req(areq, paths.use_sys_proxy)
+                      configure_req(areq, paths.use_sys_proxy, true)
                       match fetch::download(world, areq, tmp_zip, fn(_r : Int64, _t : Int64) { () }) {
                         Ok(aresp) if aresp.status >= 200 && aresp.status < 300 => {
                           let n = gp_install_adapters_zip(tmp_zip, af.sha256)
@@ -358,7 +376,7 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
         match wasm_load_bytes(slug, wb, saved, now_ms) {
           Ok((aw, snap, flags)) => {
             paths.active_wasm = Some(aw)
-            emit(Ev::WasmSnapshot(slug, snap, flags, false))
+            emit(Ev::WasmSnapshot(slug, snap, flags & 67, false))
           }
           Err(e) => {
             paths.active_wasm = None
@@ -375,7 +393,7 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
               if new_save != "" {
                 let _ = gp_write_text(save_path(paths.data_dir, slug), new_save)
               }
-              emit(Ev::WasmSnapshot(slug, snap, flags, true))
+              emit(Ev::WasmSnapshot(slug, snap, flags & 67, true))
             }
             Err(e) => {
               emit(Ev::WasmError(slug, "运行异常：" + e))

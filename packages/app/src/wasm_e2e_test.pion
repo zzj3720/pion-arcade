@@ -107,3 +107,128 @@ test "wasm_vm loads paperclips.wasm, executes ticks/events, round-trips save, an
   t.dispose()
   worker.close()
 }
+
+test "wasm worker routing isolates network stalls, blocks tick haptics, surfaces malformed snapshots, and gates tick pump" {
+  // 1. Network vs local command routing
+  debug_assert(is_net_cmd(Cmd::CheckUpdate("https://example.com", 1, false)), "CheckUpdate must route to net worker")
+  debug_assert(is_net_cmd(Cmd::RefreshCatalog("https://example.com")), "RefreshCatalog must route to net worker")
+  debug_assert(is_net_cmd(Cmd::DownloadGame("x", "https://example.com", "", 1, false)), "DownloadGame must route to net worker")
+  debug_assert(!is_net_cmd(Cmd::WasmLoad("paperclips", 1L)), "WasmLoad must stay on fast local worker")
+  debug_assert(!is_net_cmd(Cmd::WasmTick("paperclips", 1L, 100)), "WasmTick must stay on fast local worker")
+  debug_assert(!is_net_cmd(Cmd::Boot("", "assets", "assets", "out/test_data")), "Boot must stay on fast local worker")
+
+  let net_cmds : Array[String] = []
+  let local_cmds : Array[String] = []
+  let saved_emit : Array[(Ev) -> Unit] = []
+  let net_w = ui::Worker::inline(fn(c : Cmd, _e : (Ev) -> Unit) {
+    match c {
+      Cmd::CheckUpdate(_, _, _) => net_cmds.push("check")
+      Cmd::RefreshCatalog(_) => net_cmds.push("refresh")
+      Cmd::DownloadGame(_, _, _, _, _) => net_cmds.push("dl")
+      _ => net_cmds.push("other")
+    }
+  })
+  let local_w = ui::Worker::inline(fn(c : Cmd, e : (Ev) -> Unit) {
+    if saved_emit.length() == 0 {
+      saved_emit.push(e)
+    }
+    match c {
+      Cmd::WasmLoad(_, _) => local_cmds.push("load")
+      Cmd::WasmTick(_, _, _) => local_cmds.push("tick")
+      _ => local_cmds.push("other")
+    }
+  })
+
+  let model = AppModel::new()
+  model.net_worker = Some(net_w)
+  model.booted.set(true)
+  let wg : Map[String, Bool] = Map::new()
+  wg.set("paperclips", true)
+  model.wasm_slugs.set(wg)
+  model.games.set(gp_core::parse_catalog_json("[{\"id\":11,\"slug\":\"paperclips\",\"name\":\"Universal Paperclips\",\"cn\":\"宇宙回形针\",\"tier\":0,\"kind\":\"增\",\"note\":\"\",\"about\":\"\",\"tags\":[],\"url\":\"\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"\",\"size_kb\":122,\"mobile_mode\":\"native\",\"runtime\":\"wasm\"}]"))
+
+  let t = ui::Tester::tree(
+    fn(root : view::View) {
+      let _ = root.box(fn(p : view::View) -> Unit {
+        mobile_tokens::provide_safe_area(p, 44.0, 34.0)
+        let _ = p.fill()
+        build_root_with_platform(p, model, local_w, true)
+      })
+    },
+    w=393.0,
+    h=852.0,
+    platform=2,
+    dark=true,
+    theme=arcade_theme,
+  )
+  let _ = model.send_cmd(local_w, Cmd::CheckUpdate("https://example.com", 13, false))
+  debug_assert(net_cmds.length() == 1 && local_cmds.length() == 0, "CheckUpdate must go to net_worker, not local_w")
+
+  // 2. Launch while net_worker never responds: WasmLoad goes straight to local_w, zero ticks before load completes.
+  match gp_core::find_game_by_slug(model.games.get(), "paperclips") {
+    Some(g) => launch_game(model, local_w, g)
+    None => panic("missing paperclips")
+  }
+  let count_cmd = fn(xs : Array[String], want : String) -> Int {
+    let mut n = 0
+    for x in xs { if x == want { n += 1 } }
+    n
+  }
+  let _ = t.frames(40, ms=16.0)
+  debug_assert(count_cmd(local_cmds, "load") == 1 && count_cmd(local_cmds, "tick") == 0, "must send WasmLoad without waiting and emit 0 WasmTick before load")
+
+  // 3. Slow-load indicator turns on after 5s with no response
+  let _ = t.frames(320, ms=16.0)
+  debug_assert(model.wasm_load_slow.get(), "expected slow-load state after 5s")
+  debug_assert(count_cmd(local_cmds, "tick") == 0, "still 0 WasmTick while not loaded")
+
+  // 4. Tick events with haptic bits NEVER vibrate
+  let emit = saved_emit[0]
+  let h0 = t.haptics().length()
+  emit(Ev::WasmSnapshot("paperclips", "", 60, true))
+  let _ = t.frames(4, ms=16.0)
+  debug_assert(t.haptics().length() == h0, "tick snapshots must never trigger haptics, got \{t.haptics().length() - h0}")
+
+  // 4b. Valid initial snapshot clears slow-load, marks loaded, and starts pump ticks without vibrating.
+  let wb = {
+    let _ = gp_init("", "assets", "assets", "out/test_data")
+    let b1 = gp_read("wasm/paperclips.wasm")
+    if b1.length() > 0 {
+      b1
+    } else {
+      let _ = gp_init("", "assets", "../../assets", "../../out/test_data")
+      gp_read("wasm/paperclips.wasm")
+    }
+  }
+  let valid_snap = match wasm_load_bytes("paperclips", wb, "", 2026L) {
+    Ok((_, s, _)) => s
+    Err(e) => panic("wasm_load_bytes failed: " + e)
+  }
+  emit(Ev::WasmSnapshot("paperclips", valid_snap, 60, false))
+  let _ = t.frames(12, ms=16.0)
+  debug_assert(model.wasm_loaded && !model.wasm_load_slow.get(), "valid snapshot must mark loaded and clear slow-load")
+  debug_assert(count_cmd(local_cmds, "tick") >= 1, "pump must start ticking once valid snapshot arrives")
+  let ticks_before_err = count_cmd(local_cmds, "tick")
+  // Note: initial valid load with flags=60 DOES fire 1 haptic since !is_tick && parsed_ok (worker.pion masks real WasmLoad flags to &67).
+  let h_after_load = t.haptics().length()
+
+  // 5. Malformed snapshot surfaces error visibly instead of hanging forever; only 1 failure toast haptic (no snapshot haptic)
+  emit(Ev::WasmSnapshot("paperclips", "{not-json", 60, false))
+  let _ = t.frames(4, ms=16.0)
+  debug_assert(model.wasm_err.get().contains("快照解析失败"), "expected parse error surfaced, got: " + model.wasm_err.get())
+  debug_assert(t.haptics().length() == h_after_load + 1, "expected exactly 1 failure toast haptic, got \{t.haptics().length() - h_after_load}")
+
+  // 6. Repeated identical WasmError never spams haptics, and pump emits zero further ticks on error
+  emit(Ev::WasmError("paperclips", "运行异常：trap"))
+  let _ = t.frames(4, ms=16.0)
+  let h_err1 = t.haptics().length()
+  debug_assert(h_err1 == h_after_load + 2, "expected 1 haptic for new error message")
+  emit(Ev::WasmError("paperclips", "运行异常：trap"))
+  let _ = t.frames(40, ms=16.0)
+  debug_assert(t.haptics().length() == h_err1, "duplicate error must not vibrate again")
+  debug_assert(count_cmd(local_cmds, "tick") == ticks_before_err, "pump must emit zero ticks after error")
+
+  t.dispose()
+  local_w.close()
+  net_w.close()
+}

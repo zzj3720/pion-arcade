@@ -780,9 +780,9 @@ pub fn build_library_view(
                   model.refresh_cat_msg = ""
                   model.refreshing.set(true)
                   model.show_toast_kind(mobile_ui::ToastKind::Note, "正在刷新目录与检查更新...")
-                  let _ = worker.send(Cmd::RefreshCatalog(default_catalog_url))
+                  let _ = model.send_cmd(worker, Cmd::RefreshCatalog(default_catalog_url))
                   let vc = hostapi::app_version()
-                  let _ = worker.send(Cmd::CheckUpdate(default_update_feed_url, vc, true))
+                  let _ = model.send_cmd(worker, Cmd::CheckUpdate(default_update_feed_url, vc, true))
                 }
               })
             }
