@@ -209,7 +209,8 @@ test "wasm worker routing isolates network stalls, blocks tick haptics, surfaces
   debug_assert(model.wasm_loaded && !model.wasm_load_slow.get(), "valid snapshot must mark loaded and clear slow-load")
   debug_assert(count_cmd(local_cmds, "tick") >= 1, "pump must start ticking once valid snapshot arrives")
   let ticks_before_err = count_cmd(local_cmds, "tick")
-  // Note: initial valid load with flags=60 DOES fire 1 haptic since !is_tick && parsed_ok (worker.pion masks real WasmLoad flags to &67).
+  // Async WasmSnapshot responses NEVER vibrate (single crisp 0ms haptic is played directly on press).
+  debug_assert(t.haptics().length() == h0, "WasmSnapshot must emit 0 haptics, got \{t.haptics().length() - h0}")
   let h_after_load = t.haptics().length()
 
   // 5. Malformed snapshot surfaces error visibly instead of hanging forever; only 1 failure toast haptic (no snapshot haptic)
@@ -231,4 +232,67 @@ test "wasm worker routing isolates network stalls, blocks tick haptics, surfaces
   t.dispose()
   local_w.close()
   net_w.close()
+}
+
+test "user flows: legacy v2.7.0 save backup+migrate, WasmReset recovery when active_wasm=None, export/import, reopen" {
+  let tmp_dir = "out/test_user_flow_data"
+  let _ = gp_mkdir(tmp_dir + "/saves")
+  let _ = gp_init("", "assets", {
+    if gp_exists("wasm/paperclips.wasm") { "assets" } else { "../../assets" }
+  }, tmp_dir)
+  // Seed real v2.7.0 WebView localStorage save (stringified values)
+  let legacy_path = tmp_dir + "/saves/paperclips.json"
+  let bak_path = tmp_dir + "/saves/paperclips.webview.bak.json"
+  gp_unlink(bak_path)
+  let legacy = "{\"saveGame\":\"{\\\"clips\\\":999,\\\"unusedClips\\\":500,\\\"funds\\\":42,\\\"margin\\\":0.25,\\\"wire\\\":600}\",\"saveProjectsFlags\":\"[1]\",\"saveProjectsUses\":\"[0]\",\"saveStratsActive\":\"[1]\"}"
+  debug_assert(gp_write_text(legacy_path, legacy), "seed legacy save")
+
+  let paths = make_worker_paths(tmp_dir, false)
+  let mut loaded_snap = ""
+  let mut got_export = ""
+  let mut got_toast = ""
+  let emit = fn(ev : Ev) {
+    match ev {
+      Ev::WasmSnapshot(_, s, _, _) => if s != "" { loaded_snap = s }
+      Ev::WasmExportReady(_, p) => got_export = p
+      Ev::Toast(m) => got_toast = m
+      Ev::WasmError(_, e) => panic("unexpected WasmError: " + e)
+      _ => ()
+    }
+  }
+  handle_local_cmd(paths, Cmd::WasmLoad("paperclips", 1000L), emit)
+  debug_assert(gp_read_file_text(bak_path) == legacy, "one-time legacy .webview.bak.json must be preserved verbatim")
+  let ps = match parse_pa_snapshot(loaded_snap) {
+    Some(x) => x
+    None => panic("failed to parse migrated snapshot")
+  }
+  debug_assert(ps.header[0].value == "999", "expected migrated clips=999 in header, got " + ps.header[0].value)
+
+  // Export -> normalize -> reset while active_wasm=None (error recovery path!)
+  handle_local_cmd(paths, Cmd::WasmExport("paperclips"), emit)
+  debug_assert(got_export.contains("\"gp_slug\":\"paperclips\"") && got_export.contains("\"clips\":999"), "export payload must contain migrated clips")
+  let norm = match gp_core::normalize_save_json(got_export) {
+    Some(s) => s
+    None => panic("normalize_save_json rejected own export!")
+  }
+  handle_local_cmd(paths, Cmd::WasmClose("paperclips"), emit)
+  debug_assert(paths.active_wasm is None, "WasmClose must clear active_wasm")
+  loaded_snap = ""
+  got_toast = ""
+  handle_local_cmd(paths, Cmd::WasmReset("paperclips", norm, 2000L), emit)
+  debug_assert(paths.active_wasm.is_some() && got_toast == "存档已导入", "WasmReset must recover even when active_wasm=None")
+  let ps2 = match parse_pa_snapshot(loaded_snap) { Some(x) => x, None => panic("bad reset snap") }
+  debug_assert(ps2.header[0].value == "999", "imported save must preserve clips=999, got " + ps2.header[0].value)
+
+  // Clean fresh reset while active_wasm=None
+  handle_local_cmd(paths, Cmd::WasmClose("paperclips"), emit)
+  loaded_snap = ""
+  got_toast = ""
+  handle_local_cmd(paths, Cmd::WasmReset("paperclips", "", 3000L), emit)
+  debug_assert(got_toast == "存档已重置", "fresh WasmReset must toast")
+  let ps3 = match parse_pa_snapshot(loaded_snap) { Some(x) => x, None => panic("bad fresh snap") }
+  debug_assert(ps3.header[0].value == "0", "fresh reset must start at 0 clips, got " + ps3.header[0].value)
+  handle_local_cmd(paths, Cmd::WasmClose("paperclips"), emit)
+  gp_unlink(bak_path)
+  gp_unlink(legacy_path)
 }

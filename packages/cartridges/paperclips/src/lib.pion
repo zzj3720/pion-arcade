@@ -38,6 +38,7 @@ pub fn init_with_save(save_json : String, now_ms : Int64) -> Int {
   let s = new_state(now_ms)
   if save_json.length() >= 4 {
     load_into_state(s, save_json)
+    manage_projects(s)
   }
   s.ui_dirty = true
   s.save_dirty = true

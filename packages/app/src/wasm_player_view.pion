@@ -226,7 +226,10 @@ fn render_item(
           }))
           .on_press(fn() {
             match get_it() {
-              Some(it) if it.enabled => send_wasm_action(model, worker, aid)
+              Some(it) if it.enabled => {
+                mobile_tokens::haptic_tap()
+                send_wasm_action(model, worker, aid)
+              }
               _ => mobile_tokens::haptic_reject()
             }
           })
@@ -321,7 +324,10 @@ fn render_item(
                     }))
                     .on_press(fn() {
                       match get_it() {
-                        Some(it) if bi < it.btns.length() && it.btns[bi].enabled => send_wasm_action(model, worker, bid)
+                        Some(it) if bi < it.btns.length() && it.btns[bi].enabled => {
+                          mobile_tokens::haptic_tap()
+                          send_wasm_action(model, worker, bid)
+                        }
                         _ => mobile_tokens::haptic_reject()
                       }
                     })
@@ -565,7 +571,10 @@ fn render_item(
                         let th = mobile_tokens::theme(chip)
                         if is_sel() { (1.5, th.accent) } else { (1.0, th.rim) }
                       }))
-                      .on_press(fn() { send_wasm_chip(model, worker, cid, oi) })
+                      .on_press(fn() {
+                        mobile_tokens::haptic_select()
+                        send_wasm_chip(model, worker, cid, oi)
+                      })
                     let _ = mobile_ui::Label(
                       chip,
                       text=fn() { olabel },
@@ -607,7 +616,10 @@ fn render_item(
           }))
           .on_press(fn() {
             match get_it() {
-              Some(it) if it.enabled => send_wasm_action(model, worker, pid)
+              Some(it) if it.enabled => {
+                mobile_tokens::haptic_confirm()
+                send_wasm_action(model, worker, pid)
+              }
               _ => mobile_tokens::haptic_reject()
             }
           })
@@ -765,12 +777,47 @@ fn render_item(
               tabular=true,
             )
           })
-          let _ = mobile_ui::Button(
+          let _ = mobile_ui::Surface(
             ft,
-            label=fn() { shape.action_label },
-            kind=if shape.primary { mobile_ui::ButtonKind::Primary } else { mobile_ui::ButtonKind::Secondary },
-            size=mobile_ui::ButtonSize::M,
-            on_press=fn() { send_wasm_action(model, worker, aid) },
+            kind=mobile_ui::SurfaceKind::Pill,
+            radius=mobile_ui::SurfaceRadius::R(3.0),
+            fill_by=fn() {
+              let th = mobile_tokens::theme(ft)
+              match get_it() {
+                Some(it) if it.primary => th.accent_fill
+                _ => th.pill
+              }
+            },
+            children=fn(qbtn : view::View) -> Unit {
+              let _ = qbtn
+                .min_height(view::Live::Is(Some(40.0)))
+                .padding(view::Live::Is((14.0, 8.0, 14.0, 8.0)))
+                .center()
+                .edge(view::Live::By(fn() {
+                  let th = mobile_tokens::theme(qbtn)
+                  match get_it() {
+                    Some(it) if it.primary => (1.0, th.accent)
+                    _ => (1.0, th.rim)
+                  }
+                }))
+                .on_press(fn() {
+                  mobile_tokens::haptic_tap()
+                  send_wasm_action(model, worker, aid)
+                })
+              let _ = mobile_ui::Label(
+                qbtn,
+                text=fn() { shape.action_label },
+                style=mobile_tokens::TextStyle::Subheadline,
+                weight=mobile_tokens::w_commit,
+                ink_by=fn() {
+                  let th = mobile_tokens::theme(qbtn)
+                  match get_it() {
+                    Some(it) if it.primary => th.on_accent_fill
+                    _ => th.ink
+                  }
+                },
+              )
+            },
           )
         })
       })
@@ -1085,7 +1132,10 @@ pub fn build_wasm_player_view(
       con.box(fn(l0 : view::View) -> Unit {
         let _ = l0.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle))).gap(view::Live::Is(6.0))
         l0.box(fn(dot : view::View) -> Unit {
-          let _ = dot.width(view::Live::Is(Some(5.0))).height(view::Live::Is(Some(5.0))).ground(view::Live::By(fn() { mobile_tokens::theme(dot).accent }))
+          let _ = dot.width(view::Live::Is(Some(5.0))).height(view::Live::Is(Some(5.0))).ground(view::Live::By(fn() {
+            let th = mobile_tokens::theme(dot)
+            if model.wasm_err.get() != "" { th.danger } else { th.accent }
+          }))
         })
         l0.box(fn(t0 : view::View) -> Unit {
           let _ = t0.grow(view::Live::Is(1.0))
@@ -1103,16 +1153,18 @@ pub fn build_wasm_player_view(
           )
         })
       })
-      let _ = mobile_ui::Label(
-        con,
-        text=fn() {
-          let cs = model.wasm_snap.get().console
-          if cs.length() > 1 { cs[1] } else { "" }
-        },
-        style=mobile_tokens::TextStyle::Caption1,
-        ink=mobile_ui::Ink::Secondary,
-        lines=mobile_ui::Lines::One,
-      )
+      con.show(fn() { model.wasm_snap.get().console.length() > 1 }, fn(l1 : view::View) -> Unit {
+        let _ = mobile_ui::Label(
+          l1,
+          text=fn() {
+            let cs = model.wasm_snap.get().console
+            if cs.length() > 1 { cs[1] } else { "" }
+          },
+          style=mobile_tokens::TextStyle::Caption1,
+          ink=mobile_ui::Ink::Secondary,
+          lines=mobile_ui::Lines::One,
+        )
+      })
     })
     hairline(stage)
 
@@ -1149,7 +1201,7 @@ pub fn build_wasm_player_view(
                 holder,
                 icon="layers",
                 title=fn() { "启动耗时较长" },
-                message=fn() { "Wasm 引擎仍在初始化，可继续等待或返回重试" },
+                message=fn() { "Wasm 引擎仍在初始化，可等待或返回" },
                 action=("返回游戏库", fn() { close_active_game(model, worker) }),
               )
             } else {
@@ -1260,92 +1312,97 @@ pub fn build_wasm_player_view(
       })
     })
 
-    // 5. Fixed Bottom Text Tab Bar (safe bottom inset, ochre active bar, compact badge)
-    hairline(stage)
-    stage.box(fn(tb : view::View) -> Unit {
-      let _ = tb
-        .fills_across(view::Live::Is(true))
-        .ground(view::Live::By(fn() { mobile_tokens::theme(tb).sheet }))
-        .padding(view::Live::By(fn() {
-          let b = ui::system_bars()
-          let sb = mobile_tokens::safe_bottom(tb)
-          let bot = if b.bottom > sb { b.bottom } else { sb }
-          (b.left + 4.0, 0.0, b.right + 4.0, bot + 2.0)
-        }))
-      tb.switch_by(fn() {
-        let ts = model.wasm_snap.get().tabs
-        let mut k = ""
-        for t in ts { k = k + t.id + "," }
-        k
-      }, fn(holder : view::View, _tk : String) -> Unit {
-        let ts = signals::untracked(fn() { model.wasm_snap.get().tabs })
-        let _ = holder.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).height(view::Live::Is(Some(48.0)))
-        for ti in 0..<ts.length() {
-          let tid = ts[ti].id
-          let tlabel = ts[ti].label
-          holder.box(fn(btn : view::View) -> Unit {
-            let is_sel = fn() { model.wasm_snap.get().active_tab == tid }
-            let _ = btn
-              .grow(view::Live::Is(1.0))
-              .height(view::Live::Is(Some(48.0)))
-              .center()
-              .on_press(fn() { send_wasm_tab(model, worker, tid) })
-            // Centered capped ochre active indicator bar (never stretches full screen on 1-tab Phase 1)
-            btn.box(fn(ind_wrap : view::View) -> Unit {
-              let _ = ind_wrap
-                .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), None))
-                .height(view::Live::Is(Some(2.0)))
+    // 5. Fixed Bottom Text Tab Bar (hidden while loading/error so no empty dead bar appears)
+    stage.show(fn() { model.wasm_snap.get().tabs.length() > 0 }, fn(tb_wrap : view::View) -> Unit {
+      hairline(tb_wrap)
+      tb_wrap.box(fn(tb : view::View) -> Unit {
+        let _ = tb
+          .fills_across(view::Live::Is(true))
+          .ground(view::Live::By(fn() { mobile_tokens::theme(tb).sheet }))
+          .padding(view::Live::By(fn() {
+            let b = ui::system_bars()
+            let sb = mobile_tokens::safe_bottom(tb)
+            let bot = if b.bottom > sb { b.bottom } else { sb }
+            (b.left + 4.0, 0.0, b.right + 4.0, bot + 2.0)
+          }))
+        tb.switch_by(fn() {
+          let ts = model.wasm_snap.get().tabs
+          let mut k = ""
+          for t in ts { k = k + t.id + "," }
+          k
+        }, fn(holder : view::View, _tk : String) -> Unit {
+          let ts = signals::untracked(fn() { model.wasm_snap.get().tabs })
+          let _ = holder.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).height(view::Live::Is(Some(48.0)))
+          for ti in 0..<ts.length() {
+            let tid = ts[ti].id
+            let tlabel = ts[ti].label
+            holder.box(fn(btn : view::View) -> Unit {
+              let is_sel = fn() { model.wasm_snap.get().active_tab == tid }
+              let _ = btn
+                .grow(view::Live::Is(1.0))
+                .height(view::Live::Is(Some(48.0)))
                 .center()
-              ind_wrap.box(fn(ind : view::View) -> Unit {
-                let _ = ind
-                  .width(view::Live::Is(Some(42.0)))
+                .on_press(fn() {
+                  mobile_tokens::haptic_select()
+                  send_wasm_tab(model, worker, tid)
+                })
+              // Centered capped ochre active indicator bar (never stretches full screen on 1-tab Phase 1)
+              btn.box(fn(ind_wrap : view::View) -> Unit {
+                let _ = ind_wrap
+                  .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), None))
                   .height(view::Live::Is(Some(2.0)))
-                  .ground(view::Live::By(fn() {
-                    let th = mobile_tokens::theme(ind)
-                    if is_sel() { th.accent } else { 0x00000000L }
-                  }))
+                  .center()
+                ind_wrap.box(fn(ind : view::View) -> Unit {
+                  let _ = ind
+                    .width(view::Live::Is(Some(42.0)))
+                    .height(view::Live::Is(Some(2.0)))
+                    .ground(view::Live::By(fn() {
+                      let th = mobile_tokens::theme(ind)
+                      if is_sel() { th.accent } else { 0x00000000L }
+                    }))
+                })
               })
-            })
-            btn.box(fn(lbl_row : view::View) -> Unit {
-              let _ = lbl_row.row(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle))).gap(view::Live::Is(4.0))
-              let _ = mobile_ui::Label(
-                lbl_row,
-                text=fn() { tlabel },
-                style=mobile_tokens::TextStyle::Subheadline,
-                weight=mobile_tokens::w_commit,
-                ink_by=fn() {
-                  let th = mobile_tokens::theme(lbl_row)
-                  if is_sel() { th.accent } else { th.ink2 }
-                },
-              )
-              lbl_row.show(fn() {
-                let ts_now = model.wasm_snap.get().tabs
-                ti < ts_now.length() && ts_now[ti].badge > 0
-              }, fn(bdg : view::View) -> Unit {
-                let _ = mobile_ui::Surface(
-                  bdg,
-                  kind=mobile_ui::SurfaceKind::Pill,
-                  radius=mobile_ui::SurfaceRadius::Half(16.0),
-                  fill_by=fn() { mobile_tokens::theme(bdg).accent },
-                  children=fn(inn : view::View) -> Unit {
-                    let _ = inn.padding(view::Live::Is((5.0, 1.0, 5.0, 1.0))).center()
-                    let _ = mobile_ui::Label(
-                      inn,
-                      text=fn() {
-                        let ts_now = model.wasm_snap.get().tabs
-                        if ti < ts_now.length() { "\{ts_now[ti].badge}" } else { "" }
-                      },
-                      style=mobile_tokens::TextStyle::Caption1,
-                      weight=mobile_tokens::w_commit,
-                      ink_by=fn() { mobile_tokens::theme(inn).on_accent },
-                      tabular=true,
-                    )
+              btn.box(fn(lbl_row : view::View) -> Unit {
+                let _ = lbl_row.row(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle))).gap(view::Live::Is(4.0))
+                let _ = mobile_ui::Label(
+                  lbl_row,
+                  text=fn() { tlabel },
+                  style=mobile_tokens::TextStyle::Subheadline,
+                  weight=mobile_tokens::w_commit,
+                  ink_by=fn() {
+                    let th = mobile_tokens::theme(lbl_row)
+                    if is_sel() { th.accent } else { th.ink2 }
                   },
                 )
+                lbl_row.show(fn() {
+                  let ts_now = model.wasm_snap.get().tabs
+                  ti < ts_now.length() && ts_now[ti].badge > 0
+                }, fn(bdg : view::View) -> Unit {
+                  let _ = mobile_ui::Surface(
+                    bdg,
+                    kind=mobile_ui::SurfaceKind::Pill,
+                    radius=mobile_ui::SurfaceRadius::Half(16.0),
+                    fill_by=fn() { mobile_tokens::theme(bdg).accent },
+                    children=fn(inn : view::View) -> Unit {
+                      let _ = inn.padding(view::Live::Is((5.0, 1.0, 5.0, 1.0))).center()
+                      let _ = mobile_ui::Label(
+                        inn,
+                        text=fn() {
+                          let ts_now = model.wasm_snap.get().tabs
+                          if ti < ts_now.length() { "\{ts_now[ti].badge}" } else { "" }
+                        },
+                        style=mobile_tokens::TextStyle::Caption1,
+                        weight=mobile_tokens::w_commit,
+                        ink_by=fn() { mobile_tokens::theme(inn).on_accent },
+                        tabular=true,
+                      )
+                    },
+                  )
+                })
               })
             })
-          })
-        }
+          }
+        })
       })
     })
 

@@ -14,10 +14,10 @@ let net_boot_ch : Channel[(World, ui::WorkerCtx[Cmd, Ev], String, Bool)] = Chann
 
 extern "C" fn gp_worker_entry(_env : Ptr) -> Unit = "gp_worker_entry" {
   match bg_boot_ch.recv() {
-    Some((w, ctx, data_dir, use_sys_proxy)) => {
+    Some((_w, ctx, data_dir, use_sys_proxy)) => {
       let paths = make_worker_paths(data_dir, use_sys_proxy)
       ctx.run_loop(fn(cmd : Cmd, emit : (Ev) -> Unit) -> Unit {
-        handle_cmd(w, paths, cmd, emit)
+        handle_local_cmd(paths, cmd, emit)
       })
     }
     None => ()
@@ -29,7 +29,7 @@ extern "C" fn gp_net_worker_entry(_env : Ptr) -> Unit = "gp_net_worker_entry" {
     Some((w, ctx, data_dir, use_sys_proxy)) => {
       let paths = make_worker_paths(data_dir, use_sys_proxy)
       ctx.run_loop(fn(cmd : Cmd, emit : (Ev) -> Unit) -> Unit {
-        handle_cmd(w, paths, cmd, emit)
+        handle_net_cmd(w, paths, cmd, emit)
       })
     }
     None => ()
@@ -215,12 +215,9 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
             }
           }
         }
-        if !is_tick && parsed_ok {
-          if (flags & 8) != 0 { mobile_tokens::haptic_confirm() }
-          else if (flags & 16) != 0 { mobile_tokens::haptic_reject() }
-          else if (flags & 32) != 0 { mobile_tokens::haptic_select() }
-          else if (flags & 4) != 0 { mobile_tokens::haptic_tap() }
-        }
+        let _ = parsed_ok
+        // Controls in wasm_player_view already play one crisp 0ms haptic on user press;
+        // never replay haptics from async WasmSnapshot responses (prevents double-buzz & tick buzz).
       }
       Ev::WasmError(slug, err) => {
         model.wasm_tick_inflight = false

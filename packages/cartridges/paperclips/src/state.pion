@@ -1004,13 +1004,23 @@ pub fn save_to_buf(s : GameState, b : pa_game_sdk::StrBuf) -> Unit {
   b.push_byte(125)
 }
 
+fn parse_maybe_str_json(root : pa_game_sdk::JVal, key : String) -> Option[pa_game_sdk::JVal] {
+  match pa_game_sdk::j_get(root, key) {
+    Some(pa_game_sdk::JVal::Str(txt)) => {
+      if txt.length() >= 2 { Some(pa_game_sdk::j_parse(txt)) } else { None }
+    }
+    Some(v) => Some(v)
+    None => None
+  }
+}
+
 pub fn load_into_state(s : GameState, json_txt : String) -> Unit {
   if json_txt.length() < 4 { return }
   let root = pa_game_sdk::j_parse(json_txt)
-  // Support both native pa-game-v1 saves (`v: 1`) and legacy flat JS `saveGame` objects gracefully.
+  // Support both native pa-game-v1 saves (`v: 1`) and legacy v2.7.0 WebView localStorage dumps (stringified JSON values).
   let v = pa_game_sdk::j_int(root, "v", 0)
   let src = if v == 0 {
-    match pa_game_sdk::j_get(root, "saveGame") {
+    match parse_maybe_str_json(root, "saveGame") {
       Some(obj) => obj
       None => root
     }
@@ -1078,11 +1088,21 @@ pub fn load_into_state(s : GameState, json_txt : String) -> Unit {
   s.q_chip_cost = pa_game_sdk::j_num(src, "qChipCost", s.q_chip_cost)
   s.next_qchip = pa_game_sdk::j_int(src, "nextQchip", s.next_qchip)
   let qa = pa_game_sdk::j_arr(src, "qActive")
-  for i in 0..<qa.length() {
-    if i < 10 {
-      match qa[i] {
-        pa_game_sdk::JVal::Num(x) => s.q_active[i] = pa_game_sdk::d_round(x).to_int()
-        _ => ()
+  if qa.length() > 0 {
+    for i in 0..<qa.length() {
+      if i < 10 {
+        match qa[i] {
+          pa_game_sdk::JVal::Num(x) => s.q_active[i] = pa_game_sdk::d_round(x).to_int()
+          _ => ()
+        }
+      }
+    }
+  } else {
+    let qc = pa_game_sdk::j_arr(src, "qChips")
+    for i in 0..<qc.length() {
+      if i < 10 {
+        s.q_active[i] = pa_game_sdk::j_int(qc[i], "active", 0)
+        s.q_value[i] = pa_game_sdk::j_num(qc[i], "value", 0.0)
       }
     }
   }
@@ -1121,7 +1141,10 @@ pub fn load_into_state(s : GameState, json_txt : String) -> Unit {
   if s.pick < 0 || s.pick > 7 { s.pick = 0 }
   s.yomi = pa_game_sdk::j_num(src, "yomi", s.yomi)
   s.yomi_boost = pa_game_sdk::j_num(src, "yomiBoost", s.yomi_boost)
-  let sa = pa_game_sdk::j_arr(src, "stratsActive")
+  let sa = match parse_maybe_str_json(root, "saveStratsActive") {
+    Some(pa_game_sdk::JVal::Arr(xs)) if v == 0 => xs
+    _ => pa_game_sdk::j_arr(src, "stratsActive")
+  }
   for i in 0..<sa.length() {
     if i < 8 {
       match sa[i] {
@@ -1220,6 +1243,15 @@ pub fn load_into_state(s : GameState, json_txt : String) -> Unit {
   s.final_clips = pa_game_sdk::j_int(src, "finalClips", s.final_clips)
   s.prestige_u = pa_game_sdk::j_int(src, "prestigeU", s.prestige_u)
   s.prestige_s = pa_game_sdk::j_int(src, "prestigeS", s.prestige_s)
+  if v == 0 {
+    match parse_maybe_str_json(root, "savePrestige") {
+      Some(pobj) => {
+        s.prestige_u = pa_game_sdk::j_int(pobj, "prestigeU", s.prestige_u)
+        s.prestige_s = pa_game_sdk::j_int(pobj, "prestigeS", s.prestige_s)
+      }
+      None => ()
+    }
+  }
   s.sim_stolen_cycles = pa_game_sdk::j_int(src, "simStolen", s.sim_stolen_cycles)
   s.sim_throttling = pa_game_sdk::j_num(src, "simThrottle", s.sim_throttling)
   s.sim_auto_state = pa_game_sdk::j_bool(src, "simAuto", s.sim_auto_state)
@@ -1233,7 +1265,10 @@ pub fn load_into_state(s : GameState, json_txt : String) -> Unit {
       }
     }
   }
-  let pf = pa_game_sdk::j_arr(src, "pf")
+  let pf = match parse_maybe_str_json(root, "saveProjectsFlags") {
+    Some(pa_game_sdk::JVal::Arr(xs)) if v == 0 => xs
+    _ => pa_game_sdk::j_arr(src, "pf")
+  }
   for i in 0..<pf.length() {
     if i < NUM_PROJECTS {
       match pf[i] {
@@ -1242,7 +1277,10 @@ pub fn load_into_state(s : GameState, json_txt : String) -> Unit {
       }
     }
   }
-  let pu = pa_game_sdk::j_arr(src, "pu")
+  let pu = match parse_maybe_str_json(root, "saveProjectsUses") {
+    Some(pa_game_sdk::JVal::Arr(xs)) if v == 0 => xs
+    _ => pa_game_sdk::j_arr(src, "pu")
+  }
   for i in 0..<pu.length() {
     if i < NUM_PROJECTS {
       match pu[i] {
@@ -1258,6 +1296,17 @@ pub fn load_into_state(s : GameState, json_txt : String) -> Unit {
         pa_game_sdk::JVal::Num(x) => s.proj_active[i] = pa_game_sdk::d_round(x).to_int() != 0
         _ => ()
       }
+    }
+  }
+  // Recompute derived display/count fields cleanly for legacy WebView saves.
+  if v == 0 {
+    let mut active_q = 0
+    for i in 0..<10 {
+      if s.q_active[i] == 1 { active_q += 1 }
+    }
+    if active_q > s.next_qchip { s.next_qchip = active_q }
+    if s.clips > 0.0 {
+      push_msg(s, "已从旧版存档恢复进度")
     }
   }
   s.ui_dirty = true

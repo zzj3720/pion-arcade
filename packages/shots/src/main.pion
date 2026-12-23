@@ -211,6 +211,24 @@ pub fn main(world : World) -> Int {
     Err(e) => { io_eprintln(world, "WASM P3 ERROR: " + e); failed = failed + 1 }
   }
 
+  // 11. Wasm failure state (clear red dot, error text, return-to-library button)
+  let m_err = make_demo_model(cat_json, thumbs_dir, 393.0, 852.0)
+  m_err.playing_is_wasm.set(true)
+  m_err.playing_slug.set("paperclips")
+  m_err.wasm_err.set("快照解析失败 (128B)")
+  if !render_app_shot("out/shots/\{prefix}_wasm_error.png", 393.0, 852.0, 3.0, fn(p) {
+    gp_app::build_root_with_platform(p, m_err, noop_worker, true)
+  }) { failed = failed + 1 }
+
+  // 12. Wasm slow-load state (>5s indicator + return-to-library button)
+  let m_slow = make_demo_model(cat_json, thumbs_dir, 393.0, 852.0)
+  m_slow.playing_is_wasm.set(true)
+  m_slow.playing_slug.set("paperclips")
+  m_slow.wasm_load_slow.set(true)
+  if !render_app_shot("out/shots/\{prefix}_wasm_slow.png", 393.0, 852.0, 3.0, fn(p) {
+    gp_app::build_root_with_platform(p, m_slow, noop_worker, true)
+  }) { failed = failed + 1 }
+
   if !film::flush_pictures() {
     failed = failed + 1
   }

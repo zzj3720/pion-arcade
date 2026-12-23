@@ -1296,6 +1296,7 @@ pub fn apply_event(s : GameState, ev_json : String, now_ms : Int64) -> GameState
     } else if id == "sim_slider" {
       s.sim_stolen_cycles = clamped
       s.ui_dirty = true
+      s.save_dirty = true
     }
     return s
   }
@@ -1403,8 +1404,8 @@ pub fn apply_event(s : GameState, ev_json : String, now_ms : Int64) -> GameState
       "pwire_dn" => ok = adjust_probe_stat(s, "wire", -1)
       "pcom_up" => ok = adjust_probe_stat(s, "combat", 1)
       "pcom_dn" => ok = adjust_probe_stat(s, "combat", -1)
-      "dismiss_hypno" => { s.hypno_blink = 0; s.ui_dirty = true }
-      "sim_toggle_auto" => { s.sim_auto_state = !s.sim_auto_state; s.ui_dirty = true }
+      "dismiss_hypno" => { s.hypno_blink = 0; s.ui_dirty = true; s.save_dirty = true }
+      "sim_toggle_auto" => { s.sim_auto_state = !s.sim_auto_state; s.ui_dirty = true; s.save_dirty = true }
       "prestige_u" => {
         s.prestige_u += 1
         return reset_keep_prestige(s, now_ms)
