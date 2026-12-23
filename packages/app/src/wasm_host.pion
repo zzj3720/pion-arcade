@@ -1,0 +1,156 @@
+///| Sandboxed `wasm_vm` cartridge host for `pa-game-v1` games (zero host imports, bounded fuel, trap-safe).
+
+import "wasm_vm"
+
+pub struct ActiveWasm {
+  pub slug : String
+  pub inst : wasm_vm::WasmInstance
+  pub mut last_save : String
+}
+
+fn call_i32(inst : wasm_vm::WasmInstance, name : String, args : Array[Int64]) -> Result[Int, String] {
+  match inst.call(name, args) {
+    Ok(out) => {
+      if out.length() > 0 { Ok(out[0].to_int()) } else { Ok(0) }
+    }
+    Err(t) => Err(t.to_string())
+  }
+}
+
+fn read_out_str(inst : wasm_vm::WasmInstance, ptr_name : String, len_name : String) -> Result[String, String] {
+  let ptr = call_i32(inst, ptr_name, [])?
+  let len = call_i32(inst, len_name, [])?
+  if ptr == 0 || len <= 0 {
+    return Ok("")
+  }
+  match inst.read_mem(ptr.to_int64(), len) {
+    Ok(b) => Ok(b.to_string())
+    Err(e) => Err(e)
+  }
+}
+
+pub fn wasm_load_bytes(slug : String, wasm_bytes : Bytes, save_json : String, now_ms : Int64) -> Result[(ActiveWasm, String, Int), String] {
+  let cfg = wasm_vm::WasmConfig::sandbox_16mib()
+  let module = wasm_vm::compile(wasm_bytes, cfg)?
+  let linker = wasm_vm::HostLinker::new()
+  let inst = wasm_vm::instantiate(module, linker, cfg)?
+  inst.set_fuel(50000000L)
+
+  let (sp, sl) = if save_json.length() > 0 {
+    let sb = save_json.to_bytes()
+    match inst.put_bytes(sb) {
+      Ok(p) => (p, sb.length())
+      Err(t) => return Err(t.to_string())
+    }
+  } else {
+    (0L, 0)
+  }
+  let flags = call_i32(inst, "pa_game_init", [sp, sl.to_int64(), now_ms])?
+  if sp != 0L {
+    let _ = inst.free_ptr(sp)
+  }
+  let snap = read_out_str(inst, "pa_game_snapshot_ptr", "pa_game_snapshot_len")?
+  let aw = ActiveWasm::{ slug, inst, last_save: save_json }
+  if (flags & 2) != 0 {
+    match read_out_str(inst, "pa_game_save_ptr", "pa_game_save_len") {
+      Ok(s) if s != "" => aw.last_save = s
+      _ => ()
+    }
+  }
+  Ok((aw, snap, flags))
+}
+
+pub fn wasm_tick(aw : ActiveWasm, now_ms : Int64, dt_ms : Int) -> Result[(String, Int, String), String] {
+  aw.inst.set_fuel(25000000L)
+  let flags = call_i32(aw.inst, "pa_game_tick", [now_ms, dt_ms.to_int64()])?
+  let mut new_save = ""
+  if (flags & 2) != 0 {
+    match read_out_str(aw.inst, "pa_game_save_ptr", "pa_game_save_len") {
+      Ok(s) if s != "" => {
+        aw.last_save = s
+        new_save = s
+      }
+      _ => ()
+    }
+  }
+  let snap = if (flags & 1) != 0 || (flags & 64) != 0 {
+    read_out_str(aw.inst, "pa_game_snapshot_ptr", "pa_game_snapshot_len")?
+  } else {
+    ""
+  }
+  Ok((snap, flags, new_save))
+}
+
+pub fn wasm_event(aw : ActiveWasm, ev_json : String, now_ms : Int64) -> Result[(String, Int, String), String] {
+  aw.inst.set_fuel(25000000L)
+  let eb = ev_json.to_bytes()
+  let ep = match aw.inst.put_bytes(eb) {
+    Ok(p) => p
+    Err(t) => return Err(t.to_string())
+  }
+  let flags = call_i32(aw.inst, "pa_game_event", [ep, eb.length().to_int64(), now_ms])
+  let _ = aw.inst.free_ptr(ep)
+  let f = flags?
+  let mut new_save = ""
+  if (f & 2) != 0 {
+    match read_out_str(aw.inst, "pa_game_save_ptr", "pa_game_save_len") {
+      Ok(s) if s != "" => {
+        aw.last_save = s
+        new_save = s
+      }
+      _ => ()
+    }
+  }
+  let snap = read_out_str(aw.inst, "pa_game_snapshot_ptr", "pa_game_snapshot_len")?
+  Ok((snap, f, new_save))
+}
+
+pub fn wasm_reset(aw : ActiveWasm, save_json : String, now_ms : Int64) -> Result[(String, Int), String] {
+  match aw.inst.reset_with_fuel(50000000L) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let (sp, sl) = if save_json.length() > 0 {
+    let sb = save_json.to_bytes()
+    match aw.inst.put_bytes(sb) {
+      Ok(p) => (p, sb.length())
+      Err(t) => return Err(t.to_string())
+    }
+  } else {
+    (0L, 0)
+  }
+  let flags = call_i32(aw.inst, "pa_game_init", [sp, sl.to_int64(), now_ms])?
+  if sp != 0L {
+    let _ = aw.inst.free_ptr(sp)
+  }
+  aw.last_save = save_json
+  let snap = read_out_str(aw.inst, "pa_game_snapshot_ptr", "pa_game_snapshot_len")?
+  Ok((snap, flags))
+}
+
+pub fn wasm_load_preview_with_save(slug : String, rel_path : String, save_json : String, events : Array[String], ticks_ms : Int) -> Result[String, String] {
+  let wb = gp_read(rel_path)
+  if wb.length() == 0 {
+    return Err("missing wasm asset: " + rel_path)
+  }
+  let (aw, snap0, _) = wasm_load_bytes(slug, wb, save_json, 1337L)?
+  let mut snap = snap0
+  for ev in events {
+    let (s, _, _) = wasm_event(aw, ev, 1340L)?
+    if s != "" { snap = s }
+  }
+  if ticks_ms > 0 {
+    let mut rem = ticks_ms
+    while rem > 0 {
+      let step = if rem > 200 { 200 } else { rem }
+      rem -= step
+      let (s, _, _) = wasm_tick(aw, 2000L, step)?
+      if s != "" { snap = s }
+    }
+  }
+  Ok(snap)
+}
+
+pub fn wasm_load_for_preview(slug : String, rel_path : String, events : Array[String], ticks_ms : Int) -> Result[String, String] {
+  wasm_load_preview_with_save(slug, rel_path, "", events, ticks_ms)
+}

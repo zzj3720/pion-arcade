@@ -232,8 +232,8 @@
     "cn": "宇宙回形针",
     "tier": 0,
     "kind": "增",
-    "note": "扮演只想制造回形针的人工智能，从买铁丝、定售价一路扩张到太空。",
-    "about": "先调售价、买铁丝，再改生产和计算资源的分配。每个阶段都得亲手解决新的瓶颈。",
+    "note": "扮演只想制造回形针的人工智能，从买金属丝、定售价一路扩张到太空。",
+    "about": "先调售价、买金属丝，再改生产和计算资源的分配。每个阶段都得亲手解决新的瓶颈。",
     "tags": [
       "人工智能",
       "自动化"
@@ -243,12 +243,13 @@
     "playable": true,
     "lang": "zh",
     "entry": "index.html",
-    "size_kb": 68,
+    "size_kb": 122,
     "mobile_mode": "native",
     "pack_url": "https://github.com/zzj3720/pion-arcade/releases/download/games-v1/paperclips.zip",
     "pack_sha256": "7107a9c77702c78b53257a2c1efbbcb7e8cf0432708adee862925f27e10fd3ad",
     "pack_size": 69961,
-    "pack_rev": 1
+    "pack_rev": 1,
+    "runtime": "wasm"
   },
   {
     "id": 12,

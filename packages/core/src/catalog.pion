@@ -48,6 +48,11 @@ pub struct GameEntry {
   pub pack_sha256 : String
   pub pack_size : Int
   pub pack_rev : Int
+  pub runtime : String
+}
+
+pub fn GameEntry::is_wasm(self : GameEntry) -> Bool {
+  self.runtime == "wasm"
 }
 
 pub fn GameEntry::is_downloadable(self : GameEntry) -> Bool {
@@ -187,6 +192,10 @@ pub fn parse_catalog_json(text : String) -> Array[GameEntry] {
             pack_sha256: json_str(m, "pack_sha256"),
             pack_size: json_int(m, "pack_size"),
             pack_rev: json_int(m, "pack_rev"),
+            runtime: {
+              let r = json_str(m, "runtime")
+              if r != "" { r } else { "web" }
+            },
           })
         }
       }

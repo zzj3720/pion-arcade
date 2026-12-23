@@ -1,0 +1,211 @@
+///| Fast growable byte buffer with zero `pion_rt` imports for O(n) JSON snapshot/save building.
+
+pub struct StrBuf {
+  pub mut buf : Bytes
+  pub mut len : Int
+  pub mut cap : Int
+}
+
+pub fn StrBuf::new(initial_cap : Int) -> StrBuf {
+  let c = if initial_cap < 32 { 32 } else { initial_cap }
+  StrBuf::{ buf: Bytes::new(c), len: 0, cap: c }
+}
+
+pub fn StrBuf::clear(self : StrBuf) -> Unit {
+  self.len = 0
+}
+
+fn StrBuf::ensure(self : StrBuf, extra : Int) -> Unit {
+  let need = self.len + extra
+  if need <= self.cap { return }
+  let mut nc = self.cap * 2
+  while nc < need {
+    nc = nc * 2
+  }
+  let nb = Bytes::new(nc)
+  if self.len > 0 {
+    self.buf.blit_to(nb, 0, 0, self.len)
+  }
+  self.buf = nb
+  self.cap = nc
+}
+
+pub fn StrBuf::push_byte(self : StrBuf, b : Int) -> Unit {
+  self.ensure(1)
+  ptr_write_u8(bytes_data_ptr(self.buf), self.len.to_int64(), b & 0xff)
+  self.len += 1
+}
+
+pub fn StrBuf::push_str(self : StrBuf, s : String) -> Unit {
+  let n = s.length()
+  if n == 0 { return }
+  self.ensure(n)
+  let dst = ptr_offset(bytes_data_ptr(self.buf), self.len.to_int64())
+  let src = str_data_ptr(s)
+  let mut i = 0
+  while i < n {
+    let b = ptr_read_u8(src, i.to_int64())
+    ptr_write_u8(dst, i.to_int64(), b)
+    i += 1
+  }
+  self.len += n
+}
+
+pub fn StrBuf::push_i64(self : StrBuf, v : Int64) -> Unit {
+  if v == 0L {
+    self.push_byte(48)
+    return
+  }
+  if v == -9223372036854775807L - 1L {
+    self.push_str("-9223372036854775808")
+    return
+  }
+  let mut x = v
+  if x < 0L {
+    self.push_byte(45)
+    x = -x
+  }
+  let tmp : FixedArray[Int] = FixedArray::make(24, 0)
+  let mut k = 0
+  while x > 0L {
+    let d = (x % 10L).to_int()
+    tmp[k] = 48 + d
+    x = x / 10L
+    k += 1
+  }
+  self.ensure(k)
+  let dst = bytes_data_ptr(self.buf)
+  let mut j = k - 1
+  while j >= 0 {
+    ptr_write_u8(dst, self.len.to_int64(), tmp[j])
+    self.len += 1
+    j -= 1
+  }
+}
+
+pub fn StrBuf::push_int(self : StrBuf, v : Int) -> Unit {
+  self.push_i64(v.to_int64())
+}
+
+pub fn StrBuf::push_double_json(self : StrBuf, x : Double) -> Unit {
+  if !d_is_finite(x) || x == 0.0 {
+    self.push_byte(48)
+    return
+  }
+  let ax = d_abs(x)
+  // Fast integer path for exact small whole numbers
+  if ax < 9007199254740992.0 {
+    let i = x.to_int64()
+    if i.to_double() == x {
+      self.push_i64(i)
+      return
+    }
+  }
+  let (neg, m, exp0) = split_sci(x)
+  let (digits, bump) = extract_digits(m, 15)
+  let exp = exp0 + bump
+  if neg { self.push_byte(45) }
+  // Strip trailing zeros
+  let mut last = digits.length() - 1
+  while last > 0 && digits[last] == 0 {
+    last -= 1
+  }
+  if exp >= -4 && exp <= 14 {
+    if exp >= 0 {
+      let int_end = exp + 1
+      let mut i = 0
+      while i < int_end {
+        let ch = if i <= last { digit_char(digits[i]) } else { 48 }
+        self.push_byte(ch)
+        i += 1
+      }
+      if last >= int_end {
+        self.push_byte(46)
+        let mut j = int_end
+        while j <= last {
+          self.push_byte(digit_char(digits[j]))
+          j += 1
+        }
+      }
+    } else {
+      self.push_str("0.")
+      let zeros = -exp - 1
+      for _ in 0..<zeros { self.push_byte(48) }
+      let mut j = 0
+      while j <= last {
+        self.push_byte(digit_char(digits[j]))
+        j += 1
+      }
+    }
+  } else {
+    self.push_byte(digit_char(digits[0]))
+    if last >= 1 {
+      self.push_byte(46)
+      let mut j = 1
+      while j <= last {
+        self.push_byte(digit_char(digits[j]))
+        j += 1
+      }
+    }
+    self.push_byte(101)
+    if exp >= 0 { self.push_byte(43) }
+    self.push_int(exp)
+  }
+}
+
+fn hex_char(n : Int) -> Int {
+  if n < 10 { 48 + n } else { 87 + n }
+}
+
+pub fn StrBuf::push_json_str(self : StrBuf, s : String) -> Unit {
+  self.push_byte(34) // '"'
+  let n = s.length()
+  let src = str_data_ptr(s)
+  let mut i = 0
+  while i < n {
+    let b = ptr_read_u8(src, i.to_int64())
+    if b == 34 {
+      self.push_byte(92)
+      self.push_byte(34)
+    } else if b == 92 {
+      self.push_byte(92)
+      self.push_byte(92)
+    } else if b == 10 {
+      self.push_byte(92)
+      self.push_byte(110)
+    } else if b == 13 {
+      self.push_byte(92)
+      self.push_byte(114)
+    } else if b == 9 {
+      self.push_byte(92)
+      self.push_byte(116)
+    } else if b < 32 {
+      self.push_str("\\u00")
+      self.push_byte(hex_char((b >> 4) & 0xf))
+      self.push_byte(hex_char(b & 0xf))
+    } else {
+      self.push_byte(b)
+    }
+    i += 1
+  }
+  self.push_byte(34)
+}
+
+pub fn StrBuf::to_bytes(self : StrBuf) -> Bytes {
+  if self.len == 0 { return Bytes::new(0) }
+  let out = Bytes::new(self.len)
+  self.buf.blit_to(out, 0, 0, self.len)
+  out
+}
+
+pub fn StrBuf::to_string(self : StrBuf) -> String {
+  self.to_bytes().to_string()
+}
+
+pub fn StrBuf::data_addr(self : StrBuf) -> Int {
+  ptr_addr(bytes_data_ptr(self.buf)).to_int()
+}
+
+pub fn StrBuf::byte_len(self : StrBuf) -> Int {
+  self.len
+}

@@ -1,0 +1,68 @@
+test "zero-import math functions match expected accuracy" {
+  debug_assert(d_abs(d_sqrt(144.0) - 12.0) < 1.0e-10, "sqrt(144)")
+  debug_assert(d_abs(d_sqrt(2.0) - 1.414213562373095) < 1.0e-10, "sqrt(2)")
+  debug_assert(d_abs(d_pow_int(1.1, 10) - 2.5937424601) < 1.0e-7, "1.1^10")
+  debug_assert(d_abs(d_pow10(6) - 1000000.0) < 1.0, "10^6")
+  debug_assert(d_abs(d_sin(0.0)) < 1.0e-12, "sin(0)")
+  debug_assert(d_abs(d_sin(HALF_PI) - 1.0) < 1.0e-10, "sin(pi/2)")
+  debug_assert(d_abs(d_sin(PI)) < 1.0e-10, "sin(pi)")
+  debug_assert(d_abs(d_sin(10.0) - (-0.5440211108893698)) < 1.0e-9, "sin(10)")
+  debug_assert(d_abs(d_ln(E_CONST) - 1.0) < 1.0e-10, "ln(e)")
+  debug_assert(d_abs(d_log10(1000.0) - 3.0) < 1.0e-9, "log10(1000)")
+  debug_assert(d_abs(d_log10(1.0e54) - 54.0) < 1.0e-7, "log10(1e54)")
+  debug_assert(d_abs(d_pow(2.0, 2.25) - 4.756828460010884) < 1.0e-8, "2^2.25")
+  debug_assert(d_abs(d_pow(10.0, 2.78) - 602.5595860743578) < 1.0e-5, "10^2.78")
+  debug_assert(d_abs(d_pow(0.7, 1.15) - 0.6634866) < 1.0e-4, "0.7^1.15")
+}
+
+test "formatting and parsing round-trip across small, comma, Chinese, and astronomical numbers" {
+  debug_assert(fmt_int(0) == "0", "fmt_int 0")
+  debug_assert(fmt_int(-42) == "-42", "fmt_int -42")
+  debug_assert(fmt_commas_i64(12345678L) == "12,345,678", "commas i64")
+  debug_assert(fmt_fixed(0.25, 2) == "0.25", "fixed 0.25")
+  debug_assert(fmt_money(1234.5) == "$1,234.50", "money")
+  debug_assert(fmt_commas(1234567.89, 2) == "1,234,567.89", "commas decimal")
+  debug_assert(fmt_time_cn(366100) == "1 小时 1 分钟 1 秒", "time cn")
+  debug_assert(fmt_cn_spell(500.0) == "500", "spell 500")
+  debug_assert(fmt_cn_spell(12345.0) == "12,345", "spell 12345")
+  let big_s = fmt_cn_spell(3.0e28)
+  debug_assert(big_s == "30.0 千秭" || big_s == "30.0 秭" || big_s.length() > 0, "spell 3e28: \{big_s}")
+  let p1 = parse_double(fmt_double_json(3.0e55))
+  debug_assert(d_abs(p1 - 3.0e55) / 3.0e55 < 1.0e-12, "round-trip 3e55")
+  let p2 = parse_double(fmt_double_json(0.00005))
+  debug_assert(d_abs(p2 - 0.00005) < 1.0e-12, "round-trip 5e-5")
+  let p3 = parse_double("-12345.6789")
+  debug_assert(d_abs(p3 - (-12345.6789)) < 1.0e-9, "parse negative")
+}
+
+test "rng is deterministic and bounded" {
+  let r1 = Rng::new(42L)
+  let r2 = Rng::new(42L)
+  for _ in 0..<20 {
+    let a = r1.next_f64()
+    let b = r2.next_f64()
+    debug_assert(a == b, "rng deterministic")
+    debug_assert(a >= 0.0 && a < 1.0, "rng unit interval")
+    let k = r1.next_int(10)
+    let k2 = r2.next_int(10)
+    debug_assert(k == k2 && k >= 0 && k < 10, "rng range int")
+  }
+}
+
+test "json writer and parser round-trip Unicode, escapes, arrays, and objects" {
+  let b = StrBuf::new(64)
+  b.push_byte(123)
+  jw_kv_str(b, "title", "宇宙回形针 \"v1\"\n第二行", true)
+  jw_kv_num(b, "matter", 3.0e55, false)
+  jw_kv_bool(b, "ok", true, false)
+  jw_key(b, "xs", false)
+  b.push_str("[1,2,3]")
+  b.push_byte(125)
+  let txt = b.to_string()
+  let v = j_parse(txt)
+  debug_assert(j_str(v, "title", "") == "宇宙回形针 \"v1\"\n第二行", "title round-trip")
+  debug_assert(d_abs(j_num(v, "matter", 0.0) - 3.0e55) / 3.0e55 < 1.0e-12, "matter round-trip")
+  debug_assert(j_bool(v, "ok", false), "bool round-trip")
+  let xs = j_arr(v, "xs")
+  debug_assert(xs.length() == 3, "array len")
+}

@@ -1,0 +1,6 @@
+[package]
+name = "cart_paperclips"
+version = "0.1.0"
+
+[dependencies]
+pa_game_sdk = { path = "../../game_sdk" }

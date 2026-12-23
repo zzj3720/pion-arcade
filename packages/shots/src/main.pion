@@ -131,6 +131,86 @@ pub fn main(world : World) -> Int {
     script="wheel 180\n",
   ) { failed = failed + 1 }
 
+  // 6. Real Pion Wasm Paperclips — Phase 1 opening
+  let make_wasm_model = fn(snap_json : String) -> gp_app::AppModel {
+    let m = make_demo_model(cat_json, thumbs_dir, 393.0, 852.0)
+    let wg : Map[String, Bool] = Map::new()
+    wg.set("paperclips", true)
+    m.wasm_slugs.set(wg)
+    match gp_app::parse_pa_snapshot(snap_json) {
+      Some(ps) => m.wasm_snap.set(ps)
+      None => io_eprintln(world, "WARN: invalid snapshot json")
+    }
+    m.playing_is_wasm.set(true)
+    m.playing_slug.set("paperclips")
+    m
+  }
+
+  match gp_app::wasm_load_for_preview("paperclips", "wasm/paperclips.wasm", [
+    "{\"type\":\"action\",\"id\":\"make_clip\"}",
+    "{\"type\":\"action\",\"id\":\"make_clip\"}",
+    "{\"type\":\"action\",\"id\":\"make_clip\"}",
+  ], 150) {
+    Ok(snap) => {
+      let mw1 = make_wasm_model(snap)
+      if !render_app_shot("out/shots/\{prefix}_wasm_p1_open.png", 393.0, 852.0, 3.0, fn(p) {
+        gp_app::build_root_with_platform(p, mw1, noop_worker, true)
+      }) { failed = failed + 1 }
+    }
+    Err(e) => { io_eprintln(world, "WASM P1 ERROR: " + e); failed = failed + 1 }
+  }
+
+  // 7. Real Pion Wasm Paperclips — Phase 1 Compute + Quantum + Strategy Tourney
+  let p1_mid_save = "{\"v\":1,\"slug\":\"paperclips\",\"tab\":\"compute\",\"clips\":8420,\"unusedClips\":8420,\"clipRate\":142,\"clipmakerLevel\":18,\"clipperCost\":32.8,\"unsoldClips\":310,\"funds\":1842.50,\"margin\":0.22,\"wire\":1450,\"wireCost\":19,\"compFlag\":1,\"projectsFlag\":1,\"processors\":6,\"memory\":16,\"operations\":14200,\"standardOps\":14200,\"trust\":14,\"nextTrust\":13000,\"fib1\":5,\"fib2\":8,\"creativity\":186,\"creativityOn\":true,\"qFlag\":1,\"qClock\":12.5,\"nextQchip\":5,\"qActive\":[1,1,1,1,1,0,0,0,0,0],\"investmentEngineFlag\":1,\"bankroll\":4500,\"secTotal\":12000,\"portTotal\":16500,\"strategyEngineFlag\":1,\"tourneyCost\":5000,\"tourneyLvl\":3,\"pick\":3,\"yomi\":18400,\"stratsActive\":[1,1,1,1,1,0,0,0],\"autoClipperFlag\":1,\"revPerSecFlag\":1,\"msgs\":[\"战略建模已解锁\",\"光子芯片已添加\",\"量子计算已上线\",\"\",\"\"]}"
+  match gp_app::wasm_load_preview_with_save("paperclips", "wasm/paperclips.wasm", p1_mid_save, [
+    "{\"type\":\"action\",\"id\":\"new_tourney\"}",
+  ], 180) {
+    Ok(snap) => {
+      let mw2 = make_wasm_model(snap)
+      if !render_app_shot("out/shots/\{prefix}_wasm_p1_compute.png", 393.0, 852.0, 3.0, fn(p) {
+        gp_app::build_root_with_platform(p, mw2, noop_worker, true)
+      }) { failed = failed + 1 }
+    }
+    Err(e) => { io_eprintln(world, "WASM COMPUTE ERROR: " + e); failed = failed + 1 }
+  }
+
+  // 8. Real Pion Wasm Paperclips — Phase 2 Projects tab
+  match gp_app::wasm_load_preview_with_save("paperclips", "wasm/paperclips.wasm", p1_mid_save, [
+    "{\"type\":\"tab\",\"id\":\"projects\"}",
+  ], 200) {
+    Ok(snap) => {
+      let mwp = make_wasm_model(snap)
+      if !render_app_shot("out/shots/\{prefix}_wasm_projects.png", 393.0, 852.0, 3.0, fn(p) {
+        gp_app::build_root_with_platform(p, mwp, noop_worker, true)
+      }) { failed = failed + 1 }
+    }
+    Err(e) => { io_eprintln(world, "WASM PROJ ERROR: " + e); failed = failed + 1 }
+  }
+
+  // 9. Real Pion Wasm Paperclips — Phase 2 Energy & Swarm
+  let p2_save = "{\"v\":1,\"slug\":\"paperclips\",\"tab\":\"energy\",\"clips\":4.2e16,\"unusedClips\":3.8e16,\"clipRate\":1.5e13,\"humanFlag\":0,\"compFlag\":1,\"projectsFlag\":1,\"wireProductionFlag\":1,\"factoryFlag\":1,\"harvesterFlag\":1,\"wireDroneFlag\":1,\"factoryLevel\":12,\"harvesterLevel\":180,\"wireDroneLevel\":160,\"farmLevel\":42,\"batteryLevel\":18,\"storedPower\":145000,\"powMod\":1.35,\"swarmFlag\":1,\"swarmStatus\":0,\"swarmGifts\":24,\"sliderPos\":60,\"availableMatter\":4.1e27,\"acquiredMatter\":1.2e18,\"wire\":9.5e15,\"operations\":85000,\"standardOps\":85000,\"memory\":120,\"yomi\":42000,\"creativity\":18500,\"creativityOn\":true,\"pf\":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],\"msgs\":[\"蜂群生成了一份礼物：3 额外计算容量\",\"电网运行在 135% 效能\",\"\",\"\",\"\"]}"
+  match gp_app::wasm_load_preview_with_save("paperclips", "wasm/paperclips.wasm", p2_save, [], 150) {
+    Ok(snap) => {
+      let mw3 = make_wasm_model(snap)
+      if !render_app_shot("out/shots/\{prefix}_wasm_p2_energy.png", 393.0, 852.0, 3.0, fn(p) {
+        gp_app::build_root_with_platform(p, mw3, noop_worker, true)
+      }) { failed = failed + 1 }
+    }
+    Err(e) => { io_eprintln(world, "WASM P2 ERROR: " + e); failed = failed + 1 }
+  }
+
+  // 10. Real Pion Wasm Paperclips — Phase 3 Space Combat Radar
+  let p3_save = "{\"v\":1,\"slug\":\"paperclips\",\"tab\":\"battle\",\"clips\":1.8e42,\"unusedClips\":9.4e41,\"clipRate\":6.2e38,\"humanFlag\":0,\"spaceFlag\":1,\"compFlag\":1,\"projectsFlag\":1,\"probeCount\":4.5e14,\"drifterCount\":2.2e14,\"driftersKilled\":8.1e13,\"probesLostCombat\":4.2e13,\"probeCombat\":6,\"probeSpeed\":4,\"probeNav\":3,\"probeRep\":8,\"probeHaz\":5,\"probeTrust\":26,\"maxTrust\":40,\"honor\":48200,\"battleFlag\":1,\"battleNameFlag\":1,\"operations\":210000,\"standardOps\":210000,\"memory\":250,\"yomi\":180000,\"foundMatter\":1.2e45,\"totalMatter\":3.0e55,\"availableMatter\":8.5e44,\"msgs\":[\"漂移战争激烈进行中\",\"胜利：+210 荣誉\",\"冯·诺依曼探测器已上线\",\"\",\"\"]}"
+  match gp_app::wasm_load_preview_with_save("paperclips", "wasm/paperclips.wasm", p3_save, [], 3600) {
+    Ok(snap) => {
+      let mw4 = make_wasm_model(snap)
+      if !render_app_shot("out/shots/\{prefix}_wasm_p3_battle.png", 393.0, 852.0, 3.0, fn(p) {
+        gp_app::build_root_with_platform(p, mw4, noop_worker, true)
+      }) { failed = failed + 1 }
+    }
+    Err(e) => { io_eprintln(world, "WASM P3 ERROR: " + e); failed = failed + 1 }
+  }
+
   if !film::flush_pictures() {
     failed = failed + 1
   }

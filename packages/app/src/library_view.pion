@@ -517,6 +517,18 @@ fn build_detail_page(
         )
         let _ = mobile_ui::ValueRow(
           grp,
+          title=fn() { "引擎" },
+          value=fn() {
+            match g_sig() {
+              Some(g) if g.is_wasm() || model.is_wasm_ready(g.slug) => "Pion Wasm 原生"
+              Some(g) if g.playable => "离线 Web"
+              _ => "外部链接"
+            }
+          },
+          icon="code",
+        )
+        let _ = mobile_ui::ValueRow(
+          grp,
           title=fn() { "已玩时长" },
           value=fn() {
             let _ = model.state_rev.get()
@@ -547,7 +559,9 @@ fn build_detail_page(
               None => model.show_toast("当前环境不支持读取剪贴板")
             }
           })
-          grp.show(fn() { model.is_installed(slug) }, fn(clr : view::View) -> Unit {
+          grp.show(fn() {
+            match model.installed_slugs.get().get(slug) { Some(v) => v, None => false }
+          }, fn(clr : view::View) -> Unit {
             let _ = mobile_ui::ListRow(clr, title=fn() { "清理缓存" }, icon="eraser", on_press=fn() {
               let _ = worker.send(Cmd::UninstallGame(slug))
             })

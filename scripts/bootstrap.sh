@@ -7,12 +7,20 @@ cd "$ROOT"
 
 PION_COMMIT="${PION_COMMIT:-062d379dab58da5ad1d0272fed712c28c1f6a4d9}"
 INVAR_COMMIT="${INVAR_COMMIT:-23cfce02894c65e1cba4af861e5d3a2842bcc573}"
+WASM_VM_TAG="${WASM_VM_TAG:-wasm_vm-v0.1.7}"
 
 mkdir -p deps
 
 if [[ ! -d deps/invar ]]; then
   git clone https://github.com/AFK-surf/invar.git deps/invar
   git -C deps/invar checkout "$INVAR_COMMIT"
+fi
+
+if [[ ! -d deps/wasm_vm ]]; then
+  tmp_pkgs="$(mktemp -d)"
+  git clone --depth 1 --branch "$WASM_VM_TAG" https://github.com/AFK-surf/pion-packages.git "$tmp_pkgs"
+  mv "$tmp_pkgs/packages/wasm_vm" deps/wasm_vm
+  rm -rf "$tmp_pkgs"
 fi
 
 if [[ ! -d .pion ]]; then

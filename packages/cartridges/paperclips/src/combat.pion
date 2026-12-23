@@ -1,0 +1,396 @@
+///| Faithful pure-Pion port of Universal Paperclips' 31x15 combat grid simulation (`combat.js`).
+///| Emits compact integer draw rects `[x, y, w, h, kind]` (kind: 0=probe, 1=drifter, 2=explosion).
+
+import "pa_game_sdk"
+
+fn battle_place_name(idx : Int) -> String {
+  let names = [
+    "阿布基尔", "阿本斯贝格", "阿卡", "阿尔瓦德托尔梅斯", "拉阿尔武埃拉", "阿尔赫西拉斯湾", "阿姆施泰滕",
+    "奥布河畔阿尔西", "阿斯珀恩-埃斯灵", "耶拿-奥尔施泰特", "阿尔科莱", "奥斯特里茨", "巴达霍斯", "拜伦",
+    "拉巴罗萨", "巴萨诺", "包岑", "别列津纳", "贝吉塞尔", "博罗季诺", "布尔戈斯",
+    "布萨科", "加的斯", "卡尔迪耶罗", "卡斯蒂廖内", "卡斯尔巴", "尚波贝尔", "沙托蒂耶里",
+    "哥本哈根", "科鲁尼亚", "克朗讷", "德戈", "登讷维茨", "德累斯顿", "迪伦斯坦",
+    "埃克米尔", "埃尔兴根", "埃斯皮诺萨德洛斯蒙特罗斯", "埃劳", "菲尼斯特雷角", "弗里德兰", "丰特斯德奥尼奥罗",
+    "赫沃拉河", "赫罗纳", "汉堡", "哈斯拉赫-容根", "海尔斯贝格", "霍恩林登", "耶拿-奥尔施泰特",
+    "凯霍纳", "科尔贝格", "兰茨胡特", "莱比锡", "利尼", "洛迪", "吕贝克",
+    "吕岑", "马伦戈", "玛丽亚", "梅德林", "梅迪纳德里奥塞科", "米勒西莫", "明乔河",
+    "蒙多维", "蒙特贝洛", "蒙特诺特", "蒙米拉伊", "塔博尔山", "尼罗河", "诺维",
+    "奥卡尼亚", "奥尔特加尔角", "奥尔泰兹", "潘科尔沃", "皮亚韦河", "金字塔", "四臂村",
+    "拉布", "拉申", "里沃利", "罗利萨", "拉罗蒂埃", "罗韦雷托", "萨尔费尔德",
+    "雄格拉本", "萨拉曼卡", "斯摩棱斯克", "索莫谢拉", "塔拉韦拉", "塔马梅斯", "特拉法加",
+    "特雷比亚", "图德拉", "乌尔姆", "瓦尔斯", "巴尔马塞达", "瓦卢蒂诺", "沃尚",
+    "维梅鲁", "维多利亚", "瓦格拉姆", "滑铁卢", "瓦夫尔", "韦尔廷根", "萨拉戈萨"
+  ]
+  if idx >= 0 && idx < names.length() { names[idx] } else { "迪伦斯坦" }
+}
+
+fn generate_battle_name(s : GameState) -> String {
+  let x = s.rng.next_int(105)
+  let num = s.battle_numbers[x]
+  s.battle_numbers[x] = num + 1
+  battle_place_name(x) + " " + pa_game_sdk::fmt_int(num)
+}
+
+fn make_ship(s : GameState, team : Int) -> Ship {
+  if team == 0 {
+    Ship::{
+      alive: true,
+      team: 0,
+      frames_dead: 0,
+      x: s.rng.next_f64() * 0.2 * BATTLE_W,
+      y: s.rng.next_f64() * BATTLE_H,
+      vx: s.rng.next_f64() * BATTLE_MAX_SPEED,
+      vy: s.rng.next_f64() - 0.5,
+      gx: 0,
+      gy: 0,
+    }
+  } else {
+    Ship::{
+      alive: true,
+      team: 1,
+      frames_dead: 0,
+      x: (s.rng.next_f64() * 0.2 + 0.8) * BATTLE_W,
+      y: s.rng.next_f64() * BATTLE_H,
+      vx: -s.rng.next_f64() * BATTLE_MAX_SPEED,
+      vy: s.rng.next_f64() - 0.5,
+      gx: 0,
+      gy: 0,
+    }
+  }
+}
+
+pub fn create_battle(s : GameState) -> Unit {
+  let mut unit = if s.drifter_count >= s.probe_count {
+    s.probe_count / 100.0
+  } else {
+    s.drifter_count / 100.0
+  }
+  if unit < 1.0 { unit = 1.0 }
+  s.unit_size = unit
+
+  let mut rr = s.rng.next_f64() * s.drifter_count
+  if rr < 1.0 { rr = 1.0 }
+  let mut ss = s.rng.next_f64() * s.probe_count
+  if ss < 1.0 { ss = 1.0 }
+
+  s.battle_id += 1
+  let mut left_n = pa_game_sdk::d_ceil(ss / 1000000.0).to_int()
+  if left_n > 200 { left_n = 200 }
+  if left_n < 1 { left_n = 1 }
+  if left_n == 200 && s.rng.next_f64() < 0.5 {
+    left_n = pa_game_sdk::d_ceil(s.rng.next_f64() * 175.0).to_int()
+    if left_n < 1 { left_n = 1 }
+  }
+  let mut right_n = pa_game_sdk::d_ceil(rr / 1000000.0).to_int()
+  if right_n > 200 { right_n = 200 }
+  if right_n < 1 { right_n = 1 }
+
+  s.battle_left_ships = left_n
+  s.battle_right_ships = right_n
+  s.num_left_ships = 0
+  s.num_right_ships = 0
+  s.ships.clear()
+
+  let mut left_turn = false
+  while s.num_left_ships < left_n || s.num_right_ships < right_n {
+    if left_turn {
+      s.ships.push(make_ship(s, 0))
+      s.num_left_ships += 1
+      if s.num_right_ships < right_n { left_turn = false }
+    } else {
+      s.ships.push(make_ship(s, 1))
+      s.num_right_ships += 1
+      if s.num_left_ships < left_n { left_turn = true }
+    }
+  }
+
+  s.battle_name = if s.battle_name_flag == 1 {
+    generate_battle_name(s)
+  } else {
+    "漂移者攻击 " + pa_game_sdk::fmt_int(s.battle_id)
+  }
+  s.battle_flag = 1
+  s.battle_active = true
+  s.battle_result_vis = false
+  s.honor_count = 0
+  s.battle_clock = 0
+  s.master_battle_clock = 0
+  s.battle_end_delay = 0
+  s.ui_dirty = true
+}
+
+pub fn check_for_battles(s : GameState) -> Unit {
+  if s.drifter_count > 1000000.0 && s.probe_count > 0.0 && !s.battle_active {
+    if s.rng.next_f64() * 100.0 >= 50.0 {
+      create_battle(s)
+    }
+  }
+}
+
+fn end_battle(s : GameState) -> Unit {
+  s.battle_result_vis = false
+  s.honor_count = 0
+  s.battle_clock = 0
+  s.master_battle_clock = 0
+  s.battle_end_delay = 0
+  s.battle_active = false
+  s.ui_dirty = true
+}
+
+pub fn step_battle(s : GameState) -> Unit {
+  if !s.battle_active { return }
+  let n_ships = s.ships.length()
+  if n_ships == 0 {
+    end_battle(s)
+    return
+  }
+
+  // Build spatial grid (31 x 15 = 465 buckets)
+  let total_cells = GRID_W * GRID_H
+  let cell_heads : Array[Int] = []
+  let cell_counts : Array[Int] = []
+  let cell_left : Array[Int] = []
+  let cell_right : Array[Int] = []
+  for _ in 0..<total_cells {
+    cell_heads.push(-1)
+    cell_counts.push(0)
+    cell_left.push(0)
+    cell_right.push(0)
+  }
+  let next_in_cell : Array[Int] = []
+  let inv_w = GRID_W.to_double() / BATTLE_W
+  let inv_h = GRID_H.to_double() / BATTLE_H
+  for i in 0..<n_ships {
+    next_in_cell.push(-1)
+    let sh = s.ships[i]
+    if !sh.alive { continue }
+    let mut gx = pa_game_sdk::d_floor(sh.x * inv_w).to_int()
+    let mut gy = pa_game_sdk::d_floor(sh.y * inv_h).to_int()
+    if gx < 0 { gx = 0 }
+    if gx >= GRID_W { gx = GRID_W - 1 }
+    if gy < 0 { gy = 0 }
+    if gy >= GRID_H { gy = GRID_H - 1 }
+    sh.gx = gx
+    sh.gy = gy
+    let cid = gy * GRID_W + gx
+    next_in_cell[i] = cell_heads[cid]
+    cell_heads[cid] = i
+    cell_counts[cid] = cell_counts[cid] + 1
+    if sh.team == 0 {
+      cell_left[cid] = cell_left[cid] + 1
+    } else {
+      cell_right[cid] = cell_right[cid] + 1
+    }
+  }
+
+  // Find centroid
+  let mut cx = 0.0
+  let mut cy = 0.0
+  let mut alive_cnt = 0
+  for i in 0..<n_ships {
+    if s.ships[i].alive {
+      cx = cx + s.ships[i].x
+      cy = cy + s.ships[i].y
+      alive_cnt += 1
+    }
+  }
+  if alive_cnt > 0 {
+    cx = (cx / alive_cnt.to_double()) * 0.8 + (BATTLE_W * 0.5) * 0.2
+    cy = (cy / alive_cnt.to_double()) * 0.8 + (BATTLE_H * 0.5) * 0.2
+  } else {
+    cx = BATTLE_W * 0.5
+    cy = BATTLE_H * 0.5
+  }
+
+  // Move ships and advance explosion frames
+  for i in 0..<n_ships {
+    let sh = s.ships[i]
+    if !sh.alive {
+      if sh.frames_dead < 10 {
+        sh.frames_dead += 1
+      }
+      continue
+    }
+    sh.vx = sh.vx + (cx - sh.x) * 0.001
+    sh.vy = sh.vy + (cy - sh.y) * 0.001
+    let mut mates = 0
+    let r0 = if sh.gy > 0 { sh.gy - 1 } else { 0 }
+    let r1 = if sh.gy + 2 < GRID_H { sh.gy + 2 } else { GRID_H }
+    let c0 = if sh.gx > 0 { sh.gx - 1 } else { 0 }
+    let c1 = if sh.gx + 2 < GRID_W { sh.gx + 2 } else { GRID_W }
+    let mut rr = r0
+    while rr < r1 {
+      let mut cc = c0
+      while cc < c1 {
+        let cid = rr * GRID_W + cc
+        if cell_counts[cid] >= 2 {
+          let mut j = cell_heads[cid]
+          while j >= 0 {
+            let other = s.ships[j]
+            if other.alive && j != i {
+              if other.team == sh.team {
+                mates += 1
+                if mates <= 3 {
+                  sh.vx = sh.vx + other.vx * 0.01 - (other.x - sh.x) * 0.1
+                  sh.vy = sh.vy + other.vy * 0.01 - (other.y - sh.y) * 0.1
+                }
+              } else {
+                sh.vx = sh.vx + other.vx * 0.2 + (other.x - sh.x) * 0.2
+                sh.vy = sh.vy + other.vy * 0.2 + (other.y - sh.y) * 0.2
+              }
+            }
+            j = next_in_cell[j]
+          }
+        }
+        cc += 1
+      }
+      rr += 1
+    }
+    if sh.vx > BATTLE_MAX_SPEED { sh.vx = BATTLE_MAX_SPEED }
+    if sh.vx < -BATTLE_MAX_SPEED { sh.vx = -BATTLE_MAX_SPEED }
+    if sh.vy > BATTLE_MAX_SPEED { sh.vy = BATTLE_MAX_SPEED }
+    if sh.vy < -BATTLE_MAX_SPEED { sh.vy = -BATTLE_MAX_SPEED }
+    sh.x = sh.x + sh.vx
+    sh.y = sh.y + sh.vy
+    if sh.x > BATTLE_W { sh.x = BATTLE_W; sh.vx = -BATTLE_MAX_SPEED }
+    if sh.x < 0.0 { sh.x = 0.0; sh.vx = BATTLE_MAX_SPEED }
+    if sh.y > BATTLE_H { sh.y = BATTLE_H; sh.vy = -BATTLE_MAX_SPEED }
+    if sh.y < 0.0 { sh.y = 0.0; sh.vy = BATTLE_MAX_SPEED }
+  }
+
+  // Combat resolution per grid cell
+  let px = s.probe_combat.to_double() * 0.15
+  let dx = 1.75
+  let ooda = if s.attack_speed_flag == 1 { s.probe_speed.to_double() * 0.2 } else { 0.0 }
+  for cid in 0..<total_cells {
+    let nl = cell_left[cid]
+    let nr = cell_right[cid]
+    if nl == 0 || nr == 0 { continue }
+    let mut j = cell_heads[cid]
+    while j >= 0 {
+      let p = s.ships[j]
+      if p.alive {
+        let mut threshold = 0.5
+        let roll = if p.team == 0 {
+          threshold = 0.5 + ooda
+          s.rng.next_f64() * dx * (nr.to_double() / nl.to_double() * 0.5)
+        } else {
+          (s.rng.next_f64() * px + s.probe_combat.to_double() * 0.1) * (nl.to_double() / nr.to_double() * 0.5)
+        }
+        if roll > threshold {
+          p.alive = false
+          if p.team == 0 {
+            s.num_left_ships -= 1
+            if s.unit_size > s.probe_count { s.unit_size = s.probe_count }
+            s.probe_count = s.probe_count - s.unit_size
+            if s.probe_count < 0.0 { s.probe_count = 0.0 }
+            s.probes_lost_combat = s.probes_lost_combat + s.unit_size
+          } else {
+            s.num_right_ships -= 1
+            if s.unit_size > s.drifter_count { s.unit_size = s.drifter_count }
+            s.drifter_count = s.drifter_count - s.unit_size
+            if s.drifter_count < 0.0 { s.drifter_count = 0.0 }
+            s.drifters_killed = s.drifters_killed + s.unit_size
+          }
+        }
+      }
+      j = next_in_cell[j]
+    }
+  }
+
+  // Check battle end conditions
+  if s.num_left_ships <= 0 || s.num_right_ships <= 0 {
+    if s.proj_flag[P_121] == 1 {
+      s.battle_result_vis = true
+      if s.num_left_ships <= 0 {
+        if s.honor_count == 0 {
+          s.bonus_honor = 0.0
+          s.honor = s.honor - s.battle_left_ships.to_double()
+          s.honor_count = 1
+        }
+        s.battle_result = "失败"
+        s.battle_result_sign = "-"
+        s.battle_result_amt = s.battle_left_ships
+        s.threnody_title = s.battle_name
+      } else {
+        if s.honor_count == 0 {
+          let rw = s.battle_right_ships.to_double() + s.bonus_honor
+          s.honor_reward = rw
+          s.honor = s.honor + rw
+          if s.proj_flag[P_134] == 1 {
+            s.bonus_honor = s.bonus_honor + 10.0
+          }
+          s.honor_count = 1
+        }
+        s.battle_result = "胜利"
+        s.battle_result_sign = "+"
+        s.battle_result_amt = pa_game_sdk::d_round(s.honor_reward).to_int()
+      }
+    }
+    s.battle_end_delay += 1
+  } else if s.num_left_ships <= 4 || s.num_right_ships <= 4 {
+    s.battle_clock += 1
+    if s.battle_clock > 2000 {
+      end_battle(s)
+      return
+    }
+  }
+
+  if s.battle_end_delay >= s.battle_end_timer {
+    end_battle(s)
+    return
+  }
+  s.master_battle_clock += 1
+  if s.master_battle_clock >= 8000 {
+    end_battle(s)
+  }
+  s.ui_dirty = true
+}
+
+///| Writes flat `[x, y, w, h, kind, ...]` array for native Scheme B canvas rendering.
+pub fn write_battle_rects(s : GameState, b : pa_game_sdk::StrBuf) -> Unit {
+  b.push_byte(91)
+  let mut first = true
+  for i in 0..<s.ships.length() {
+    let sh = s.ships[i]
+    let xi = pa_game_sdk::d_round(sh.x).to_int()
+    let yi = pa_game_sdk::d_round(sh.y).to_int()
+    if !sh.alive {
+      if sh.frames_dead > 0 && sh.frames_dead < 10 {
+        let fd = sh.frames_dead
+        if fd <= 1 {
+          if !first { b.push_byte(44) }
+          first = false
+          b.push_int(xi - 3); b.push_byte(44)
+          b.push_int(yi - 3); b.push_byte(44)
+          b.push_str("7,7,2")
+        } else if fd <= 2 {
+          if !first { b.push_byte(44) }
+          first = false
+          b.push_int(xi - 1); b.push_byte(44)
+          b.push_int(yi - 1); b.push_byte(44)
+          b.push_str("3,3,2")
+        }
+        // 4 spark pixels
+        let sx = [xi + fd, xi - fd, xi + fd, xi - fd]
+        let sy = [yi + fd, yi + fd, yi - fd, yi - fd]
+        for k in 0..<4 {
+          if !first { b.push_byte(44) }
+          first = false
+          b.push_int(sx[k]); b.push_byte(44)
+          b.push_int(sy[k]); b.push_byte(44)
+          b.push_str("2,2,2")
+        }
+      }
+    } else {
+      if !first { b.push_byte(44) }
+      first = false
+      let kind = if sh.team == 0 { 0 } else { 1 }
+      b.push_int(xi - 1); b.push_byte(44)
+      b.push_int(yi - 1); b.push_byte(44)
+      b.push_str("3,3,")
+      b.push_int(kind)
+    }
+  }
+  b.push_byte(93)
+}

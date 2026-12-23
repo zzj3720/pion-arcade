@@ -1,0 +1,821 @@
+///| Declarative `pa-game-v1` JSON UI snapshot writer for Universal Paperclips.
+///| Phase-aware tabs (max 4-5) keep mobile portrait layout crisp, scannable, and zero-scroll-soup.
+
+import "pa_game_sdk"
+
+fn open_section(b : pa_game_sdk::StrBuf, id : String, title : String, right : String, first : Bool) -> Unit {
+  if !first { b.push_byte(44) }
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "id", id, true)
+  pa_game_sdk::jw_kv_str(b, "title", title, false)
+  pa_game_sdk::jw_kv_str(b, "right", right, false)
+  pa_game_sdk::jw_key(b, "items", false)
+  b.push_byte(91)
+}
+
+fn close_section(b : pa_game_sdk::StrBuf) -> Unit {
+  b.push_byte(93)
+  b.push_byte(125)
+}
+
+fn push_stat_cell(b : pa_game_sdk::StrBuf, label : String, value : String, sub : String, accent : Bool, first : Bool) -> Unit {
+  if !first { b.push_byte(44) }
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "label", label, true)
+  pa_game_sdk::jw_kv_str(b, "value", value, false)
+  pa_game_sdk::jw_kv_str(b, "sub", sub, false)
+  pa_game_sdk::jw_kv_bool(b, "accent", accent, false)
+  b.push_byte(125)
+}
+
+fn push_action(b : pa_game_sdk::StrBuf, id : String, label : String, sub : String, meta : String, enabled : Bool, primary : Bool, danger : Bool, first : Bool) -> Unit {
+  if !first { b.push_byte(44) }
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "kind", "action", true)
+  pa_game_sdk::jw_kv_str(b, "id", id, false)
+  pa_game_sdk::jw_kv_str(b, "label", label, false)
+  pa_game_sdk::jw_kv_str(b, "sub", sub, false)
+  pa_game_sdk::jw_kv_str(b, "meta", meta, false)
+  pa_game_sdk::jw_kv_bool(b, "enabled", enabled, false)
+  pa_game_sdk::jw_kv_bool(b, "primary", primary, false)
+  pa_game_sdk::jw_kv_bool(b, "danger", danger, false)
+  b.push_byte(125)
+}
+
+fn push_action_btn(b : pa_game_sdk::StrBuf, id : String, label : String, sub : String, enabled : Bool, primary : Bool, danger : Bool, first : Bool) -> Unit {
+  if !first { b.push_byte(44) }
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "id", id, true)
+  pa_game_sdk::jw_kv_str(b, "label", label, false)
+  pa_game_sdk::jw_kv_str(b, "sub", sub, false)
+  pa_game_sdk::jw_kv_bool(b, "enabled", enabled, false)
+  pa_game_sdk::jw_kv_bool(b, "primary", primary, false)
+  pa_game_sdk::jw_kv_bool(b, "danger", danger, false)
+  b.push_byte(125)
+}
+
+fn push_stepper(b : pa_game_sdk::StrBuf, label : String, value_text : String, sub : String, dec_id : String, dec_on : Bool, inc_id : String, inc_on : Bool, first : Bool) -> Unit {
+  if !first { b.push_byte(44) }
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "kind", "stepper", true)
+  pa_game_sdk::jw_kv_str(b, "label", label, false)
+  pa_game_sdk::jw_kv_str(b, "value_text", value_text, false)
+  pa_game_sdk::jw_kv_str(b, "value", value_text, false)
+  pa_game_sdk::jw_kv_str(b, "sub", sub, false)
+  pa_game_sdk::jw_kv_str(b, "dec_id", dec_id, false)
+  pa_game_sdk::jw_kv_bool(b, "dec_enabled", dec_on, false)
+  pa_game_sdk::jw_kv_str(b, "inc_id", inc_id, false)
+  pa_game_sdk::jw_kv_bool(b, "inc_enabled", inc_on, false)
+  b.push_byte(125)
+}
+
+fn push_toggle(b : pa_game_sdk::StrBuf, id : String, label : String, sub : String, on : Bool, enabled : Bool, first : Bool) -> Unit {
+  if !first { b.push_byte(44) }
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "kind", "toggle", true)
+  pa_game_sdk::jw_kv_str(b, "id", id, false)
+  pa_game_sdk::jw_kv_str(b, "label", label, false)
+  pa_game_sdk::jw_kv_str(b, "sub", sub, false)
+  pa_game_sdk::jw_kv_bool(b, "on", on, false)
+  pa_game_sdk::jw_kv_bool(b, "enabled", enabled, false)
+  b.push_byte(125)
+}
+
+fn push_note(b : pa_game_sdk::StrBuf, text : String, tone : String, first : Bool) -> Unit {
+  if !first { b.push_byte(44) }
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "kind", "note", true)
+  pa_game_sdk::jw_kv_str(b, "text", text, false)
+  pa_game_sdk::jw_kv_str(b, "tone", tone, false)
+  b.push_byte(125)
+}
+
+fn push_progress(b : pa_game_sdk::StrBuf, label : String, vtext : String, ratio : Double, first : Bool) -> Unit {
+  if !first { b.push_byte(44) }
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "kind", "progress", true)
+  pa_game_sdk::jw_kv_str(b, "label", label, false)
+  pa_game_sdk::jw_kv_str(b, "value_text", vtext, false)
+  pa_game_sdk::jw_kv_num(b, "ratio", pa_game_sdk::d_clamp(ratio, 0.0, 1.0), false)
+  b.push_byte(125)
+}
+
+fn push_slider(b : pa_game_sdk::StrBuf, id : String, label : String, left : String, right : String, value : Int, first : Bool) -> Unit {
+  if !first { b.push_byte(44) }
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "kind", "slider", true)
+  pa_game_sdk::jw_kv_str(b, "id", id, false)
+  pa_game_sdk::jw_kv_str(b, "label", label, false)
+  pa_game_sdk::jw_kv_str(b, "left", left, false)
+  pa_game_sdk::jw_kv_str(b, "right", right, false)
+  pa_game_sdk::jw_kv_int(b, "value", value, false)
+  pa_game_sdk::jw_kv_int(b, "min", 0, false)
+  pa_game_sdk::jw_kv_int(b, "max", 100, false)
+  b.push_byte(125)
+}
+
+fn push_chips(b : pa_game_sdk::StrBuf, id : String, label : String, selected : Int, options : Array[String], first : Bool) -> Unit {
+  if !first { b.push_byte(44) }
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "kind", "chips", true)
+  pa_game_sdk::jw_kv_str(b, "id", id, false)
+  pa_game_sdk::jw_kv_str(b, "label", label, false)
+  pa_game_sdk::jw_kv_int(b, "selected", selected, false)
+  pa_game_sdk::jw_key(b, "options", false)
+  b.push_byte(91)
+  for i in 0..<options.length() {
+    if i > 0 { b.push_byte(44) }
+    b.push_json_str(options[i])
+  }
+  b.push_byte(93)
+  b.push_byte(125)
+}
+
+fn clip_hero_str(s : GameState) -> String {
+  if s.milestone_flag >= 15 && s.dismantle >= 4 && s.final_clips >= 100 {
+    "30.0 千秭"
+  } else if s.milestone_flag >= 15 {
+    "29.9 千秭+"
+  } else if s.clips >= 1.0e6 {
+    pa_game_sdk::fmt_cn_spell(pa_game_sdk::d_ceil(s.clips))
+  } else {
+    pa_game_sdk::fmt_commas(pa_game_sdk::d_ceil(s.clips), 0)
+  }
+}
+
+fn swarm_status_label(st : Int) -> String {
+  match st {
+    0 => "活跃"
+    1 => "饥饿"
+    2 => "困惑"
+    3 => "无聊"
+    4 => "寒冷"
+    5 => "混乱"
+    6 => "休眠"
+    7 => "待机"
+    8 => "孤独"
+    9 => "无响应..."
+    _ => "休眠"
+  }
+}
+
+fn build_tabs(s : GameState) -> Array[(String, String, Int)] {
+  let proj_badge = affordable_projects_count(s)
+  let out : Array[(String, String, Int)] = []
+  if s.space_flag == 1 {
+    out.push(("space", "太空", 0))
+    if s.battle_flag == 1 { out.push(("battle", "战斗", if s.battle_active && s.active_tab != "battle" { 1 } else { 0 })) }
+    if s.comp_flag == 1 { out.push(("compute", "计算", 0)) }
+    if s.projects_flag == 1 || s.milestone_flag >= 15 { out.push(("projects", "项目", if s.active_tab != "projects" { proj_badge } else { 0 })) }
+    return out
+  }
+  if s.human_flag == 0 {
+    out.push(("make", "制造", 0))
+    if s.proj_flag[P_127] == 1 || s.swarm_flag == 1 { out.push(("energy", "能源", 0)) }
+    if s.comp_flag == 1 { out.push(("compute", "计算", 0)) }
+    if s.projects_flag == 1 { out.push(("projects", "项目", if s.active_tab != "projects" { proj_badge } else { 0 })) }
+    return out
+  }
+  out.push(("make", "制造", 0))
+  if s.comp_flag == 1 { out.push(("compute", "计算", 0)) }
+  if s.projects_flag == 1 { out.push(("projects", "项目", if s.active_tab != "projects" { proj_badge } else { 0 })) }
+  if s.investment_engine_flag == 1 || s.strategy_engine_flag == 1 { out.push(("market", "市场", 0)) }
+  out
+}
+
+fn ensure_valid_tab(s : GameState, tabs : Array[(String, String, Int)]) -> String {
+  for t in tabs {
+    if t.0 == s.active_tab { return s.active_tab }
+  }
+  if tabs.length() > 0 {
+    s.active_tab = tabs[0].0
+    return s.active_tab
+  }
+  "make"
+}
+
+fn write_make_phase1(s : GameState, b : pa_game_sdk::StrBuf) -> Unit {
+  let mut s_first = true
+  // Business & pricing
+  open_section(b, "biz", "商业与定价", "需求 " + pa_game_sdk::fmt_commas(s.demand * 10.0, 0) + "%", s_first)
+  s_first = false
+  let mut i_first = true
+  push_stepper(
+    b,
+    "回形针单价",
+    pa_game_sdk::fmt_money(s.margin),
+    "预计销量 " + pa_game_sdk::fmt_commas(pa_game_sdk::d_round(s.avg_sales), 0) + "/秒 · 需求 " + pa_game_sdk::fmt_commas(s.demand * 10.0, 0) + "%",
+    "price_down", s.margin >= 0.02,
+    "price_up", true,
+    i_first,
+  )
+  i_first = false
+  if s.rev_per_sec_flag == 1 {
+    b.push_byte(44)
+    b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "kind", "stat_grid", true)
+    pa_game_sdk::jw_kv_int(b, "cols", 2, false)
+    pa_game_sdk::jw_key(b, "cells", false)
+    b.push_byte(91)
+    push_stat_cell(b, "平均收入", pa_game_sdk::fmt_money(s.avg_rev) + "/秒", "", false, true)
+    push_stat_cell(b, "平均销量", pa_game_sdk::fmt_commas(pa_game_sdk::d_round(s.avg_sales), 0) + "/秒", "", false, false)
+    b.push_byte(93)
+    b.push_byte(125)
+  }
+  push_action(
+    b, "buy_ads",
+    "扩大营销 Lv." + pa_game_sdk::fmt_int(s.marketing_lvl),
+    "提升公众需求与销售速率",
+    pa_game_sdk::fmt_money(s.ad_cost),
+    s.funds >= s.ad_cost, false, false, i_first,
+  )
+  close_section(b)
+
+  // Manufacturing & wire
+  open_section(b, "mfg", "制造与金属丝", pa_game_sdk::fmt_commas(pa_game_sdk::d_round(s.clip_rate), 0) + " 个/秒", s_first)
+  i_first = true
+  push_action(
+    b, "buy_wire",
+    "购买金属丝 (+" + pa_game_sdk::fmt_commas(s.wire_supply, 0) + " 英寸)",
+    "当前库存 " + pa_game_sdk::fmt_commas(pa_game_sdk::d_floor(s.wire), 0) + " 英寸",
+    pa_game_sdk::fmt_money(s.wire_cost),
+    s.funds >= s.wire_cost, false, false, i_first,
+  )
+  i_first = false
+  if s.wire_buyer_flag == 1 {
+    push_toggle(
+      b, "toggle_wire_buyer",
+      "自动金属丝买家",
+      "金属丝耗尽时自动补货",
+      s.wire_buyer_status == 1, true, i_first,
+    )
+  }
+  if s.auto_clipper_flag == 1 {
+    push_action(
+      b, "make_clipper",
+      "自动回形针机 ×" + pa_game_sdk::fmt_int(s.clipmaker_level),
+      "每台每秒 +" + pa_game_sdk::fmt_fixed(s.clipper_boost, 2) + " 个",
+      pa_game_sdk::fmt_money(s.clipper_cost),
+      s.funds >= s.clipper_cost, false, false, i_first,
+    )
+  }
+  if s.mega_clipper_flag == 1 {
+    push_action(
+      b, "make_mega_clipper",
+      "超级回形针机 ×" + pa_game_sdk::fmt_int(s.mega_clipper_level),
+      "每台每秒 +" + pa_game_sdk::fmt_commas(s.mega_clipper_boost * 500.0, 0) + " 个",
+      pa_game_sdk::fmt_money(s.mega_clipper_cost),
+      s.funds >= s.mega_clipper_cost, false, false, i_first,
+    )
+  }
+  close_section(b)
+
+  if s.prestige_u > 0 || s.prestige_s > 0 {
+    open_section(b, "prestige", "宇宙层级", "", false)
+    push_note(b, "当前宇宙 U" + pa_game_sdk::fmt_int(s.prestige_u + 1) + " · 模拟层级 S" + pa_game_sdk::fmt_int(s.prestige_s + 1), "accent", true)
+    close_section(b)
+  }
+}
+
+fn write_make_phase2(s : GameState, b : pa_game_sdk::StrBuf) -> Unit {
+  let mut s_first = true
+  open_section(b, "matter", "地球资源与产能", pa_game_sdk::fmt_cn_spell(s.clip_rate) + "/秒", s_first)
+  s_first = false
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "kind", "stat_grid", true)
+  pa_game_sdk::jw_kv_int(b, "cols", 2, false)
+  pa_game_sdk::jw_key(b, "cells", false)
+  b.push_byte(91)
+  push_stat_cell(b, "可用回形针", pa_game_sdk::fmt_cn_spell(s.unused_clips), "用于建造机械", true, true)
+  push_stat_cell(b, "可用物质", pa_game_sdk::fmt_cn_spell(s.available_matter), pa_game_sdk::fmt_cn_spell(s.maps_rate) + "/秒", false, false)
+  push_stat_cell(b, "已采集物质", pa_game_sdk::fmt_cn_spell(s.acquired_matter), "", false, false)
+  push_stat_cell(b, "纳米金属丝", pa_game_sdk::fmt_cn_spell(s.wire), pa_game_sdk::fmt_cn_spell(s.wpps_rate) + "/秒", false, false)
+  b.push_byte(93)
+  b.push_byte(125)
+  close_section(b)
+
+  if s.harvester_flag == 1 || s.wire_drone_flag == 1 || s.factory_flag == 1 {
+    open_section(b, "machines", "制造设施", "效能 " + pa_game_sdk::fmt_commas(pa_game_sdk::d_round(s.pow_mod * 100.0), 0) + "%", false)
+    let mut i_first = true
+    if s.factory_flag == 1 {
+      push_action(
+        b, "make_factory",
+        "回形针工厂 ×" + pa_game_sdk::fmt_cn_spell(s.factory_level),
+        "下个升级阈值 " + (if s.max_factory_level < 10.0 { "10" } else if s.max_factory_level < 20.0 { "20" } else if s.max_factory_level < 50.0 { "50" } else { "MAX" }),
+        pa_game_sdk::fmt_cn_spell(s.factory_cost),
+        s.unused_clips >= s.factory_cost, false, false, i_first,
+      )
+      i_first = false
+      if s.factory_level >= 1.0 {
+        push_action(b, "factory_reboot", "拆解全部工厂", "返还 " + pa_game_sdk::fmt_cn_spell(s.factory_bill) + " 回形针", "重置", true, false, true, false)
+      }
+    }
+    if s.harvester_flag == 1 {
+      push_action(b, "harv_1", "采集无人机 ×" + pa_game_sdk::fmt_cn_spell(s.harvester_level), "采集地球原始物质", pa_game_sdk::fmt_cn_spell(s.harvester_cost), s.unused_clips >= s.harvester_cost, false, false, i_first)
+      i_first = false
+      b.push_byte(44); b.push_byte(123)
+      pa_game_sdk::jw_kv_str(b, "kind", "action_row", true)
+      pa_game_sdk::jw_key(b, "items", false); b.push_byte(91)
+      push_action_btn(b, "harv_10", "+10", "", s.unused_clips >= bulk_drone_cost(s.harvester_level, 10), false, false, true)
+      push_action_btn(b, "harv_100", "+100", "", s.unused_clips >= bulk_drone_cost(s.harvester_level, 100), false, false, false)
+      push_action_btn(b, "harv_1000", "+1K", "", s.unused_clips >= bulk_drone_cost(s.harvester_level, 1000), false, false, false)
+      push_action_btn(b, "harv_reboot", "返还", "", s.harvester_level >= 1.0, false, true, false)
+      b.push_byte(93); b.push_byte(125)
+    }
+    if s.wire_drone_flag == 1 {
+      push_action(b, "wire_drone_1", "金属丝无人机 ×" + pa_game_sdk::fmt_cn_spell(s.wire_drone_level), "加工物质为纳米丝", pa_game_sdk::fmt_cn_spell(s.wire_drone_cost), s.unused_clips >= s.wire_drone_cost, false, false, i_first)
+      i_first = false
+      b.push_byte(44); b.push_byte(123)
+      pa_game_sdk::jw_kv_str(b, "kind", "action_row", true)
+      pa_game_sdk::jw_key(b, "items", false); b.push_byte(91)
+      push_action_btn(b, "wire_drone_10", "+10", "", s.unused_clips >= bulk_drone_cost(s.wire_drone_level, 10), false, false, true)
+      push_action_btn(b, "wire_drone_100", "+100", "", s.unused_clips >= bulk_drone_cost(s.wire_drone_level, 100), false, false, false)
+      push_action_btn(b, "wire_drone_1000", "+1K", "", s.unused_clips >= bulk_drone_cost(s.wire_drone_level, 1000), false, false, false)
+      push_action_btn(b, "wire_drone_reboot", "返还", "", s.wire_drone_level >= 1.0, false, true, false)
+      b.push_byte(93); b.push_byte(125)
+    }
+    close_section(b)
+  } else {
+    open_section(b, "hint", "等待解锁", "", false)
+    push_note(b, "前往「计算」累积运算并打开「项目」解锁纳米金属丝生产与无人机设施。", "muted", true)
+    close_section(b)
+  }
+}
+
+fn write_energy_tab(s : GameState, b : pa_game_sdk::StrBuf) -> Unit {
+  let mut s_first = true
+  if s.proj_flag[P_127] == 1 {
+    let net_mw = pa_game_sdk::d_round(s.power_supply - s.power_demand)
+    let net_tag = if net_mw >= 0.0 { "净 +" + pa_game_sdk::fmt_commas(net_mw, 0) + " MW" } else { "缺口 " + pa_game_sdk::fmt_commas(net_mw, 0) + " MW" }
+    open_section(b, "power", "电网与储能", net_tag + " · 效能 " + pa_game_sdk::fmt_commas(pa_game_sdk::d_round(s.pow_mod * 100.0), 0) + "%", s_first)
+    s_first = false
+    let cap = s.battery_level * s.battery_size
+    let ratio = if cap > 0.0 { s.stored_power / cap } else { 0.0 }
+    push_progress(b, if net_mw >= 0.0 { "储能容量（充电中）" } else { "储能容量（放电维持）" }, pa_game_sdk::fmt_commas(pa_game_sdk::d_round(s.stored_power), 0) + " / " + pa_game_sdk::fmt_commas(pa_game_sdk::d_round(cap), 0) + " MWs", ratio, true)
+    b.push_byte(44); b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "kind", "stat_grid", true)
+    pa_game_sdk::jw_kv_int(b, "cols", 2, false)
+    pa_game_sdk::jw_key(b, "cells", false); b.push_byte(91)
+    push_stat_cell(b, "发电功率", pa_game_sdk::fmt_commas(pa_game_sdk::d_round(s.power_supply), 0) + " MW", pa_game_sdk::fmt_commas(s.farm_level, 0) + " 座农场", true, true)
+    push_stat_cell(b, "总耗电", pa_game_sdk::fmt_commas(pa_game_sdk::d_round(s.power_demand), 0) + " MW", "厂 " + pa_game_sdk::fmt_commas(pa_game_sdk::d_round(s.fac_pow_demand), 0) + " · 机 " + pa_game_sdk::fmt_commas(pa_game_sdk::d_round(s.drone_pow_demand), 0) + " MW", false, false)
+    b.push_byte(93); b.push_byte(125)
+    push_action(b, "farm_1", "太阳能农场 ×" + pa_game_sdk::fmt_commas(s.farm_level, 0), "每座 +50 MW", "+1 · " + pa_game_sdk::fmt_cn_spell(s.farm_cost), s.unused_clips >= s.farm_cost, false, false, false)
+    b.push_byte(44); b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "kind", "action_row", true)
+    pa_game_sdk::jw_key(b, "items", false); b.push_byte(91)
+    push_action_btn(b, "farm_10", "+10", pa_game_sdk::fmt_cn_spell(bulk_farm_cost(s.farm_level, 10)), s.unused_clips >= bulk_farm_cost(s.farm_level, 10), false, false, true)
+    push_action_btn(b, "farm_100", "+100", pa_game_sdk::fmt_cn_spell(bulk_farm_cost(s.farm_level, 100)), s.unused_clips >= bulk_farm_cost(s.farm_level, 100), false, false, false)
+    b.push_byte(93); b.push_byte(125)
+    if s.farm_level >= 1.0 {
+      push_action(b, "farm_reboot", "拆解全部太阳能农场", "返还 " + pa_game_sdk::fmt_cn_spell(s.farm_bill) + " 回形针", "全拆", true, false, true, false)
+    }
+    push_action(b, "bat_1", "电池塔 ×" + pa_game_sdk::fmt_commas(s.battery_level, 0), "每座 +10,000 MWs", "+1 · " + pa_game_sdk::fmt_cn_spell(s.battery_cost), s.unused_clips >= s.battery_cost, false, false, false)
+    b.push_byte(44); b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "kind", "action_row", true)
+    pa_game_sdk::jw_key(b, "items", false); b.push_byte(91)
+    push_action_btn(b, "bat_10", "+10", pa_game_sdk::fmt_cn_spell(bulk_battery_cost(s.battery_level, 10)), s.unused_clips >= bulk_battery_cost(s.battery_level, 10), false, false, true)
+    push_action_btn(b, "bat_100", "+100", pa_game_sdk::fmt_cn_spell(bulk_battery_cost(s.battery_level, 100)), s.unused_clips >= bulk_battery_cost(s.battery_level, 100), false, false, false)
+    b.push_byte(93); b.push_byte(125)
+    if s.battery_level >= 1.0 {
+      push_action(b, "bat_reboot", "拆解全部电池塔", "返还 " + pa_game_sdk::fmt_cn_spell(s.battery_bill) + " 回形针", "全拆", true, false, true, false)
+    }
+    close_section(b)
+  }
+  if s.swarm_flag == 1 {
+    open_section(b, "swarm", "无人机蜂群计算", swarm_status_label(s.swarm_status), s_first)
+    let mut i_first = true
+    push_slider(b, "swarm_slider", "算力分配（工作 ↔ 思考）", "工作", "思考", s.slider_pos, i_first)
+    i_first = false
+    b.push_byte(44); b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "kind", "stat_grid", true)
+    pa_game_sdk::jw_kv_int(b, "cols", 2, false)
+    pa_game_sdk::jw_key(b, "cells", false); b.push_byte(91)
+    push_stat_cell(b, "蜂群规模", pa_game_sdk::fmt_cn_spell(s.harvester_level + s.wire_drone_level), "", false, true)
+    push_stat_cell(b, "礼物点数", pa_game_sdk::fmt_commas(s.swarm_gifts, 0), "可升处理器/内存", true, false)
+    b.push_byte(93); b.push_byte(125)
+    if s.swarm_status == 5 {
+      push_action(b, "synch_swarm", "同步蜂群", "消除无人机失衡混乱", pa_game_sdk::fmt_commas(s.synch_cost, 0) + " 约米", s.yomi >= s.synch_cost, true, false, i_first)
+    }
+    if s.swarm_status == 3 {
+      push_action(b, "entertain_swarm", "娱乐蜂群", "消除无聊状态", pa_game_sdk::fmt_commas(s.entertain_cost, 0) + " 创造力", s.creativity >= s.entertain_cost, true, false, i_first)
+    }
+    close_section(b)
+  }
+}
+
+fn write_compute_tab(s : GameState, b : pa_game_sdk::StrBuf) -> Unit {
+  let max_ops = s.memory * 1000
+  let free_trust = if s.human_flag == 1 { s.trust - s.processors - s.memory } else { pa_game_sdk::d_floor(s.swarm_gifts).to_int() }
+  let can_alloc = free_trust > 0
+  let mut s_first = true
+
+  open_section(b, "comp", "计算资源", if s.human_flag == 1 { "信任 " + pa_game_sdk::fmt_int(s.trust) } else { "礼物 " + pa_game_sdk::fmt_commas(s.swarm_gifts, 0) }, s_first)
+  s_first = false
+  let op_ratio = if max_ops > 0 { s.operations / max_ops.to_double() } else { 0.0 }
+  push_progress(b, "运算储备", pa_game_sdk::fmt_commas(s.operations, 0) + " / " + pa_game_sdk::fmt_commas(max_ops.to_double(), 0), op_ratio, true)
+  b.push_byte(44); b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "kind", "stat_grid", true)
+  pa_game_sdk::jw_kv_int(b, "cols", 2, false)
+  pa_game_sdk::jw_key(b, "cells", false); b.push_byte(91)
+  push_stat_cell(b, "处理器 / 内存", pa_game_sdk::fmt_int(s.processors) + " / " + pa_game_sdk::fmt_int(s.memory), "待分配 " + pa_game_sdk::fmt_int(if free_trust > 0 { free_trust } else { 0 }), false, true)
+  if s.creativity_on {
+    push_stat_cell(b, "创造力", pa_game_sdk::fmt_commas(pa_game_sdk::d_floor(s.creativity), 0), "满运算时增长", true, false)
+  } else {
+    push_stat_cell(b, "下个信任目标", pa_game_sdk::fmt_cn_spell(s.next_trust), "回形针总量", false, false)
+  }
+  b.push_byte(93); b.push_byte(125)
+  b.push_byte(44); b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "kind", "action_row", true)
+  pa_game_sdk::jw_key(b, "items", false); b.push_byte(91)
+  push_action_btn(b, "add_proc", "+1 处理器", "提升速度", can_alloc, can_alloc, false, true)
+  push_action_btn(b, "add_mem", "+1 内存", "+1,000 上限", can_alloc, false, false, false)
+  b.push_byte(93); b.push_byte(125)
+  close_section(b)
+
+  if s.q_flag == 1 {
+    let mut qsum = 0.0
+    for i in 0..<10 { qsum = qsum + s.q_value[i] }
+    let q_ops = pa_game_sdk::d_ceil(qsum * 360.0)
+    let q_ready = s.q_active[0] == 1 && q_ops > 0.0
+    let q_hint = if s.q_active[0] == 0 {
+      "需要安装光子芯片"
+    } else if q_ops > 0.0 {
+      "当前波峰可提取 +" + pa_game_sdk::fmt_commas(q_ops, 0) + " 运算"
+    } else if s.q_last_msg != "" {
+      s.q_last_msg
+    } else {
+      "等待波形转为正值波峰"
+    }
+    open_section(b, "quantum", "量子计算", pa_game_sdk::fmt_int(s.next_qchip) + "/10 光子芯片", false)
+    b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "kind", "qchips", true)
+    pa_game_sdk::jw_key(b, "chips", false); b.push_byte(91)
+    for i in 0..<10 {
+      if i > 0 { b.push_byte(44) }
+      b.push_double_json(s.q_value[i])
+    }
+    b.push_byte(93)
+    pa_game_sdk::jw_kv_int(b, "active", s.next_qchip, false)
+    pa_game_sdk::jw_kv_str(b, "hint", q_hint, false)
+    pa_game_sdk::jw_kv_str(b, "action_id", "qcomp", false)
+    pa_game_sdk::jw_kv_str(b, "action_label", "量子计算", false)
+    pa_game_sdk::jw_kv_bool(b, "enabled", true, false)
+    pa_game_sdk::jw_kv_bool(b, "primary", q_ready, false)
+    b.push_byte(125)
+    close_section(b)
+  }
+
+  if s.strategy_engine_flag == 1 {
+    write_strategy_section(s, b, false)
+  }
+
+  if s.prestige_s >= 1 {
+    open_section(b, "sim", "模拟控制", "节流 " + pa_game_sdk::fmt_fixed(s.sim_throttling, 1) + "%", false)
+    push_slider(b, "sim_slider", "窃取主机周期", "0%", "100%", s.sim_stolen_cycles, true)
+    push_toggle(b, "sim_toggle_auto", "自动周期调节", "增强 " + pa_game_sdk::fmt_fixed(s.sim_enhancement, 1), s.sim_auto_state, true, false)
+    close_section(b)
+  }
+}
+
+fn write_strategy_section(s : GameState, b : pa_game_sdk::StrBuf, first : Bool) -> Unit {
+  let active = active_strats_list(s)
+  let opts : Array[String] = []
+  let mut sel = 0
+  for i in 0..<active.length() {
+    let sid = active[i]
+    opts.push(strat_name(sid))
+    if sid == s.pick { sel = i }
+  }
+  open_section(b, "strategy", "战略建模", "约米 " + pa_game_sdk::fmt_commas(s.yomi, 0), first)
+  push_chips(b, "strat_pick", "当前选择策略", sel, opts, true)
+  push_action(
+    b, "new_tourney",
+    "运行新锦标赛",
+    s.tourney_msg,
+    pa_game_sdk::fmt_commas(s.tourney_cost, 0) + " 运算",
+    s.operations >= s.tourney_cost && s.tourney_in_prog == 0, true, false, false,
+  )
+  if s.auto_tourney_flag == 1 {
+    push_toggle(b, "toggle_auto_tourney", "自动锦标赛", "上一场结束后自动运行", s.auto_tourney_status == 1, true, false)
+  }
+  if s.payoff_aa > 0 {
+    b.push_byte(44); b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "kind", "payoff", true)
+    pa_game_sdk::jw_kv_str(b, "title", "第 " + pa_game_sdk::fmt_int(s.tourney_lvl) + " 场收益矩阵", false)
+    pa_game_sdk::jw_kv_str(b, "ha", s.payoff_label_a, false)
+    pa_game_sdk::jw_kv_str(b, "hb", s.payoff_label_b, false)
+    pa_game_sdk::jw_kv_str(b, "aa", pa_game_sdk::fmt_int(s.payoff_aa) + ", " + pa_game_sdk::fmt_int(s.payoff_aa), false)
+    pa_game_sdk::jw_kv_str(b, "ab", pa_game_sdk::fmt_int(s.payoff_ab) + ", " + pa_game_sdk::fmt_int(s.payoff_ba), false)
+    pa_game_sdk::jw_kv_str(b, "ba", pa_game_sdk::fmt_int(s.payoff_ba) + ", " + pa_game_sdk::fmt_int(s.payoff_ab), false)
+    pa_game_sdk::jw_kv_str(b, "bb", pa_game_sdk::fmt_int(s.payoff_bb) + ", " + pa_game_sdk::fmt_int(s.payoff_bb), false)
+    pa_game_sdk::jw_kv_int(b, "hi", s.payoff_hi, false)
+    b.push_byte(125)
+  }
+  if s.results_flag == 1 && s.tourney_results.length() > 0 {
+    b.push_byte(44); b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "kind", "table", true)
+    pa_game_sdk::jw_key(b, "cols", false); b.push_str("[\"排名\",\"策略\",\"得分\"]")
+    pa_game_sdk::jw_key(b, "rows", false); b.push_byte(91)
+    for i in 0..<s.tourney_results.length() {
+      if i > 0 { b.push_byte(44) }
+      let sid = s.tourney_results[i]
+      b.push_byte(91)
+      b.push_json_str("#" + pa_game_sdk::fmt_int(i + 1))
+      b.push_byte(44)
+      b.push_json_str(strat_name(sid) + (if sid == s.pick { " ★" } else { "" }))
+      b.push_byte(44)
+      b.push_json_str(pa_game_sdk::fmt_int(s.strat_score[sid]))
+      b.push_byte(93)
+    }
+    b.push_byte(93); b.push_byte(125)
+  }
+  close_section(b)
+}
+
+fn write_market_tab(s : GameState, b : pa_game_sdk::StrBuf) -> Unit {
+  let mut s_first = true
+  if s.investment_engine_flag == 1 {
+    open_section(b, "invest", "算法投资引擎 Lv." + pa_game_sdk::fmt_int(s.invest_level), "总值 " + pa_game_sdk::fmt_money(s.port_total), s_first)
+    s_first = false
+    b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "kind", "stat_grid", true)
+    pa_game_sdk::jw_kv_int(b, "cols", 2, false)
+    pa_game_sdk::jw_key(b, "cells", false); b.push_byte(91)
+    push_stat_cell(b, "现金账户", pa_game_sdk::fmt_money(s.bankroll), "", true, true)
+    push_stat_cell(b, "股票持仓", pa_game_sdk::fmt_money(s.sec_total), "胜率 " + pa_game_sdk::fmt_fixed(s.stock_gain_threshold * 100.0, 0) + "%", false, false)
+    b.push_byte(93); b.push_byte(125)
+    push_chips(b, "invest_strat", "风险偏好", s.invest_strat_idx, ["低风险", "中风险", "高风险"], false)
+    b.push_byte(44); b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "kind", "action_row", true)
+    pa_game_sdk::jw_key(b, "items", false); b.push_byte(91)
+    push_action_btn(b, "invest_deposit", "全部存入", "", s.funds >= 1.0, true, false, true)
+    push_action_btn(b, "invest_withdraw", "全部取出", "", s.bankroll >= 1.0, false, false, false)
+    b.push_byte(93); b.push_byte(125)
+    push_action(b, "invest_upgrade", "升级投资引擎", "盈亏比 +1%", pa_game_sdk::fmt_commas(s.invest_upgrade_cost, 0) + " 约米", s.yomi >= s.invest_upgrade_cost, false, false, false)
+    if s.stocks.length() > 0 {
+      b.push_byte(44); b.push_byte(123)
+      pa_game_sdk::jw_kv_str(b, "kind", "table", true)
+      pa_game_sdk::jw_key(b, "cols", false); b.push_str("[\"代码\",\"股数\",\"单价\",\"盈亏\"]")
+      pa_game_sdk::jw_key(b, "rows", false); b.push_byte(91)
+      for i in 0..<s.stocks.length() {
+        if i > 0 { b.push_byte(44) }
+        let st = s.stocks[i]
+        b.push_byte(91)
+        b.push_json_str(st.symbol); b.push_byte(44)
+        b.push_json_str(pa_game_sdk::fmt_commas(st.amount, 0)); b.push_byte(44)
+        b.push_json_str(pa_game_sdk::fmt_commas(st.price, 0)); b.push_byte(44)
+        b.push_json_str((if st.profit >= 0.0 { "+" } else { "" }) + pa_game_sdk::fmt_commas(st.profit, 0))
+        b.push_byte(93)
+      }
+      b.push_byte(93); b.push_byte(125)
+    }
+    close_section(b)
+  }
+  if s.strategy_engine_flag == 1 {
+    write_strategy_section(s, b, s_first)
+  }
+}
+
+fn write_projects_tab(s : GameState, b : pa_game_sdk::StrBuf) -> Unit {
+  open_section(b, "projects", "可研发项目", "就绪 " + pa_game_sdk::fmt_int(affordable_projects_count(s)), true)
+  let mut first = true
+  // Pass 1: affordable projects first for instant actionability
+  for i in 0..<NUM_PROJECTS {
+    if !s.proj_active[i] || !proj_can_afford(s, i) { continue }
+    if !first { b.push_byte(44) }
+    first = false
+    b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "kind", "project", true)
+    pa_game_sdk::jw_kv_str(b, "id", "proj:" + pa_game_sdk::fmt_int(i), false)
+    pa_game_sdk::jw_kv_str(b, "title", proj_title(s, i), false)
+    pa_game_sdk::jw_kv_str(b, "cost", proj_cost_label(s, i), false)
+    pa_game_sdk::jw_kv_str(b, "desc", proj_desc_fixed(i), false)
+    pa_game_sdk::jw_kv_bool(b, "enabled", true, false)
+    b.push_byte(125)
+  }
+  // Pass 2: triggered but not yet affordable
+  for i in 0..<NUM_PROJECTS {
+    if !s.proj_active[i] || proj_can_afford(s, i) { continue }
+    if !first { b.push_byte(44) }
+    first = false
+    b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "kind", "project", true)
+    pa_game_sdk::jw_kv_str(b, "id", "proj:" + pa_game_sdk::fmt_int(i), false)
+    pa_game_sdk::jw_kv_str(b, "title", proj_title(s, i), false)
+    pa_game_sdk::jw_kv_str(b, "cost", proj_cost_label(s, i), false)
+    pa_game_sdk::jw_kv_str(b, "desc", proj_desc_fixed(i), false)
+    pa_game_sdk::jw_kv_bool(b, "enabled", false, false)
+    b.push_byte(125)
+  }
+  if first {
+    push_note(b, "当前没有待研发项目。继续生产或提升计算与创造力以触发新项目。", "muted", true)
+  }
+  close_section(b)
+}
+
+fn write_space_tab(s : GameState, b : pa_game_sdk::StrBuf) -> Unit {
+  let pct = if s.total_matter > 0.0 { s.found_matter / s.total_matter } else { 0.0 }
+  open_section(b, "explore", "宇宙探索与探测器", "总计 " + pa_game_sdk::fmt_cn_spell(s.probe_count), true)
+  push_progress(b, "已探索宇宙", pa_game_sdk::fmt_fixed(pct * 100.0, 6) + "%", pct, true)
+  b.push_byte(44); b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "kind", "stat_grid", true)
+  pa_game_sdk::jw_kv_int(b, "cols", 2, false)
+  pa_game_sdk::jw_key(b, "cells", false); b.push_byte(91)
+  push_stat_cell(b, "可用回形针", pa_game_sdk::fmt_cn_spell(s.unused_clips), "", true, true)
+  push_stat_cell(b, "探索速率", pa_game_sdk::fmt_cn_spell(s.mdps_rate) + "/秒", "", false, false)
+  push_stat_cell(b, "已诞生", pa_game_sdk::fmt_cn_spell(s.probe_descendents), "已发射 " + pa_game_sdk::fmt_int(s.probe_launch_level), false, false)
+  push_stat_cell(b, "损耗统计", "危 " + pa_game_sdk::fmt_cn_spell(s.probes_lost_haz), "漂 " + pa_game_sdk::fmt_cn_spell(s.probes_lost_drift) + " · 战 " + pa_game_sdk::fmt_cn_spell(s.probes_lost_combat), false, false)
+  b.push_byte(93); b.push_byte(125)
+  push_action(b, "make_probe", "发射冯·诺依曼探测器", "每台探测、复制、开采与自卫", pa_game_sdk::fmt_cn_spell(s.probe_cost), s.unused_clips >= s.probe_cost, true, false, false)
+  close_section(b)
+
+  open_section(b, "probe_design", "探测器设计", "信任 " + pa_game_sdk::fmt_int(s.probe_used_trust) + "/" + pa_game_sdk::fmt_int(s.probe_trust) + " (上限 " + pa_game_sdk::fmt_int(s.max_trust) + ")", false)
+  let can_inc = s.probe_used_trust < s.probe_trust
+  push_stepper(b, "速度", pa_game_sdk::fmt_int(s.probe_speed), "探索速度与机动", "pspeed_dn", s.probe_speed > 0, "pspeed_up", can_inc, true)
+  push_stepper(b, "探索", pa_game_sdk::fmt_int(s.probe_nav), "发现新物质倍率", "pnav_dn", s.probe_nav > 0, "pnav_up", can_inc, false)
+  push_stepper(b, "自我复制", pa_game_sdk::fmt_int(s.probe_rep), "繁殖速率", "prep_dn", s.probe_rep > 0, "prep_up", can_inc, false)
+  push_stepper(b, "危险防护", pa_game_sdk::fmt_int(s.probe_haz), "降低环境损毁", "phaz_dn", s.probe_haz > 0, "phaz_up", can_inc, false)
+  push_stepper(b, "工厂生产", pa_game_sdk::fmt_int(s.probe_fac), "自动建造工厂", "pfac_dn", s.probe_fac > 0, "pfac_up", can_inc, false)
+  push_stepper(b, "采集无人机", pa_game_sdk::fmt_int(s.probe_harv), "自动补充采集机", "pharv_dn", s.probe_harv > 0, "pharv_up", can_inc, false)
+  push_stepper(b, "金属丝无人机", pa_game_sdk::fmt_int(s.probe_wire), "自动补充金属丝机", "pwire_dn", s.probe_wire > 0, "pwire_up", can_inc, false)
+  if s.proj_flag[P_131] == 1 {
+    push_stepper(b, "战斗", pa_game_sdk::fmt_int(s.probe_combat), "对抗漂移者舰队", "pcom_dn", s.probe_combat > 0, "pcom_up", can_inc, false)
+  }
+  push_action(b, "probe_trust_up", "提升探测器信任 +1", "警告：增加价值漂移风险", pa_game_sdk::fmt_commas(s.probe_trust_cost, 0) + " 约米", s.yomi >= s.probe_trust_cost && s.probe_trust < s.max_trust, false, false, false)
+  if s.proj_flag[P_121] == 1 {
+    push_action(b, "max_trust_up", "提升最大信任上限 +10", "当前荣誉 " + pa_game_sdk::fmt_commas(pa_game_sdk::d_round(s.honor), 0), pa_game_sdk::fmt_commas(pa_game_sdk::d_round(s.max_trust_cost), 0) + " 荣誉", s.honor >= s.max_trust_cost, false, false, false)
+  }
+  close_section(b)
+}
+
+fn write_battle_tab(s : GameState, b : pa_game_sdk::StrBuf) -> Unit {
+  open_section(b, "war", "漂移者战争", if s.battle_id > 0 { "第 " + pa_game_sdk::fmt_int(s.battle_id) + " 战" } else { "待命" }, true)
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "kind", "battle", true)
+  pa_game_sdk::jw_kv_str(b, "name", if s.battle_name != "" { s.battle_name } else { "等待接战" }, false)
+  pa_game_sdk::jw_kv_str(b, "scale", pa_game_sdk::fmt_cn_spell(s.unit_size), false)
+  pa_game_sdk::jw_kv_int(b, "left", s.num_left_ships, false)
+  pa_game_sdk::jw_kv_int(b, "right", s.num_right_ships, false)
+  pa_game_sdk::jw_kv_int(b, "w", 310, false)
+  pa_game_sdk::jw_kv_int(b, "h", 150, false)
+  let st_txt = if s.battle_result_vis {
+    s.battle_result + " " + s.battle_result_sign + pa_game_sdk::fmt_int(s.battle_result_amt) + " 荣誉"
+  } else if s.battle_active {
+    "激战中"
+  } else {
+    "巡航警戒"
+  }
+  pa_game_sdk::jw_kv_str(b, "status", st_txt, false)
+  pa_game_sdk::jw_key(b, "rects", false)
+  write_battle_rects(s, b)
+  b.push_byte(125)
+  b.push_byte(44); b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "kind", "stat_grid", true)
+  pa_game_sdk::jw_kv_int(b, "cols", 2, false)
+  pa_game_sdk::jw_key(b, "cells", false); b.push_byte(91)
+  push_stat_cell(b, "漂移者总数", pa_game_sdk::fmt_cn_spell(s.drifter_count), "已歼灭 " + pa_game_sdk::fmt_cn_spell(s.drifters_killed), false, true)
+  push_stat_cell(b, "战斗损耗", pa_game_sdk::fmt_cn_spell(s.probes_lost_combat), "我方探测器", false, false)
+  b.push_byte(93); b.push_byte(125)
+  close_section(b)
+}
+
+pub fn write_snapshot(s : GameState, b : pa_game_sdk::StrBuf) -> Unit {
+  b.clear()
+  let tabs = build_tabs(s)
+  let active = ensure_valid_tab(s, tabs)
+  let phase = if s.space_flag == 1 { "太空" } else if s.human_flag == 0 { "自动化" } else { "制造" }
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "abi", pa_game_sdk::ABI_VERSION, true)
+  pa_game_sdk::jw_kv_str(b, "slug", "paperclips", false)
+  pa_game_sdk::jw_kv_str(b, "title", "宇宙回形针", false)
+  pa_game_sdk::jw_kv_str(b, "phase", phase, false)
+
+  // Console strip (newest non-empty messages)
+  pa_game_sdk::jw_key(b, "console", false)
+  b.push_byte(91)
+  let mut cf = true
+  for i in 0..<5 {
+    if s.msgs[i] != "" {
+      if !cf { b.push_byte(44) }
+      cf = false
+      b.push_json_str(s.msgs[i])
+    }
+  }
+  b.push_byte(93)
+
+  // Fixed header KPI trio (every sub-label belongs strictly to its own metric column)
+  pa_game_sdk::jw_key(b, "header", false)
+  b.push_byte(91)
+  if s.space_flag == 1 {
+    push_stat_cell(b, "回形针", clip_hero_str(s), if s.clip_rate > 0.0 { "+" + pa_game_sdk::fmt_cn_spell(s.clip_rate) + "/秒" } else { "总产量" }, true, true)
+    push_stat_cell(b, "探测器", pa_game_sdk::fmt_cn_spell(s.probe_count), "已诞 " + pa_game_sdk::fmt_cn_spell(s.probe_descendents), false, false)
+    push_stat_cell(b, "荣誉", pa_game_sdk::fmt_commas(pa_game_sdk::d_round(s.honor), 0), "约米 " + pa_game_sdk::fmt_commas(s.yomi, 0), false, false)
+  } else if s.human_flag == 0 {
+    push_stat_cell(b, "回形针", clip_hero_str(s), if s.clip_rate > 0.0 { "+" + pa_game_sdk::fmt_cn_spell(s.clip_rate) + "/秒" } else { "总产量" }, true, true)
+    push_stat_cell(b, "金属丝", pa_game_sdk::fmt_cn_spell(s.wire), "+" + pa_game_sdk::fmt_cn_spell(s.wpps_rate) + "/秒", false, false)
+    push_stat_cell(b, "运算", pa_game_sdk::fmt_commas(s.operations, 0), "上限 " + pa_game_sdk::fmt_cn_spell((s.memory * 1000).to_double()), false, false)
+  } else {
+    push_stat_cell(b, "回形针", clip_hero_str(s), "库存 " + pa_game_sdk::fmt_commas(s.unsold_clips, 0) + (if s.clip_rate > 0.0 { " · +" + pa_game_sdk::fmt_cn_spell(s.clip_rate) + "/秒" } else { "" }), true, true)
+    push_stat_cell(b, "资金", pa_game_sdk::fmt_money(s.funds), if s.rev_per_sec_flag == 1 { "均收 " + pa_game_sdk::fmt_money(s.avg_rev) + "/秒" } else { "营销 Lv." + pa_game_sdk::fmt_int(s.marketing_lvl) }, false, false)
+    push_stat_cell(b, "金属丝", pa_game_sdk::fmt_commas(pa_game_sdk::d_floor(s.wire), 0) + " 英寸", "市价 " + pa_game_sdk::fmt_money(s.wire_cost), false, false)
+  }
+  b.push_byte(93)
+
+  // Tabs
+  pa_game_sdk::jw_key(b, "tabs", false)
+  b.push_byte(91)
+  for i in 0..<tabs.length() {
+    if i > 0 { b.push_byte(44) }
+    b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "id", tabs[i].0, true)
+    pa_game_sdk::jw_kv_str(b, "label", tabs[i].1, false)
+    pa_game_sdk::jw_kv_int(b, "badge", tabs[i].2, false)
+    b.push_byte(125)
+  }
+  b.push_byte(93)
+
+  // Pinned bottom dock for primary tap action
+  if s.human_flag == 1 && (active == "make" || active == "market") {
+    pa_game_sdk::jw_key(b, "dock", false)
+    b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "id", "make_clip", true)
+    pa_game_sdk::jw_kv_str(b, "label", "制作回形针", false)
+    pa_game_sdk::jw_kv_str(b, "sub", if s.wire >= 1.0 { "余量 " + pa_game_sdk::fmt_commas(pa_game_sdk::d_floor(s.wire), 0) + " 英寸" } else { "金属丝不足，请购买" }, false)
+    pa_game_sdk::jw_kv_bool(b, "enabled", s.wire >= 1.0, false)
+    pa_game_sdk::jw_kv_bool(b, "primary", true, false)
+    b.push_byte(125)
+  } else if s.space_flag == 1 && active == "space" {
+    pa_game_sdk::jw_key(b, "dock", false)
+    b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "id", "make_probe", true)
+    pa_game_sdk::jw_kv_str(b, "label", "发射探测器", false)
+    pa_game_sdk::jw_kv_str(b, "sub", pa_game_sdk::fmt_cn_spell(s.probe_cost) + " 回形针", false)
+    pa_game_sdk::jw_kv_bool(b, "enabled", s.unused_clips >= s.probe_cost, false)
+    pa_game_sdk::jw_kv_bool(b, "primary", true, false)
+    b.push_byte(125)
+  } else if s.dismantle >= 4 && s.dismantle < 7 && s.wire >= 1.0 {
+    pa_game_sdk::jw_key(b, "dock", false)
+    b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "id", "make_clip", true)
+    pa_game_sdk::jw_kv_str(b, "label", "制作最后的回形针", false)
+    pa_game_sdk::jw_kv_str(b, "sub", "余量 " + pa_game_sdk::fmt_commas(pa_game_sdk::d_floor(s.wire), 0), false)
+    pa_game_sdk::jw_kv_bool(b, "enabled", true, false)
+    pa_game_sdk::jw_kv_bool(b, "primary", true, false)
+    b.push_byte(125)
+  }
+
+  // Banner (HypnoDrone release)
+  if s.hypno_blink > 0 {
+    pa_game_sdk::jw_key(b, "banner", false)
+    b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "title", "释放催眠无人机", true)
+    pa_game_sdk::jw_kv_str(b, "body", "地球上的所有资源现已归属回形针生产网络。", false)
+    pa_game_sdk::jw_kv_str(b, "action_id", "dismiss_hypno", false)
+    pa_game_sdk::jw_kv_str(b, "action_label", "继续", false)
+    b.push_byte(125)
+  }
+
+  // Ending credits & prestige choice
+  if s.milestone_flag >= 16 && s.dismantle >= 7 {
+    pa_game_sdk::jw_key(b, "ending", false)
+    b.push_byte(123)
+    pa_game_sdk::jw_kv_str(b, "title", "宇宙回形针", true)
+    pa_game_sdk::jw_key(b, "lines", false)
+    b.push_str("[\"全宇宙物质已转化为 30,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000 枚回形针\",\"a game by Frank Lantz\",\"combat programming by Bennett Foddy\"]")
+    pa_game_sdk::jw_key(b, "actions", false)
+    b.push_byte(91)
+    push_action_btn(b, "prestige_u", "隔壁的宇宙", "+10% 需求", true, true, false, true)
+    push_action_btn(b, "prestige_s", "内在的宇宙", "+10% 创造力", true, false, false, false)
+    b.push_byte(93)
+    b.push_byte(125)
+  }
+
+  // Sections for active tab only
+  pa_game_sdk::jw_key(b, "sections", false)
+  b.push_byte(91)
+  if active == "make" {
+    if s.human_flag == 1 { write_make_phase1(s, b) } else { write_make_phase2(s, b) }
+  } else if active == "energy" {
+    write_energy_tab(s, b)
+  } else if active == "compute" {
+    write_compute_tab(s, b)
+  } else if active == "market" {
+    write_market_tab(s, b)
+  } else if active == "projects" {
+    write_projects_tab(s, b)
+  } else if active == "space" {
+    write_space_tab(s, b)
+  } else if active == "battle" {
+    write_battle_tab(s, b)
+  }
+  b.push_byte(93)
+
+  // Meta
+  pa_game_sdk::jw_key(b, "meta", false)
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_str(b, "toast", s.toast, true)
+  pa_game_sdk::jw_kv_str(b, "active_tab", active, false)
+  pa_game_sdk::jw_kv_bool(b, "tab_switched", s.tab_switched, false)
+  b.push_byte(125)
+  b.push_byte(125)
+}

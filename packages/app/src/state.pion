@@ -39,6 +39,7 @@ pub struct AppModel {
   pub games : signals::Signal[Array[gp_core::GameEntry]]
   pub state : signals::Signal[gp_core::PlatformState]
   pub installed_slugs : signals::Signal[Map[String, Bool]]
+  pub wasm_slugs : signals::Signal[Map[String, Bool]]
   pub thumbs_dir : signals::Signal[String]
   pub win_w : signals::Signal[Double]
   pub win_h : signals::Signal[Double]
@@ -81,6 +82,14 @@ pub struct AppModel {
   // Seamless loading & active gameplay
   pub loading_slug : signals::Signal[String]
   pub playing_slug : signals::Signal[String]
+  pub playing_is_wasm : signals::Signal[Bool]
+  pub wasm_snap : signals::Signal[PaSnapshot]
+  pub wasm_snap_rev : signals::Signal[Int]
+  pub wasm_err : signals::Signal[String]
+  pub mut wasm_tick_inflight : Bool
+  pub mut wasm_last_tick_ms : Double
+  pub mut wasm_battle_active : Bool
+  pub mut wasm_stage_view : Option[view::View]
   pub toast_msg : signals::Signal[String]
 
   // Active NativeView & session tracking (render-thread only)
@@ -104,6 +113,7 @@ pub fn AppModel::new() -> AppModel {
     games: signals::signal_by([], same=fn(_a, _b) { false }),
     state: signals::signal_by(gp_core::PlatformState::empty(), same=fn(_a, _b) { false }),
     installed_slugs: signals::signal_by(Map::new(), same=fn(_a, _b) { false }),
+    wasm_slugs: signals::signal_by(Map::new(), same=fn(_a, _b) { false }),
     thumbs_dir: signals::signal(""),
     win_w: signals::signal(393.0),
     win_h: signals::signal(852.0),
@@ -134,6 +144,14 @@ pub fn AppModel::new() -> AppModel {
     boot_sent: false,
     loading_slug: signals::signal(""),
     playing_slug: signals::signal(""),
+    playing_is_wasm: signals::signal(false),
+    wasm_snap: signals::signal_by(PaSnapshot::empty(), same=fn(_a, _b) { false }),
+    wasm_snap_rev: signals::signal(0),
+    wasm_err: signals::signal(""),
+    wasm_tick_inflight: false,
+    wasm_last_tick_ms: 0.0,
+    wasm_battle_active: false,
+    wasm_stage_view: None,
     toast_msg: signals::signal(""),
     active_nv: None,
     loading_stage_view: None,
@@ -159,7 +177,17 @@ pub fn AppModel::show_toast(self : AppModel, msg : String) -> Unit {
   self.show_toast_kind(mobile_ui::ToastKind::Note, msg)
 }
 
+pub fn AppModel::is_wasm_ready(self : AppModel, slug : String) -> Bool {
+  match self.wasm_slugs.get().get(slug) {
+    Some(v) => v
+    None => false
+  }
+}
+
 pub fn AppModel::is_installed(self : AppModel, slug : String) -> Bool {
+  if self.is_wasm_ready(slug) {
+    return true
+  }
   match self.installed_slugs.get().get(slug) {
     Some(v) => v
     None => false

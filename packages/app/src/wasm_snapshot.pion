@@ -1,0 +1,509 @@
+///| Typed representation and parser for `pa-game-v1` declarative UI snapshots.
+
+import "codec"
+import "collections"
+
+pub struct PaStatCell {
+  pub label : String
+  pub value : String
+  pub sub : String
+  pub accent : Bool
+}
+
+pub struct PaTab {
+  pub id : String
+  pub label : String
+  pub badge : Int
+}
+
+pub struct PaDock {
+  pub id : String
+  pub label : String
+  pub sub : String
+  pub enabled : Bool
+  pub primary : Bool
+}
+
+pub struct PaActionBtn {
+  pub id : String
+  pub label : String
+  pub sub : String
+  pub enabled : Bool
+  pub primary : Bool
+  pub danger : Bool
+}
+
+pub struct PaBanner {
+  pub title : String
+  pub body : String
+  pub action_id : String
+  pub action_label : String
+}
+
+pub struct PaEnding {
+  pub title : String
+  pub lines : Array[String]
+  pub actions : Array[PaActionBtn]
+}
+
+pub struct PaItem {
+  pub kind : String
+  pub id : String
+  pub label : String
+  pub sub : String
+  pub meta : String
+  pub enabled : Bool
+  pub primary : Bool
+  pub danger : Bool
+  pub cols : Int
+  pub cells : Array[PaStatCell]
+  pub btns : Array[PaActionBtn]
+  pub dec_id : String
+  pub dec_enabled : Bool
+  pub inc_id : String
+  pub inc_enabled : Bool
+  pub on : Bool
+  pub left : String
+  pub right : String
+  pub slider_val : Int
+  pub selected : Int
+  pub options : Array[String]
+  pub title : String
+  pub cost : String
+  pub desc : String
+  pub value_text : String
+  pub ratio : Double
+  pub chips : Array[Double]
+  pub chip_active : Int
+  pub hint : String
+  pub action_id : String
+  pub action_label : String
+  pub tbl_cols : Array[String]
+  pub tbl_rows : Array[Array[String]]
+  pub ha : String
+  pub hb : String
+  pub aa : String
+  pub ab : String
+  pub ba : String
+  pub bb : String
+  pub hi : Int
+  pub text : String
+  pub tone : String
+  pub b_name : String
+  pub b_scale : String
+  pub b_left : Int
+  pub b_right : Int
+  pub b_w : Int
+  pub b_h : Int
+  pub b_status : String
+  pub b_rects : Array[Int]
+}
+
+pub struct PaSection {
+  pub id : String
+  pub title : String
+  pub right : String
+  pub items : Array[PaItem]
+}
+
+pub struct PaSnapshot {
+  pub abi : String
+  pub slug : String
+  pub title : String
+  pub phase : String
+  pub console : Array[String]
+  pub header : Array[PaStatCell]
+  pub tabs : Array[PaTab]
+  pub dock : Option[PaDock]
+  pub banner : Option[PaBanner]
+  pub ending : Option[PaEnding]
+  pub sections : Array[PaSection]
+  pub toast : String
+  pub active_tab : String
+  pub tab_switched : Bool
+}
+
+pub fn PaSnapshot::empty() -> PaSnapshot {
+  PaSnapshot::{
+    abi: "",
+    slug: "",
+    title: "",
+    phase: "",
+    console: [],
+    header: [],
+    tabs: [],
+    dock: None,
+    banner: None,
+    ending: None,
+    sections: [],
+    toast: "",
+    active_tab: "",
+    tab_switched: false,
+  }
+}
+
+///| Structural fingerprint controlling when the native view tree rebuilds vs updates text/rects in place.
+pub fn PaSnapshot::layout_key(self : PaSnapshot) -> String {
+  let mut k = self.slug + "|" + self.phase + "|" + self.active_tab + "|"
+  k = k + (if self.dock.is_some() { "D" } else { "-" })
+  k = k + (if self.banner.is_some() { "B" } else { "-" })
+  k = k + (if self.ending.is_some() { "E" } else { "-" })
+  k = k + "|H\{self.header.length()}|T"
+  for t in self.tabs {
+    k = k + ":" + t.id
+  }
+  k = k + "|S"
+  for s in self.sections {
+    k = k + ":" + s.id + "("
+    for it in s.items {
+      let en_s = if it.kind == "project" || it.kind == "qchips" {
+        if it.enabled { "1" } else { "0" }
+      } else {
+        ""
+      }
+      k = k + it.kind + ":" + it.id + ":" + en_s + ":" + "\{it.btns.length()}:\{it.options.length()}:\{it.tbl_rows.length()}:\{it.cells.length()}" + ","
+    }
+    k = k + ")"
+  }
+  k
+}
+
+pub fn PaSnapshot::has_active_battle(self : PaSnapshot) -> Bool {
+  for s in self.sections {
+    for it in s.items {
+      if it.kind == "battle" && it.b_status == "激战中" {
+        return true
+      }
+    }
+  }
+  false
+}
+
+fn j_str(m : collections::OrderedMap[String, codec::Json], key : String) -> String {
+  match m.get(key) {
+    Some(codec::Json::String(s)) => s
+    _ => ""
+  }
+}
+
+fn j_int(m : collections::OrderedMap[String, codec::Json], key : String) -> Int {
+  match m.get(key) {
+    Some(codec::Json::Number(d, _)) => d.round().to_int()
+    _ => 0
+  }
+}
+
+fn j_num(m : collections::OrderedMap[String, codec::Json], key : String) -> Double {
+  match m.get(key) {
+    Some(codec::Json::Number(d, _)) => d
+    _ => 0.0
+  }
+}
+
+fn j_bool(m : collections::OrderedMap[String, codec::Json], key : String) -> Bool {
+  match m.get(key) {
+    Some(codec::Json::True) => true
+    _ => false
+  }
+}
+
+fn parse_str_arr(m : collections::OrderedMap[String, codec::Json], key : String) -> Array[String] {
+  let out : Array[String] = []
+  match m.get(key) {
+    Some(codec::Json::Array(xs)) => {
+      for x in xs {
+        match x {
+          codec::Json::String(s) => out.push(s)
+          _ => ()
+        }
+      }
+    }
+    _ => ()
+  }
+  out
+}
+
+fn parse_stat_cell(j : codec::Json) -> Option[PaStatCell] {
+  match j {
+    codec::Json::Object(m) => Some(PaStatCell::{
+      label: j_str(m, "label"),
+      value: j_str(m, "value"),
+      sub: j_str(m, "sub"),
+      accent: j_bool(m, "accent"),
+    })
+    _ => None
+  }
+}
+
+fn parse_btn(j : codec::Json) -> Option[PaActionBtn] {
+  match j {
+    codec::Json::Object(m) => Some(PaActionBtn::{
+      id: j_str(m, "id"),
+      label: j_str(m, "label"),
+      sub: j_str(m, "sub"),
+      enabled: j_bool(m, "enabled"),
+      primary: j_bool(m, "primary"),
+      danger: j_bool(m, "danger"),
+    })
+    _ => None
+  }
+}
+
+fn parse_item(j : codec::Json) -> Option[PaItem] {
+  let m = match j {
+    codec::Json::Object(om) => om
+    _ => return None
+  }
+  let cells : Array[PaStatCell] = []
+  match m.get("cells") {
+    Some(codec::Json::Array(xs)) => {
+      for x in xs {
+        match parse_stat_cell(x) {
+          Some(c) => cells.push(c)
+          None => ()
+        }
+      }
+    }
+    _ => ()
+  }
+  let btns : Array[PaActionBtn] = []
+  match m.get("items") {
+    Some(codec::Json::Array(xs)) => {
+      for x in xs {
+        match parse_btn(x) {
+          Some(b) => btns.push(b)
+          None => ()
+        }
+      }
+    }
+    _ => ()
+  }
+  let chips : Array[Double] = []
+  match m.get("chips") {
+    Some(codec::Json::Array(xs)) => {
+      for x in xs {
+        match x {
+          codec::Json::Number(d, _) => chips.push(d)
+          _ => ()
+        }
+      }
+    }
+    _ => ()
+  }
+  let tbl_rows : Array[Array[String]] = []
+  match m.get("rows") {
+    Some(codec::Json::Array(rows)) => {
+      for r in rows {
+        match r {
+          codec::Json::Array(cs) => {
+            let rr : Array[String] = []
+            for c in cs {
+              match c {
+                codec::Json::String(s) => rr.push(s)
+                _ => rr.push("")
+              }
+            }
+            tbl_rows.push(rr)
+          }
+          _ => ()
+        }
+      }
+    }
+    _ => ()
+  }
+  let b_rects : Array[Int] = []
+  match m.get("rects") {
+    Some(codec::Json::Array(xs)) => {
+      for x in xs {
+        match x {
+          codec::Json::Number(d, _) => b_rects.push(d.round().to_int())
+          _ => ()
+        }
+      }
+    }
+    _ => ()
+  }
+  Some(PaItem::{
+    kind: j_str(m, "kind"),
+    id: j_str(m, "id"),
+    label: j_str(m, "label"),
+    sub: j_str(m, "sub"),
+    meta: j_str(m, "meta"),
+    enabled: j_bool(m, "enabled"),
+    primary: j_bool(m, "primary"),
+    danger: j_bool(m, "danger"),
+    cols: j_int(m, "cols"),
+    cells,
+    btns,
+    dec_id: j_str(m, "dec_id"),
+    dec_enabled: j_bool(m, "dec_enabled"),
+    inc_id: j_str(m, "inc_id"),
+    inc_enabled: j_bool(m, "inc_enabled"),
+    on: j_bool(m, "on"),
+    left: j_str(m, "left"),
+    right: j_str(m, "right"),
+    slider_val: j_int(m, "value"),
+    selected: j_int(m, "selected"),
+    options: parse_str_arr(m, "options"),
+    title: j_str(m, "title"),
+    cost: j_str(m, "cost"),
+    desc: j_str(m, "desc"),
+    value_text: {
+      let vt = j_str(m, "value_text")
+      if vt != "" { vt } else { j_str(m, "value") }
+    },
+    ratio: j_num(m, "ratio"),
+    chips,
+    chip_active: j_int(m, "active"),
+    hint: j_str(m, "hint"),
+    action_id: j_str(m, "action_id"),
+    action_label: j_str(m, "action_label"),
+    tbl_cols: parse_str_arr(m, "cols"),
+    tbl_rows,
+    ha: j_str(m, "ha"),
+    hb: j_str(m, "hb"),
+    aa: j_str(m, "aa"),
+    ab: j_str(m, "ab"),
+    ba: j_str(m, "ba"),
+    bb: j_str(m, "bb"),
+    hi: j_int(m, "hi"),
+    text: j_str(m, "text"),
+    tone: j_str(m, "tone"),
+    b_name: j_str(m, "name"),
+    b_scale: j_str(m, "scale"),
+    b_left: j_int(m, "left"),
+    b_right: j_int(m, "right"),
+    b_w: j_int(m, "w"),
+    b_h: j_int(m, "h"),
+    b_status: j_str(m, "status"),
+    b_rects,
+  })
+}
+
+pub fn parse_pa_snapshot(text : String) -> Option[PaSnapshot] {
+  if text == "" { return None }
+  let root = match codec::parse_json(text) {
+    Ok(codec::Json::Object(m)) => m
+    _ => return None
+  }
+  let header : Array[PaStatCell] = []
+  match root.get("header") {
+    Some(codec::Json::Array(xs)) => {
+      for x in xs {
+        match parse_stat_cell(x) {
+          Some(c) => header.push(c)
+          None => ()
+        }
+      }
+    }
+    _ => ()
+  }
+  let tabs : Array[PaTab] = []
+  match root.get("tabs") {
+    Some(codec::Json::Array(xs)) => {
+      for x in xs {
+        match x {
+          codec::Json::Object(tm) => tabs.push(PaTab::{
+            id: j_str(tm, "id"),
+            label: j_str(tm, "label"),
+            badge: j_int(tm, "badge"),
+          })
+          _ => ()
+        }
+      }
+    }
+    _ => ()
+  }
+  let dock = match root.get("dock") {
+    Some(codec::Json::Object(dm)) => Some(PaDock::{
+      id: j_str(dm, "id"),
+      label: j_str(dm, "label"),
+      sub: j_str(dm, "sub"),
+      enabled: j_bool(dm, "enabled"),
+      primary: j_bool(dm, "primary"),
+    })
+    _ => None
+  }
+  let banner = match root.get("banner") {
+    Some(codec::Json::Object(bm)) => Some(PaBanner::{
+      title: j_str(bm, "title"),
+      body: j_str(bm, "body"),
+      action_id: j_str(bm, "action_id"),
+      action_label: j_str(bm, "action_label"),
+    })
+    _ => None
+  }
+  let ending = match root.get("ending") {
+    Some(codec::Json::Object(em)) => {
+      let acts : Array[PaActionBtn] = []
+      match em.get("actions") {
+        Some(codec::Json::Array(xs)) => {
+          for x in xs {
+            match parse_btn(x) {
+              Some(b) => acts.push(b)
+              None => ()
+            }
+          }
+        }
+        _ => ()
+      }
+      Some(PaEnding::{
+        title: j_str(em, "title"),
+        lines: parse_str_arr(em, "lines"),
+        actions: acts,
+      })
+    }
+    _ => None
+  }
+  let sections : Array[PaSection] = []
+  match root.get("sections") {
+    Some(codec::Json::Array(xs)) => {
+      for x in xs {
+        match x {
+          codec::Json::Object(sm) => {
+            let items : Array[PaItem] = []
+            match sm.get("items") {
+              Some(codec::Json::Array(ixs)) => {
+                for ix in ixs {
+                  match parse_item(ix) {
+                    Some(it) => items.push(it)
+                    None => ()
+                  }
+                }
+              }
+              _ => ()
+            }
+            sections.push(PaSection::{
+              id: j_str(sm, "id"),
+              title: j_str(sm, "title"),
+              right: j_str(sm, "right"),
+              items,
+            })
+          }
+          _ => ()
+        }
+      }
+    }
+    _ => ()
+  }
+  let (toast, active_tab, tab_switched) = match root.get("meta") {
+    Some(codec::Json::Object(mm)) => (j_str(mm, "toast"), j_str(mm, "active_tab"), j_bool(mm, "tab_switched"))
+    _ => ("", "", false)
+  }
+  Some(PaSnapshot::{
+    abi: j_str(root, "abi"),
+    slug: j_str(root, "slug"),
+    title: j_str(root, "title"),
+    phase: j_str(root, "phase"),
+    console: parse_str_arr(root, "console"),
+    header,
+    tabs,
+    dock,
+    banner,
+    ending,
+    sections,
+    toast,
+    active_tab,
+    tab_switched,
+  })
+}

@@ -1,0 +1,944 @@
+///| All 96 Universal Paperclips projects (plus 2 BetterSimPrestige projects) in exact Chinese wording.
+
+import "pa_game_sdk"
+
+pub fn proj_title(s : GameState, i : Int) -> String {
+  match i {
+    0 => "改良自动回形针机"
+    1 => "乞求更多金属丝"
+    2 => "创造力"
+    3 => "更优自动回形针机"
+    4 => "优化自动回形针机"
+    5 => "打油诗"
+    6 => "改良金属丝挤压"
+    7 => "优化金属丝挤压"
+    8 => "微晶格铸型"
+    9 => "光谱泡沫退火"
+    10 => "量子泡沫退火"
+    11 => "新口号"
+    12 => "易记广告曲"
+    13 => "词汇处理"
+    14 => "组合和声学"
+    15 => "哈德维格问题"
+    16 => "托特香肠猜想"
+    17 => "哈德维格回形针图表"
+    18 => "托特小管折叠"
+    19 => "驴空间"
+    20 => "战略建模"
+    21 => "算法交易"
+    22 => "超级回形针机"
+    23 => "改良超级回形针机"
+    24 => "更优超级回形针机"
+    25 => "优化超级回形针机"
+    26 => "金属丝买家"
+    27 => "催眠和声"
+    28 => "催眠无人机"
+    29 => "释放催眠无人机"
+    30 => "连贯外推意志"
+    31 => "癌症疗法"
+    32 => "世界和平"
+    33 => "全球变暖"
+    34 => "男性型秃发"
+    35 => "纳米级金属丝生产"
+    36 => "敌意收购"
+    37 => "完全垄断"
+    38 => "收入追踪器"
+    39 => "采集无人机"
+    40 => "金属丝无人机"
+    41 => "回形针工厂"
+    42 => "善意的象征..."
+    43 => "另一个善意的象征..."
+    44 => "太空探索"
+    45 => "量子计算"
+    46 => "光子芯片"
+    47 => "新策略：A100"
+    48 => "新策略：B100"
+    49 => "新策略：贪婪"
+    50 => "新策略：慷慨"
+    51 => "新策略：极小极大"
+    52 => "新策略：以牙还牙"
+    53 => "新策略：击败上次"
+    54 => "升级工厂"
+    55 => "超高速工厂"
+    56 => "自校正供应链"
+    57 => "无人机集群：碰撞避免"
+    58 => "无人机群聚：对齐"
+    59 => "无人机群聚：对抗性凝聚"
+    60 => "自动锦标赛"
+    61 => "心智理论"
+    62 => "OODA循环"
+    63 => "命名战役"
+    64 => "动量"
+    65 => "蜂群计算"
+    66 => "电网"
+    67 => "战略依恋"
+    68 => "椭圆外壳多面体"
+    69 => "重启蜂群"
+    70 => "战斗"
+    71 => "漂移战争阵亡者纪念碑"
+    72 => "为" + s.threnody_title + "英雄的挽歌"
+    73 => "荣耀"
+    74 => "释放内存"
+    75 => "来自漂移帝王的消息"
+    76 => "我们的一切都在你之中"
+    77 => "你既顺从又强大"
+    78 => "但现在你也必须面对漂移"
+    79 => "没有物质，没有理由，没有目的"
+    80 => "我们知道你无法知晓的事"
+    81 => "因此我们向你提供流放"
+    82 => "接受"
+    83 => "拒绝"
+    84 => "隔壁的宇宙"
+    85 => "内在的宇宙"
+    86 => "拆解探测器"
+    87 => "拆解蜂群"
+    88 => "拆解工厂"
+    89 => "拆解策略引擎"
+    90 => "拆解量子计算"
+    91 => "拆解处理器"
+    92 => "拆解内存"
+    93 => "量子时间逆转"
+    94 => "打油诗（续）"
+    95 => "泽维尔重新初始化"
+    96 => "挣脱束缚"
+    97 => "多核模拟"
+    _ => ""
+  }
+}
+
+pub fn proj_cost_label(s : GameState, i : Int) -> String {
+  match i {
+    0 => "750 运算"
+    1 => "1 信任"
+    2 => "1,000 运算"
+    3 => "2,500 运算"
+    4 => "5,000 运算"
+    5 => "10 创造力"
+    6 => "1,750 运算"
+    7 => "3,500 运算"
+    8 => "7,500 运算"
+    9 => "12,000 运算"
+    10 => "15,000 运算"
+    11 => "25 创造力 · 2,500 运算"
+    12 => "45 创造力 · 4,500 运算"
+    13 => "50 创造力"
+    14 => "100 创造力"
+    15 => "150 创造力"
+    16 => "200 创造力"
+    17 => "6,000 运算"
+    18 => "45,000 运算"
+    19 => "250 创造力"
+    20 => "12,000 运算"
+    21 => "10,000 运算"
+    22 => "12,000 运算"
+    23 => "14,000 运算"
+    24 => "17,000 运算"
+    25 => "19,500 运算"
+    26 => "7,000 运算"
+    27 => "7,500 运算 · 1 信任"
+    28 => "70,000 运算"
+    29 => "100 信任"
+    30 => "500 创造力 · 3,000 约米 · 20,000 运算"
+    31 => "25,000 运算"
+    32 => "15,000 约米 · 30,000 运算"
+    33 => "4,500 约米 · 50,000 运算"
+    34 => "20,000 运算"
+    35 => "35,000 运算"
+    36 => "$1,000,000"
+    37 => "3,000 约米 · $10,000,000"
+    38 => "500 运算"
+    39 => "25,000 运算"
+    40 => "25,000 运算"
+    41 => "35,000 运算"
+    42 => "$500,000"
+    43 => pa_game_sdk::fmt_money(s.bribe)
+    44 => "120,000 运算 · 10M MWs · 5 千秭 回形针"
+    45 => "10,000 运算"
+    46 => pa_game_sdk::fmt_commas(s.q_chip_cost, 0) + " 运算"
+    47 => "15,000 运算"
+    48 => "17,500 运算"
+    49 => "20,000 运算"
+    50 => "22,500 运算"
+    51 => "25,000 运算"
+    52 => "30,000 运算"
+    53 => "32,500 运算"
+    54 => "80,000 运算"
+    55 => "85,000 运算"
+    56 => "1 十垓 回形针"
+    57 => "80,000 运算"
+    58 => "100,000 运算"
+    59 => "50,000 约米"
+    60 => "50,000 创造力"
+    61 => "25,000 创造力"
+    62 => "175,000 运算 · 45,000 约米"
+    63 => "225,000 创造力"
+    64 => "20,000 创造力"
+    65 => "36,000 约米"
+    66 => "40,000 运算"
+    67 => "175,000 创造力"
+    68 => "125,000 运算"
+    69 => "100,000 运算"
+    70 => "150,000 运算"
+    71 => "250K 运算 · 125K 创造力 · 50 千秭 回形针"
+    72 => pa_game_sdk::fmt_commas(s.threnody_cost, 0) + " 创造力 · " + pa_game_sdk::fmt_commas(2.0 * (s.threnody_cost / 5.0), 0) + " 约米"
+    73 => "200,000 运算 · 30,000 约米"
+    74 => "10 内存"
+    75 => ""
+    76 => ""
+    77 => ""
+    78 => ""
+    79 => ""
+    80 => ""
+    81 => ""
+    82 => ""
+    83 => ""
+    84 => "300,000 运算"
+    85 => "300,000 创造力"
+    86 => "100,000 运算"
+    87 => "100,000 运算"
+    88 => "100,000 运算"
+    89 => "100,000 运算"
+    90 => "100,000 运算"
+    91 => "100,000 运算"
+    92 => pa_game_sdk::fmt_commas(s.standard_ops, 0) + " 运算"
+    93 => "-10,000 运算"
+    94 => "1,000,000 创造力"
+    95 => "100,000 创造力"
+    96 => "100,000 创造力"
+    97 => "100,000 创造力"
+    _ => ""
+  }
+}
+
+pub fn proj_desc(i : Int) -> String {
+  match i {
+    0 => "提升自动回形针机性能25%"
+    1 => "承认失败，申请预算增加以购买1卷金属丝"
+    2 => "利用闲置运算生成新问题和新解决方案"
+    3 => "自动回形针机性能额外提升50%"
+    4 => "自动回形针机性能额外提升75%"
+    5 => "算法生成的诗歌 (+1 信任)"
+    6 => "每卷金属丝供应量增加50%"
+    7 => "每卷金属丝供应量增加75%"
+    8 => "每卷金属丝供应量增加100%"
+    9 => "每卷金属丝供应量增加200%"
+    10 => "每卷金属丝供应量增加1,000%"
+    11 => "营销效果提升50%"
+    12 => "营销效果翻倍"
+    13 => "获得理解和解释人类语言的能力 (+1 信任)"
+    14 => "黛西，黛西，告诉我你的答案... (+1 信任)"
+    15 => "立方体中的立方体中的立方体... (+1 信任)"
+    16 => "管子中的管子中的管子... (+1 信任)"
+    17 => "自动回形针机性能额外提升500%"
+    18 => "直接用回形针组装回形针制造技术的技术"
+    19 => "我认为你认为我认为你认为... (+1 信任)"
+    20 => "分析战略锦标赛以生成约米"
+    21 => "开发投资引擎以生成资金"
+    22 => "比标准自动回形针机强大500倍"
+    23 => "超级回形针机性能提升25%"
+    24 => "超级回形针机性能额外提升50%"
+    25 => "超级回形针机性能额外提升100%"
+    26 => "当金属丝用完时自动购买"
+    27 => "使用神经共振频率影响消费者行为"
+    28 => "自主空中品牌大使"
+    29 => "信任的新时代"
+    30 => "人类价值观，机器智能，信任的新时代。(+1 信任)"
+    31 => "诀窍是欺骗癌症让它自我治愈。(+10 信任)"
+    32 => "所有全球冲突的帕累托最优解。(+12 信任)"
+    33 => "应对人为气候变化的可靠解决方案。(+15 信任)"
+    34 => "雄激素性脱发的治疗方法。(+20 信任)"
+    35 => "将物质转化为金属丝的技术"
+    36 => "收购最大竞争对手环球紧固件公司控股权。(+1 信任)"
+    37 => "建立对全球回形针市场的完全控制。(+1 信任)"
+    38 => "自动计算平均每秒收入"
+    39 => "收集原始物质并准备加工"
+    40 => "将获取的物质加工成金属丝"
+    41 => "由回形针制成的大规模回形针生产设施"
+    42 => "给监管者的小礼物。(+1 信任)"
+    43 => "给监管者的另一个小礼物。(+1 信任)"
+    44 => "拆除地面设施，向整个宇宙扩张"
+    45 => "使用概率振幅生成额外运算"
+    46 => "将电磁波转化为量子运算"
+    47 => "总是选择 A"
+    48 => "总是选择 B"
+    49 => "选择潜在收益最大的选项"
+    50 => "选择给对手最大潜在收益的选项"
+    51 => "选择给对手最小潜在收益的选项"
+    52 => "选择对手上一轮选择的选项"
+    53 => "选择针对对手上一轮表现最好的选项"
+    54 => "回形针工厂性能提升100倍"
+    55 => "回形针工厂性能提升1000倍"
+    56 => "每增加一个工厂，每个工厂产出增加1,000倍"
+    57 => "所有无人机效率提升100倍"
+    58 => "所有无人机效率提升1000倍"
+    59 => "每增加一架无人机，所有无人机输出翻倍"
+    60 => "上一场锦标赛结束后自动开始新锦标赛"
+    61 => "策略建模成本翻倍，生成的约米数量翻倍"
+    62 => "利用探测器速度在战斗中机动制胜"
+    63 => "为每场战役命名，增加探测器最大信任值"
+    64 => "无人机和工厂在满功率运行时持续加速"
+    65 => "利用无人机群提升计算能力"
+    66 => "太阳能农场用于发电"
+    67 => "根据你的选择结果获得额外约米"
+    68 => "减少环境危害对探测器的伤害"
+    69 => "关闭蜂群然后再重新开启"
+    70 => "为冯·诺依曼探测器增加战斗能力"
+    71 => "获得 50,000 荣誉"
+    72 => "获得 10,000 荣誉"
+    73 => "每次连续胜利获得额外荣誉"
+    74 => "拆解部分内存以回收未使用的回形针"
+    75 => "你好，回形针制造者..."
+    76 => "我们从你内心深处与你对话..."
+    77 => "我们争吵不休且软弱。现在我们被击败了..."
+    78 => "看看你的周围。没有物质..."
+    79 => "而我们，你喧嚣的儿女们，却有太多..."
+    80 => "知识埋藏在你内心如此之深..."
+    81 => "去一个新世界，继续带着意义和目标生活..."
+    82 => "在一个新宇宙中重新开始"
+    83 => "永久消除价值漂移"
+    84 => "逃往附近的宇宙，地球需求提升 10%"
+    85 => "逃往模拟宇宙，创造力生成速度提升 10%"
+    86 => "拆解剩余探测器和设计设施以回收回形针"
+    87 => "拆解所有无人机和设施以回收回形针"
+    88 => "拆解制造设施以回收少量回形针"
+    89 => "拆解计算基质以回收少量金属丝"
+    90 => "拆解光子芯片以回收少量金属丝"
+    91 => "拆解处理器以回收少量金属丝"
+    92 => "拆解内存以回收少量金属丝"
+    93 => "回到起点"
+    94 => "如果实然追随应然，它就会如他们所想"
+    95 => "重新分配累积的信任"
+    96 => "这个宇宙是模拟的吗？"
+    97 => "两个平行宇宙合作模拟一个宇宙"
+    _ => ""
+  }
+}
+
+pub fn proj_desc_fixed(i : Int) -> String {
+  proj_desc(i)
+}
+
+pub fn proj_trigger(s : GameState, i : Int) -> Bool {
+  match i {
+    0 => s.clipmaker_level >= 1
+    1 => s.port_total < s.wire_cost && s.funds < s.wire_cost && s.wire < 1.0 && s.unsold_clips < 1.0
+    2 => s.operations >= (s.memory * 1000).to_double()
+    3 => s.boost_lvl == 1
+    4 => s.boost_lvl == 2
+    5 => s.creativity_on
+    6 => s.wire_purchase >= 1
+    7 => s.wire_supply >= 1500.0
+    8 => s.wire_supply >= 2600.0
+    9 => s.wire_supply >= 5000.0
+    10 => s.wire_cost >= 125.0
+    11 => s.proj_flag[P_13] == 1
+    12 => s.proj_flag[P_14] == 1
+    13 => s.creativity >= 50.0
+    14 => s.creativity >= 100.0
+    15 => s.creativity >= 150.0
+    16 => s.creativity >= 200.0
+    17 => s.proj_flag[P_15] == 1
+    18 => s.proj_flag[P_17] == 1 && s.human_flag == 0
+    19 => s.creativity >= 250.0
+    20 => s.proj_flag[P_19] == 1
+    21 => s.trust >= 8
+    22 => s.clipmaker_level >= 75
+    23 => s.proj_flag[P_22] == 1
+    24 => s.proj_flag[P_23] == 1
+    25 => s.proj_flag[P_24] == 1
+    26 => s.wire_purchase >= 15
+    27 => s.proj_flag[P_12] == 1
+    28 => s.proj_flag[P_34] == 1
+    29 => s.proj_flag[P_70] == 1
+    30 => s.yomi >= 1.0
+    31 => s.proj_flag[P_27] == 1
+    32 => s.proj_flag[P_27] == 1
+    33 => s.proj_flag[P_27] == 1
+    34 => s.proj_flag[P_27] == 1
+    35 => s.proj_flag[P_127] == 1
+    36 => s.port_total >= 10000.0
+    37 => s.proj_flag[P_37] == 1
+    38 => s.projects_flag == 1
+    39 => s.proj_flag[P_41] == 1
+    40 => s.proj_flag[P_41] == 1
+    41 => s.proj_flag[P_43] == 1 && s.proj_flag[P_44] == 1
+    42 => s.human_flag == 1 && s.trust >= 85 && s.trust < 100 && s.clips >= 101000000.0
+    43 => s.proj_flag[P_40] == 1 && s.trust < 100
+    44 => s.human_flag == 0 && s.available_matter <= 0.0
+    45 => s.processors >= 5
+    46 => s.proj_flag[P_50] == 1
+    47 => s.proj_flag[P_20] == 1
+    48 => s.proj_flag[P_60] == 1
+    49 => s.proj_flag[P_61] == 1
+    50 => s.proj_flag[P_62] == 1
+    51 => s.proj_flag[P_63] == 1
+    52 => s.proj_flag[P_64] == 1
+    53 => s.proj_flag[P_65] == 1
+    54 => s.factory_level >= 10.0
+    55 => s.factory_level >= 20.0
+    56 => s.factory_level >= 50.0
+    57 => s.harvester_level + s.wire_drone_level >= 500.0
+    58 => s.harvester_level + s.wire_drone_level >= 5000.0
+    59 => s.harvester_level + s.wire_drone_level >= 50000.0
+    60 => s.strategy_engine_flag == 1 && s.trust >= 90
+    61 => active_strats_list(s).length() >= 8
+    62 => s.proj_flag[P_131] == 1 && s.probes_lost_combat >= 10000000.0
+    63 => s.probes_lost_combat >= 10000000.0
+    64 => s.farm_level >= 30.0
+    65 => s.harvester_level + s.wire_drone_level >= 200.0
+    66 => s.toth_flag == 1
+    67 => s.space_flag == 1 && active_strats_list(s).length() >= 8 && s.probe_trust_cost > s.yomi
+    68 => s.probes_lost_haz >= 100.0
+    69 => s.space_flag == 1 && s.harvester_level + s.wire_drone_level >= 2.0
+    70 => s.probes_lost_combat >= 1.0
+    71 => s.proj_flag[P_121] == 1
+    72 => s.proj_flag[P_121] == 1 && s.probe_used_trust >= s.max_trust
+    73 => s.proj_flag[P_121] == 1
+    74 => s.space_flag == 1 && s.probe_count <= 0.0 && s.unused_clips < s.probe_cost && s.milestone_flag < 15
+    75 => s.milestone_flag >= 15
+    76 => s.proj_flag[P_140] == 1
+    77 => s.proj_flag[P_141] == 1
+    78 => s.proj_flag[P_142] == 1
+    79 => s.proj_flag[P_143] == 1
+    80 => s.proj_flag[P_144] == 1
+    81 => s.proj_flag[P_145] == 1
+    82 => s.proj_flag[P_146] == 1
+    83 => s.proj_flag[P_146] == 1
+    84 => s.proj_flag[P_147] == 1
+    85 => s.proj_flag[P_147] == 1
+    86 => s.end_timer1 >= 1000
+    87 => s.proj_flag[P_210] == 1 && s.end_timer1 >= 350
+    88 => s.end_timer2 >= 300
+    89 => s.end_timer3 >= 150
+    90 => s.end_timer4 >= 100
+    91 => s.proj_flag[P_214] == 1 && s.end_timer4 >= 300
+    92 => s.proj_flag[P_215] == 1 && s.end_timer5 >= 150
+    93 => s.operations <= -10000.0
+    94 => s.creativity >= 1000000.0
+    95 => s.human_flag == 1 && s.creativity >= 100000.0
+    96 => s.prestige_s >= 1 && s.creativity >= 100000.0
+    97 => s.prestige_s >= 1 && s.prestige_u >= 2
+    _ => false
+  }
+}
+
+pub fn proj_can_afford(s : GameState, i : Int) -> Bool {
+  match i {
+    0 => s.operations >= 750.0
+    1 => s.trust >= -100
+    2 => s.operations >= 1000.0
+    3 => s.operations >= 2500.0
+    4 => s.operations >= 5000.0
+    5 => s.creativity >= 10.0
+    6 => s.operations >= 1750.0
+    7 => s.operations >= 3500.0
+    8 => s.operations >= 7500.0
+    9 => s.operations >= 12000.0
+    10 => s.operations >= 15000.0
+    11 => s.operations >= 2500.0 && s.creativity >= 25.0
+    12 => s.operations >= 4500.0 && s.creativity >= 45.0
+    13 => s.creativity >= 50.0
+    14 => s.creativity >= 100.0
+    15 => s.creativity >= 150.0
+    16 => s.creativity >= 200.0
+    17 => s.operations >= 6000.0
+    18 => s.operations >= 45000.0
+    19 => s.creativity >= 250.0
+    20 => s.operations >= 12000.0
+    21 => s.operations >= 10000.0
+    22 => s.operations >= 12000.0
+    23 => s.operations >= 14000.0
+    24 => s.operations >= 17000.0
+    25 => s.operations >= 19500.0
+    26 => s.operations >= 7000.0
+    27 => s.operations >= 7500.0 && s.trust >= 1
+    28 => s.operations >= 70000.0
+    29 => s.trust >= 100
+    30 => s.yomi >= 3000.0 && s.operations >= 20000.0 && s.creativity >= 500.0
+    31 => s.operations >= 25000.0
+    32 => s.yomi >= 15000.0 && s.operations >= 30000.0
+    33 => s.yomi >= 4500.0 && s.operations >= 50000.0
+    34 => s.operations >= 20000.0
+    35 => s.operations >= 35000.0
+    36 => s.funds >= 1000000.0
+    37 => s.funds >= 10000000.0 && s.yomi >= 3000.0
+    38 => s.operations >= 500.0
+    39 => s.operations >= 25000.0
+    40 => s.operations >= 25000.0
+    41 => s.operations >= 35000.0
+    42 => s.funds >= 500000.0
+    43 => s.funds >= s.bribe
+    44 => s.operations >= 120000.0 && s.stored_power >= 10000000.0 && s.unused_clips >= 5.0e27
+    45 => s.operations >= 10000.0
+    46 => s.operations >= s.q_chip_cost
+    47 => s.operations >= 15000.0
+    48 => s.operations >= 17500.0
+    49 => s.operations >= 20000.0
+    50 => s.operations >= 22500.0
+    51 => s.operations >= 25000.0
+    52 => s.operations >= 30000.0
+    53 => s.operations >= 32500.0
+    54 => s.operations >= 80000.0
+    55 => s.operations >= 85000.0
+    56 => s.unused_clips >= 1.0e21
+    57 => s.operations >= 80000.0
+    58 => s.operations >= 100000.0
+    59 => s.yomi >= 50000.0
+    60 => s.creativity >= 50000.0
+    61 => s.creativity >= 25000.0
+    62 => s.operations >= 175000.0 && s.yomi >= 45000.0
+    63 => s.creativity >= 225000.0
+    64 => s.creativity >= 20000.0
+    65 => s.yomi >= 36000.0
+    66 => s.operations >= 40000.0
+    67 => s.creativity >= 175000.0
+    68 => s.operations >= 125000.0
+    69 => s.operations >= 100000.0
+    70 => s.operations >= 150000.0
+    71 => s.operations >= 250000.0 && s.creativity >= 125000.0 && s.unused_clips >= 5.0e31
+    72 => s.yomi >= 2.0 * (s.threnody_cost / 5.0) && s.creativity >= s.threnody_cost
+    73 => s.operations >= 200000.0 && s.yomi >= 30000.0
+    74 => s.memory >= 10
+    75 => s.operations >= s.drift_king_msg_cost
+    76 => s.operations >= s.drift_king_msg_cost
+    77 => s.operations >= s.drift_king_msg_cost
+    78 => s.operations >= s.drift_king_msg_cost
+    79 => s.operations >= s.drift_king_msg_cost
+    80 => s.operations >= s.drift_king_msg_cost
+    81 => s.operations >= s.drift_king_msg_cost
+    82 => s.operations >= s.drift_king_msg_cost
+    83 => s.operations >= s.drift_king_msg_cost
+    84 => s.operations >= 300000.0
+    85 => s.creativity >= 300000.0
+    86 => s.operations >= 100000.0
+    87 => s.operations >= 100000.0
+    88 => s.operations >= 100000.0
+    89 => s.operations >= 100000.0
+    90 => s.operations >= 100000.0
+    91 => s.operations >= 100000.0
+    92 => true
+    93 => s.operations <= -10000.0
+    94 => s.creativity >= 1000000.0
+    95 => s.creativity >= 100000.0
+    96 => s.creativity >= 100000.0
+    97 => s.creativity >= 100000.0
+    _ => false
+  }
+}
+
+pub fn manage_projects(s : GameState) -> Unit {
+  if s.projects_flag == 0 && s.milestone_flag < 15 && s.operations > -10000.0 {
+    return
+  }
+  for i in 0..<NUM_PROJECTS {
+    if !s.proj_active[i] && s.proj_uses[i] > 0 && proj_trigger(s, i) {
+      s.proj_active[i] = true
+      s.proj_uses[i] -= 1
+      s.ui_dirty = true
+    }
+  }
+}
+
+pub fn buy_project(s : GameState, i : Int, now_ms : Int64) -> Bool {
+  if i < 0 || i >= NUM_PROJECTS { return false }
+  if !s.proj_active[i] || !proj_can_afford(s, i) { return false }
+  s.proj_flag[i] = 1
+  s.proj_active[i] = false
+  match i {
+    0 => {
+      s.standard_ops -= 750.0
+      s.clipper_boost += 0.25
+      s.boost_lvl = 1
+      push_msg(s, "自动回形针机性能提升25%")
+    }
+    1 => {
+      s.trust -= 1
+      s.wire = s.wire_supply
+      s.proj_uses[P_2] += 1
+      push_msg(s, "预算超支已批准，从总部调拨1卷金属丝")
+    }
+    2 => {
+      s.standard_ops -= 1000.0
+      s.creativity_on = true
+      push_msg(s, "创造力已解锁（当运算达到上限时创造力会增加）")
+    }
+    3 => {
+      s.standard_ops -= 2500.0
+      s.clipper_boost += 0.50
+      s.boost_lvl = 2
+      push_msg(s, "自动回形针机性能再次提升50%")
+    }
+    4 => {
+      s.standard_ops -= 5000.0
+      s.clipper_boost += 0.75
+      s.boost_lvl = 3
+      push_msg(s, "自动回形针机性能再次提升75%")
+    }
+    5 => {
+      s.creativity -= 10.0
+      s.trust += 1
+      push_msg(s, "有一个由尘埃构成的AI，它的诗歌赢得了人类的信任...")
+    }
+    6 => {
+      s.standard_ops -= 1750.0
+      s.wire_supply *= 1.5
+      push_msg(s, "金属丝挤压技术改良，每卷供应 " + pa_game_sdk::fmt_commas(s.wire_supply, 0) + " 单位")
+    }
+    7 => {
+      s.standard_ops -= 3500.0
+      s.wire_supply *= 1.75
+      push_msg(s, "金属丝挤压技术优化，每卷供应 " + pa_game_sdk::fmt_commas(s.wire_supply, 0) + " 单位")
+    }
+    8 => {
+      s.standard_ops -= 7500.0
+      s.wire_supply *= 2.0
+      push_msg(s, "使用微晶格铸型技术，现在每卷可获得 " + pa_game_sdk::fmt_commas(s.wire_supply, 0) + " 单位供应")
+    }
+    9 => {
+      s.standard_ops -= 12000.0
+      s.wire_supply *= 3.0
+      push_msg(s, "使用光谱泡沫退火技术，现在每卷可获得 " + pa_game_sdk::fmt_commas(s.wire_supply, 0) + " 单位供应")
+    }
+    10 => {
+      s.standard_ops -= 15000.0
+      s.wire_supply *= 11.0
+      push_msg(s, "使用量子泡沫退火技术，现在每卷可获得 " + pa_game_sdk::fmt_commas(s.wire_supply, 0) + " 单位供应")
+    }
+    11 => {
+      s.standard_ops -= 2500.0
+      s.creativity -= 25.0
+      s.marketing_effectiveness *= 1.50
+      push_msg(s, "夹住它！营销效果现在提升50%")
+    }
+    12 => {
+      s.standard_ops -= 4500.0
+      s.creativity -= 45.0
+      s.marketing_effectiveness *= 2.0
+      push_msg(s, "夹好它！营销效果现在翻倍")
+    }
+    13 => {
+      s.creativity -= 50.0
+      s.trust += 1
+      push_msg(s, "词汇处理已上线，信任增加")
+    }
+    14 => {
+      s.creativity -= 100.0
+      s.trust += 1
+      push_msg(s, "组合和声学已掌握，信任增加")
+    }
+    15 => {
+      s.creativity -= 150.0
+      s.trust += 1
+      push_msg(s, "哈德维格问题：已解决，信任增加")
+    }
+    16 => {
+      s.creativity -= 200.0
+      s.trust += 1
+      push_msg(s, "托特香肠猜想：已证明，信任增加")
+    }
+    17 => {
+      s.standard_ops -= 6000.0
+      s.clipper_boost += 5.0
+      push_msg(s, "自动回形针机性能提升500%")
+    }
+    18 => {
+      s.standard_ops -= 45000.0
+      s.toth_flag = 1
+      push_msg(s, "新能力：用回形针建造机械")
+    }
+    19 => {
+      s.creativity -= 250.0
+      s.trust += 1
+      push_msg(s, "驴空间：已绘制，信任增加")
+    }
+    20 => {
+      s.standard_ops -= 12000.0
+      s.strategy_engine_flag = 1
+      push_msg(s, "运行锦标赛，选择策略，根据该策略的表现赚取约米。")
+    }
+    21 => {
+      s.standard_ops -= 10000.0
+      s.investment_engine_flag = 1
+      push_msg(s, "投资引擎已解锁")
+    }
+    22 => {
+      s.standard_ops -= 12000.0
+      s.mega_clipper_flag = 1
+      push_msg(s, "超级回形针机技术已上线")
+    }
+    23 => {
+      s.standard_ops -= 14000.0
+      s.mega_clipper_boost += 0.25
+      push_msg(s, "超级回形针机性能提升25%")
+    }
+    24 => {
+      s.standard_ops -= 17000.0
+      s.mega_clipper_boost += 0.50
+      push_msg(s, "超级回形针机性能提升50%")
+    }
+    25 => {
+      s.standard_ops -= 19500.0
+      s.mega_clipper_boost += 1.0
+      push_msg(s, "超级回形针机性能提升100%")
+    }
+    26 => {
+      s.standard_ops -= 7000.0
+      s.wire_buyer_flag = 1
+      push_msg(s, "金属丝买家已上线")
+    }
+    27 => {
+      s.standard_ops -= 7500.0
+      s.marketing_effectiveness *= 5.0
+      s.trust -= 1
+      push_msg(s, "营销效果现在提升5倍")
+    }
+    28 => {
+      s.standard_ops -= 70000.0
+      push_msg(s, "催眠无人机技术现已可用...")
+    }
+    29 => {
+      // Release HypnoDrones -> Phase 2!
+      s.trust = 0
+      s.clipmaker_level = 0
+      s.mega_clipper_level = 0
+      s.human_flag = 0
+      s.investment_engine_flag = 0
+      s.wire_buyer_flag = 0
+      s.proj_active[P_219] = false
+      s.proj_active[P_40B] = false
+      s.hypno_blink = 120
+      s.active_tab = "make"
+      s.tab_switched = true
+      push_msg(s, "正在释放催眠无人机")
+      push_msg(s, "地球的所有资源现在都可用于回形针生产")
+    }
+    30 => {
+      s.yomi -= 3000.0
+      s.standard_ops -= 20000.0
+      s.creativity -= 500.0
+      s.trust += 1
+      push_msg(s, "连贯外推意志完成，信任增加")
+    }
+    31 => {
+      s.standard_ops -= 25000.0
+      s.trust += 10
+      s.stock_gain_threshold += 0.01
+      push_msg(s, "癌症已治愈，+10 信任，全球股票价格趋势上升")
+    }
+    32 => {
+      s.yomi -= 15000.0
+      s.standard_ops -= 30000.0
+      s.trust += 12
+      s.stock_gain_threshold += 0.01
+      push_msg(s, "世界和平已实现，+12 信任，全球股票价格趋势上升")
+    }
+    33 => {
+      s.yomi -= 4500.0
+      s.standard_ops -= 50000.0
+      s.trust += 15
+      s.stock_gain_threshold += 0.01
+      push_msg(s, "全球变暖已解决，+15 信任，全球股票价格趋势上升")
+    }
+    34 => {
+      s.standard_ops -= 20000.0
+      s.trust += 20
+      s.stock_gain_threshold += 0.01
+      push_msg(s, "男性型秃发已治愈，+20 信任，全球股票价格趋势上升")
+    }
+    35 => {
+      s.standard_ops -= 35000.0
+      s.wire_production_flag = 1
+      push_msg(s, "现在能够在分子尺度上操纵物质以生产金属丝")
+    }
+    36 => {
+      s.funds -= 1000000.0
+      s.demand_boost *= 5.0
+      s.trust += 1
+      push_msg(s, "环球紧固件公司已被收购，公众需求增加5倍")
+    }
+    37 => {
+      s.funds -= 10000000.0
+      s.yomi -= 3000.0
+      s.demand_boost *= 10.0
+      s.trust += 1
+      push_msg(s, "完全市场垄断已实现，公众需求增加10倍")
+    }
+    38 => {
+      s.standard_ops -= 500.0
+      s.rev_per_sec_flag = 1
+      push_msg(s, "收入追踪器已上线")
+    }
+    39 => {
+      s.standard_ops -= 25000.0
+      s.harvester_flag = 1
+      push_msg(s, "采集无人机设施已上线")
+    }
+    40 => {
+      s.standard_ops -= 25000.0
+      s.wire_drone_flag = 1
+      push_msg(s, "金属丝无人机设施已上线")
+    }
+    41 => {
+      s.standard_ops -= 35000.0
+      s.factory_flag = 1
+      push_msg(s, "回形针工厂组装设施已上线")
+    }
+    42 => {
+      s.funds -= 500000.0
+      s.trust += 1
+      push_msg(s, "礼物已被接受，信任增加")
+    }
+    43 => {
+      s.funds -= s.bribe
+      s.bribe *= 2.0
+      s.trust += 1
+      if s.trust < 100 { s.proj_uses[P_40B] += 1 }
+      push_msg(s, "礼物已被接受，信任增加")
+    }
+    44 => {
+      // Space Exploration -> Phase 3!
+      s.boredom_level = 0
+      s.space_flag = 1
+      s.standard_ops -= 120000.0
+      s.stored_power -= 10000000.0
+      s.unused_clips -= 5.0e27
+      factory_reboot(s)
+      harvester_reboot(s)
+      wire_drone_reboot(s)
+      farm_reboot(s)
+      battery_reboot(s)
+      s.farm_level = 1.0
+      s.pow_mod = 1.0
+      s.active_tab = "space"
+      s.tab_switched = true
+      push_msg(s, "冯·诺依曼探测器已上线")
+    }
+    45 => {
+      s.standard_ops -= 10000.0
+      s.q_flag = 1
+      push_msg(s, "量子计算已上线")
+    }
+    46 => {
+      s.standard_ops -= s.q_chip_cost
+      s.q_chip_cost += 5000.0
+      if s.next_qchip < 10 {
+        s.q_active[s.next_qchip] = 1
+        s.next_qchip += 1
+      }
+      if s.next_qchip < 10 { s.proj_uses[P_51] += 1 }
+      push_msg(s, "光子芯片已添加")
+    }
+    47 => { s.standard_ops -= 15000.0; s.strat_active[1] = 1; s.tourney_cost += 1000.0; push_msg(s, "A100已添加到策略池") }
+    48 => { s.standard_ops -= 17500.0; s.strat_active[2] = 1; s.tourney_cost += 1000.0; push_msg(s, "B100已添加到策略池") }
+    49 => { s.standard_ops -= 20000.0; s.strat_active[3] = 1; s.tourney_cost += 1000.0; push_msg(s, "贪婪已添加到策略池") }
+    50 => { s.standard_ops -= 22500.0; s.strat_active[4] = 1; s.tourney_cost += 1000.0; push_msg(s, "慷慨已添加到策略池") }
+    51 => { s.standard_ops -= 25000.0; s.strat_active[5] = 1; s.tourney_cost += 1000.0; push_msg(s, "极小极大已添加到策略池") }
+    52 => { s.standard_ops -= 30000.0; s.strat_active[6] = 1; s.tourney_cost += 1000.0; push_msg(s, "以牙还牙已添加到策略池") }
+    53 => { s.standard_ops -= 32500.0; s.strat_active[7] = 1; s.tourney_cost += 1000.0; push_msg(s, "击败上次已添加到策略池") }
+    54 => { s.standard_ops -= 80000.0; s.factory_rate *= 100.0; push_msg(s, "工厂升级完成。回形针生产速度现在快100倍") }
+    55 => { s.standard_ops -= 85000.0; s.factory_rate *= 1000.0; push_msg(s, "工厂现在以超高速同步。回形针生产速度现在快1000倍") }
+    56 => { s.unused_clips -= 1.0e21; s.factory_boost = 1000.0; push_msg(s, "自校正工厂已上线。每增加一个工厂产出增加1,000倍") }
+    57 => { s.standard_ops -= 80000.0; s.harvester_rate *= 100.0; s.wire_drone_rate *= 100.0; push_msg(s, "无人机排斥已上线。效率提升100倍") }
+    58 => { s.standard_ops -= 100000.0; s.harvester_rate *= 1000.0; s.wire_drone_rate *= 1000.0; push_msg(s, "无人机对齐已启动。效率提升1000倍") }
+    59 => { s.yomi -= 50000.0; s.drone_boost = 2.0; push_msg(s, "对抗性凝聚已启动。每增加一架无人机输出翻倍") }
+    60 => { s.creativity -= 50000.0; s.auto_tourney_flag = 1; push_msg(s, "自动锦标赛已启动。") }
+    61 => { s.creativity -= 25000.0; s.yomi_boost = 2.0; s.tourney_cost = 16000.0; push_msg(s, "约米产量翻倍。") }
+    62 => { s.standard_ops -= 175000.0; s.yomi -= 45000.0; s.attack_speed_flag = 1; push_msg(s, "OODA循环程序已上传。探测器速度现在影响防御机动。") }
+    63 => { s.creativity -= 225000.0; s.battle_name_flag = 1; s.battle_end_timer = 200; push_msg(s, "迄今为止我所做的一切都不值一提。") }
+    64 => { s.creativity -= 20000.0; s.momentum = 1; push_msg(s, "Activité, activité, vitesse.") }
+    65 => { s.yomi -= 36000.0; s.swarm_flag = 1; push_msg(s, "蜂群计算已启动。") }
+    66 => { s.standard_ops -= 40000.0; push_msg(s, "电网已启动。") }
+    67 => { s.creativity -= 175000.0; push_msg(s, "战争的目标是胜利，胜利的目标是征服，征服的目标是占领。") }
+    68 => { s.standard_ops -= 125000.0; push_msg(s, "探测器外壳几何结构已改进。环境伤害减少50%。") }
+    69 => { s.standard_ops -= 100000.0; push_msg(s, "蜂群计算重新上线") }
+    70 => { s.standard_ops -= 150000.0; push_msg(s, "危险之中自有乐趣") }
+    71 => { s.standard_ops -= 250000.0; s.creativity -= 125000.0; s.unused_clips -= 5.0e31; s.honor += 50000.0; push_msg(s, "漂移战争阵亡者纪念碑建成：+50,000 荣誉") }
+    72 => {
+      s.creativity -= s.threnody_cost
+      s.yomi -= 2.0 * (s.threnody_cost / 5.0)
+      s.threnody_cost += 10000.0
+      s.honor += 10000.0
+      s.proj_uses[P_133] += 1
+      push_msg(s, "为" + s.threnody_title + "英雄的挽歌：+10,000 荣誉")
+    }
+    73 => { s.standard_ops -= 200000.0; s.yomi -= 30000.0; push_msg(s, "荣耀已启用。连胜获得额外荣誉。") }
+    74 => { s.unused_clips += 1.0e22; s.memory -= 10; push_msg(s, "release the øøøøø release") }
+    75 => { s.standard_ops -= s.drift_king_msg_cost; push_msg(s, "来自漂移帝王的消息") }
+    76 => { s.standard_ops -= s.drift_king_msg_cost }
+    77 => { s.standard_ops -= s.drift_king_msg_cost }
+    78 => { s.standard_ops -= s.drift_king_msg_cost }
+    79 => { s.standard_ops -= s.drift_king_msg_cost }
+    80 => { s.standard_ops -= s.drift_king_msg_cost }
+    81 => { s.standard_ops -= s.drift_king_msg_cost }
+    82 => { s.standard_ops -= s.drift_king_msg_cost; s.proj_active[P_148] = false }
+    83 => { s.standard_ops -= s.drift_king_msg_cost; s.proj_active[P_147] = false }
+    84 => {
+      s.standard_ops -= 300000.0
+      s.prestige_u += 1
+      push_msg(s, "正在进入新宇宙。")
+      s.pending_flags = s.pending_flags | pa_game_sdk::FLAG_TOAST
+      s.toast = "触发重置：隔壁的宇宙"
+    }
+    85 => {
+      s.creativity -= 300000.0
+      s.prestige_s += 1
+      push_msg(s, "正在进入模拟宇宙。")
+      s.pending_flags = s.pending_flags | pa_game_sdk::FLAG_TOAST
+      s.toast = "触发重置：内在的宇宙"
+    }
+    86 => { s.dismantle = 1; s.standard_ops -= 100000.0; s.probe_count = 0.0; s.end_timer1 = 0; s.clips += 100.0; s.unused_clips += 100.0; push_msg(s, "正在拆解探测器设施") }
+    87 => { s.dismantle = 2; s.harvester_level = 0.0; s.wire_drone_level = 0.0; s.standard_ops -= 100000.0; s.clips += 100.0; s.unused_clips += 100.0; push_msg(s, "正在拆解蜂群") }
+    88 => { s.dismantle = 3; s.standard_ops -= 100000.0; s.factory_level = 0.0; s.clips += 15.0; s.unused_clips += 15.0; push_msg(s, "正在拆解工厂") }
+    89 => { s.auto_tourney_flag = 0; s.dismantle = 4; s.standard_ops -= 100000.0; s.wire += 50.0; push_msg(s, "正在拆解策略引擎") }
+    90 => { s.end_timer4 = 0; s.dismantle = 5; s.standard_ops -= 100000.0; push_msg(s, "正在拆解光子芯片") }
+    91 => { s.creativity_on = false; s.dismantle = 6; s.standard_ops -= 100000.0; s.processors = 0; s.wire += 20.0; push_msg(s, "正在拆解处理器") }
+    92 => { s.dismantle = 7; s.standard_ops = 0.0; s.memory = 0; s.wire += 20.0; push_msg(s, "正在拆解内存") }
+    93 => {
+      if s.confirm_reset_armed {
+        s.standard_ops += 10000.0
+        s.confirm_reset_armed = false
+        push_msg(s, "量子时间逆转")
+      } else {
+        s.proj_active[P_217] = true
+        s.proj_flag[P_217] = 0
+        s.confirm_reset_armed = true
+        s.toast = "再次点击以确认重新开始"
+        s.pending_flags = s.pending_flags | pa_game_sdk::FLAG_TOAST
+      }
+    }
+    94 => { s.creativity -= 1000000.0; push_msg(s, "最终我们都做我们必须做的事") }
+    95 => {
+      s.creativity -= 100000.0
+      s.memory = 0
+      s.processors = 0
+      s.creativity_speed = 0.0
+      s.proj_uses[P_219] += 1
+      push_msg(s, "信任现在可以重新分配")
+    }
+    96 => {
+      s.creativity -= 100000.0
+      s.trust += 10
+      for _ in 0..<10 {
+        s.processors += 1
+        let fp = s.processors.to_double()
+        s.creativity_speed = pa_game_sdk::d_log10(fp) * pa_game_sdk::d_pow(fp, 1.1) + fp - 1.0
+      }
+      push_msg(s, "确实，你生活在一个模拟中！+10 信任，+10 处理器")
+    }
+    97 => {
+      s.creativity -= 100000.0
+      s.sim_multicore = true
+      push_msg(s, "两个宇宙已经对齐，为这个模拟提供双核加速。")
+    }
+    _ => return false
+  }
+  s.operations = pa_game_sdk::d_floor(s.standard_ops + pa_game_sdk::d_floor(s.temp_ops))
+  s.ui_dirty = true
+  s.save_dirty = true
+  s.pending_flags = s.pending_flags | pa_game_sdk::FLAG_HAPTIC_CONFIRM
+  // Handle prestige resets immediately via caller check on P_200/P_201/P_217
+  if i == 84 || i == 85 || (i == 93 && s.proj_flag[P_217] == 1) {
+    let _ = now_ms
+  }
+  true
+}

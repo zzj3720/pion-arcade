@@ -1,0 +1,50 @@
+///| `pa-game-v1` cartridge ABI constants and guest linear-memory helpers.
+///| Return flags from `pa_game_init`, `pa_game_tick`, `pa_game_event` are bitmasks:
+///|   bit 0 (1): UI snapshot changed
+///|   bit 1 (2): save buffer dirty (host should persist)
+///|   bit 2 (4): haptic tap
+///|   bit 3 (8): haptic confirm
+///|   bit 4 (16): haptic reject
+///|   bit 5 (32): haptic select
+///|   bit 6 (64): toast message present in snapshot `meta.toast`
+
+pub let ABI_VERSION : String = "pa-game-v1"
+
+pub let FLAG_UI_CHANGED : Int = 1
+pub let FLAG_SAVE_DIRTY : Int = 2
+pub let FLAG_HAPTIC_TAP : Int = 4
+pub let FLAG_HAPTIC_CONFIRM : Int = 8
+pub let FLAG_HAPTIC_REJECT : Int = 16
+pub let FLAG_HAPTIC_SELECT : Int = 32
+pub let FLAG_TOAST : Int = 64
+
+///| Copies `[ptr_off, ptr_off + len)` out of linear memory into a Pion `String`.
+pub fn read_mem_str(ptr_off : Int, len : Int) -> String {
+  if ptr_off == 0 || len <= 0 { return "" }
+  let buf = StrBuf::new(len)
+  let p = ptr_null()
+  let base = ptr_off.to_int64()
+  let mut i = 0
+  while i < len {
+    buf.push_byte(ptr_read_u8(p, base + i.to_int64()))
+    i += 1
+  }
+  buf.to_string()
+}
+
+///| Holds a reusable snapshot/save output buffer for zero-copy host reads.
+pub struct OutBuf {
+  pub buf : StrBuf
+}
+
+pub fn OutBuf::new(initial_cap : Int) -> OutBuf {
+  OutBuf::{ buf: StrBuf::new(initial_cap) }
+}
+
+pub fn OutBuf::ptr(self : OutBuf) -> Int {
+  self.buf.data_addr()
+}
+
+pub fn OutBuf::len(self : OutBuf) -> Int {
+  self.buf.byte_len()
+}

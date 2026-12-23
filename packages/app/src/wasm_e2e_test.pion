@@ -1,0 +1,109 @@
+///| End-to-end integration test running real `assets/wasm/paperclips.wasm` inside `wasm_vm`.
+
+import "gp_core"
+import "mobile_audit"
+import "mobile_tokens"
+import "mobile_ui"
+import "ui"
+import "view"
+
+test "wasm_vm loads paperclips.wasm, executes ticks/events, round-trips save, and renders native Scheme B view" {
+  let _ = gp_init("", "assets", "assets", "out/test_data")
+  let wb = {
+    let b1 = gp_read("wasm/paperclips.wasm")
+    if b1.length() > 0 {
+      b1
+    } else {
+      let _ = gp_init("", "assets", "../../assets", "../../out/test_data")
+      gp_read("wasm/paperclips.wasm")
+    }
+  }
+  debug_assert(wb.length() > 10000, "expected bundled paperclips.wasm > 10KB, got \{wb.length()}")
+
+  let (aw, snap0, f0) = match wasm_load_bytes("paperclips", wb, "", 2026L) {
+    Ok(x) => x
+    Err(e) => panic("wasm_load_bytes failed: " + e)
+  }
+  debug_assert((f0 & 1) != 0, "expected UI changed flag on init")
+  let ps0 = match parse_pa_snapshot(snap0) {
+    Some(p) => p
+    None => panic("failed to parse initial snapshot")
+  }
+  debug_assert(ps0.abi == "pa-game-v1" && ps0.slug == "paperclips", "expected pa-game-v1 paperclips")
+  debug_assert(ps0.header.length() == 3 && ps0.dock.is_some(), "expected 3 KPI headers and primary dock")
+
+  // Execute 3 clicks + 250ms tick
+  let mut snap_last = snap0
+  for _ in 0..<3 {
+    let (s, ef, _) = match wasm_event(aw, "{\"type\":\"action\",\"id\":\"make_clip\"}", 2030L) {
+      Ok(x) => x
+      Err(e) => panic("wasm_event failed: " + e)
+    }
+    debug_assert((ef & 1) != 0 && (ef & 2) != 0 && (ef & 4) != 0, "expected UI|SAVE|TAP flags, got \{ef}")
+    if s != "" { snap_last = s }
+  }
+  let (st, _, _) = match wasm_tick(aw, 2300L, 250) {
+    Ok(x) => x
+    Err(e) => panic("wasm_tick failed: " + e)
+  }
+  if st != "" { snap_last = st }
+  let ps1 = match parse_pa_snapshot(snap_last) {
+    Some(p) => p
+    None => panic("failed to parse post-click snapshot")
+  }
+  debug_assert(ps1.header[0].value != "0", "expected clips header > 0 after clicks, got " + ps1.header[0].value + " SNAP0=" + snap0.slice(0, 180) + " SAVE=" + aw.last_save.slice(0, 220))
+
+  // Save/reset round-trip via real Wasm VM linear memory
+  let saved = aw.last_save
+  debug_assert(saved.contains("\"clips\""), "expected clips in save json")
+  let (snap_r, _) = match wasm_reset(aw, saved, 3000L) {
+    Ok(x) => x
+    Err(e) => panic("wasm_reset failed: " + e)
+  }
+  let psr = match parse_pa_snapshot(snap_r) {
+    Some(p) => p
+    None => panic("failed to parse restored snapshot")
+  }
+  debug_assert(psr.header[0].value == ps1.header[0].value, "expected restored clips to match")
+
+  // Mount Scheme B native Wasm player view at 393x852
+  let model = AppModel::new()
+  model.booted.set(true)
+  let wg : Map[String, Bool] = Map::new()
+  wg.set("paperclips", true)
+  model.wasm_slugs.set(wg)
+  model.games.set(gp_core::parse_catalog_json("[{\"id\":11,\"slug\":\"paperclips\",\"name\":\"Universal Paperclips\",\"cn\":\"宇宙回形针\",\"tier\":0,\"kind\":\"增\",\"note\":\"\",\"about\":\"\",\"tags\":[],\"url\":\"\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"\",\"size_kb\":122,\"mobile_mode\":\"native\",\"runtime\":\"wasm\"}]"))
+  let worker = ui::Worker::inline(fn(_c : Cmd, _e : (Ev) -> Unit) { () })
+  let t = ui::Tester::tree(
+    fn(root : view::View) {
+      let _ = root.box(fn(p : view::View) -> Unit {
+        mobile_tokens::provide_safe_area(p, 44.0, 34.0)
+        let _ = p.fill()
+        build_root_with_platform(p, model, worker, true)
+      })
+    },
+    w=393.0,
+    h=852.0,
+    platform=2,
+    dark=true,
+    theme=arcade_theme,
+  )
+  model.playing_is_wasm.set(true)
+  model.playing_slug.set("paperclips")
+  model.wasm_snap.set(psr)
+  let _ = t.frames(20, ms=16.0)
+  match model.wasm_stage_view {
+    Some(sv) => {
+      let (sw, sh) = sv.laid_size()
+      debug_assert(sw == 393.0 && sh == 852.0, "expected full-screen wasm stage 393x852, got \{sw}x\{sh}")
+    }
+    None => panic("expected wasm_stage_view to be mounted")
+  }
+  model.sheet_host.open(detent=mobile_ui::Detent::Large)
+  let _ = t.frames(20, ms=16.0)
+  t.back()
+  let _ = t.frames(20, ms=16.0)
+  debug_assert(!model.sheet_host.is_open(), "expected Back to close wasm sheet")
+  t.dispose()
+  worker.close()
+}

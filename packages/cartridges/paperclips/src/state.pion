@@ -1,0 +1,1264 @@
+///| Complete Universal Paperclips game state, constants, and zero-import JSON save/load.
+
+import "pa_game_sdk"
+
+pub let NUM_PROJECTS : Int = 98
+pub let MAX_SHIPS : Int = 400
+pub let GRID_W : Int = 31
+pub let GRID_H : Int = 15
+pub let BATTLE_W : Double = 310.0
+pub let BATTLE_H : Double = 150.0
+pub let BATTLE_MAX_SPEED : Double = 2.0
+
+// Project indices matching `assets/games/paperclips/projects.js` order + 2 BetterSimPrestige projects.
+pub let P_1 : Int = 0
+pub let P_2 : Int = 1
+pub let P_3 : Int = 2
+pub let P_4 : Int = 3
+pub let P_5 : Int = 4
+pub let P_6 : Int = 5
+pub let P_7 : Int = 6
+pub let P_8 : Int = 7
+pub let P_9 : Int = 8
+pub let P_10 : Int = 9
+pub let P_10B : Int = 10
+pub let P_11 : Int = 11
+pub let P_12 : Int = 12
+pub let P_13 : Int = 13
+pub let P_14 : Int = 14
+pub let P_15 : Int = 15
+pub let P_17 : Int = 16
+pub let P_16 : Int = 17
+pub let P_18 : Int = 18
+pub let P_19 : Int = 19
+pub let P_20 : Int = 20
+pub let P_21 : Int = 21
+pub let P_22 : Int = 22
+pub let P_23 : Int = 23
+pub let P_24 : Int = 24
+pub let P_25 : Int = 25
+pub let P_26 : Int = 26
+pub let P_34 : Int = 27
+pub let P_70 : Int = 28
+pub let P_35 : Int = 29
+pub let P_27 : Int = 30
+pub let P_28 : Int = 31
+pub let P_29 : Int = 32
+pub let P_30 : Int = 33
+pub let P_31 : Int = 34
+pub let P_41 : Int = 35
+pub let P_37 : Int = 36
+pub let P_38 : Int = 37
+pub let P_42 : Int = 38
+pub let P_43 : Int = 39
+pub let P_44 : Int = 40
+pub let P_45 : Int = 41
+pub let P_40 : Int = 42
+pub let P_40B : Int = 43
+pub let P_46 : Int = 44
+pub let P_50 : Int = 45
+pub let P_51 : Int = 46
+pub let P_60 : Int = 47
+pub let P_61 : Int = 48
+pub let P_62 : Int = 49
+pub let P_63 : Int = 50
+pub let P_64 : Int = 51
+pub let P_65 : Int = 52
+pub let P_66 : Int = 53
+pub let P_100 : Int = 54
+pub let P_101 : Int = 55
+pub let P_102 : Int = 56
+pub let P_110 : Int = 57
+pub let P_111 : Int = 58
+pub let P_112 : Int = 59
+pub let P_118 : Int = 60
+pub let P_119 : Int = 61
+pub let P_120 : Int = 62
+pub let P_121 : Int = 63
+pub let P_125 : Int = 64
+pub let P_126 : Int = 65
+pub let P_127 : Int = 66
+pub let P_128 : Int = 67
+pub let P_129 : Int = 68
+pub let P_130 : Int = 69
+pub let P_131 : Int = 70
+pub let P_132 : Int = 71
+pub let P_133 : Int = 72
+pub let P_134 : Int = 73
+pub let P_135 : Int = 74
+pub let P_140 : Int = 75
+pub let P_141 : Int = 76
+pub let P_142 : Int = 77
+pub let P_143 : Int = 78
+pub let P_144 : Int = 79
+pub let P_145 : Int = 80
+pub let P_146 : Int = 81
+pub let P_147 : Int = 82
+pub let P_148 : Int = 83
+pub let P_200 : Int = 84
+pub let P_201 : Int = 85
+pub let P_210 : Int = 86
+pub let P_211 : Int = 87
+pub let P_212 : Int = 88
+pub let P_213 : Int = 89
+pub let P_214 : Int = 90
+pub let P_215 : Int = 91
+pub let P_216 : Int = 92
+pub let P_217 : Int = 93
+pub let P_218 : Int = 94
+pub let P_219 : Int = 95
+pub let P_300 : Int = 96
+pub let P_301 : Int = 97
+
+pub struct StockItem {
+  pub id : Int
+  pub symbol : String
+  pub mut price : Double
+  pub amount : Double
+  pub mut total : Double
+  pub mut profit : Double
+  pub mut age : Int
+}
+
+pub struct Ship {
+  pub mut alive : Bool
+  pub team : Int        // 0 = probe (left), 1 = drifter (right)
+  pub mut frames_dead : Int
+  pub mut x : Double
+  pub mut y : Double
+  pub mut vx : Double
+  pub mut vy : Double
+  pub mut gx : Int
+  pub mut gy : Int
+}
+
+pub struct GameState {
+  // PRNG + host timing
+  pub rng : pa_game_sdk::Rng
+  pub mut fast_accum_ms : Int
+  pub mut slow_tick_div : Int
+  pub mut combat_accum_ms : Int
+  pub mut save_accum_ms : Int
+  pub mut ui_dirty : Bool
+  pub mut save_dirty : Bool
+  pub mut pending_flags : Int
+  pub mut toast : String
+  pub mut active_tab : String
+  pub mut tab_switched : Bool
+  pub mut confirm_reset_armed : Bool
+
+  // Core production & market (Phase 1)
+  pub mut clips : Double
+  pub mut unused_clips : Double
+  pub mut clip_rate : Double
+  pub mut clip_rate_temp : Double
+  pub mut prev_clips : Double
+  pub mut clip_rate_tracker : Int
+  pub mut clipmaker_level : Int
+  pub mut clipper_cost : Double
+  pub mut unsold_clips : Double
+  pub mut funds : Double
+  pub mut margin : Double
+  pub mut wire : Double
+  pub mut wire_cost : Double
+  pub mut wire_base_price : Double
+  pub mut wire_price_counter : Int
+  pub mut wire_price_timer : Int
+  pub mut wire_purchase : Int
+  pub mut wire_supply : Double
+  pub mut wire_buyer_flag : Int
+  pub mut wire_buyer_status : Int
+  pub mut ad_cost : Double
+  pub mut marketing : Double
+  pub mut marketing_lvl : Int
+  pub mut marketing_effectiveness : Double
+  pub mut demand : Double
+  pub mut demand_boost : Double
+  pub mut clips_sold : Double
+  pub mut avg_rev : Double
+  pub mut avg_sales : Double
+  pub mut income : Double
+  pub income_tracker : Array[Double]
+  pub mut income_now : Double
+  pub mut rev_per_sec_flag : Int
+  pub mut auto_clipper_flag : Int
+  pub mut mega_clipper_flag : Int
+  pub mut mega_clipper_cost : Double
+  pub mut mega_clipper_level : Int
+  pub mut mega_clipper_boost : Double
+  pub mut clipper_boost : Double
+  pub mut boost_lvl : Int
+
+  // Computing & Quantum
+  pub mut comp_flag : Int
+  pub mut projects_flag : Int
+  pub mut processors : Int
+  pub mut memory : Int
+  pub mut operations : Double
+  pub mut standard_ops : Double
+  pub mut temp_ops : Double
+  pub mut op_fade : Double
+  pub mut op_fade_timer : Int
+  pub mut trust : Int
+  pub mut next_trust : Double
+  pub mut fib1 : Int
+  pub mut fib2 : Int
+  pub mut creativity : Double
+  pub mut creativity_on : Bool
+  pub mut creativity_speed : Double
+  pub mut creativity_counter : Double
+  pub mut q_flag : Int
+  pub mut q_clock : Double
+  pub mut q_chip_cost : Double
+  pub mut next_qchip : Int
+  pub mut q_fade : Double
+  pub mut q_last_msg : String
+  pub q_wave_seed : Array[Double]
+  pub q_value : Array[Double]
+  pub q_active : Array[Int]
+
+  // Investments
+  pub mut investment_engine_flag : Int
+  pub mut bankroll : Double
+  pub mut sec_total : Double
+  pub mut port_total : Double
+  pub mut riskiness : Int
+  pub mut invest_strat_idx : Int  // 0 low (7), 1 med (5), 2 high (1)
+  pub mut invest_level : Int
+  pub mut invest_upgrade_cost : Double
+  pub mut stock_gain_threshold : Double
+  pub mut ledger : Double
+  pub mut stock_id : Int
+  pub mut stock_report_ticks : Int
+  pub stocks : Array[StockItem]
+
+  // Strategic Modeling
+  pub mut strategy_engine_flag : Int
+  pub mut auto_tourney_flag : Int
+  pub mut auto_tourney_status : Int
+  pub mut tourney_cost : Double
+  pub mut tourney_lvl : Int
+  pub mut tourney_in_prog : Int
+  pub mut strat_counter : Int
+  pub mut current_round : Int
+  pub mut rounds : Int
+  pub mut r_counter : Int
+  pub mut h_strat_pos : Int
+  pub mut v_strat_pos : Int
+  pub mut h_move : Int
+  pub mut v_move : Int
+  pub mut h_move_prev : Int
+  pub mut v_move_prev : Int
+  pub mut payoff_aa : Int
+  pub mut payoff_ab : Int
+  pub mut payoff_ba : Int
+  pub mut payoff_bb : Int
+  pub mut payoff_label_a : String
+  pub mut payoff_label_b : String
+  pub mut payoff_hi : Int         // -1 none, 0 aa, 1 ab, 2 ba, 3 bb
+  pub mut pick : Int              // 0..7 selected strat index in allStrats
+  pub mut yomi : Double
+  pub mut yomi_boost : Double
+  pub mut results_flag : Int
+  pub mut results_timer : Int
+  pub mut tourney_msg : String
+  pub mut winner_ptr : Int
+  pub mut place_score : Int
+  pub mut show_score : Int
+  pub mut high_score : Int
+  pub strat_active : Array[Int]   // len 8
+  pub strat_score : Array[Int]    // len 8
+  pub strat_pos : Array[Int]      // len 8
+  pub tourney_results : Array[Int] // ordered active strat indices (0..7)
+
+  // Progression flags & console
+  pub mut ticks : Int
+  pub mut milestone_flag : Int
+  pub mut human_flag : Int
+  pub mut toth_flag : Int
+  pub mut wire_production_flag : Int
+  pub mut space_flag : Int
+  pub mut factory_flag : Int
+  pub mut harvester_flag : Int
+  pub mut wire_drone_flag : Int
+  pub mut bribe : Double
+  pub mut drift_king_msg_cost : Double
+  pub mut hypno_blink : Int
+  pub msgs : Array[String]        // len 5, index 0 = newest
+
+  // Phase 2: Matter, Factories, Drones, Power, Swarm
+  pub mut available_matter : Double
+  pub mut acquired_matter : Double
+  pub mut total_matter : Double
+  pub mut found_matter : Double
+  pub mut maps_rate : Double
+  pub mut wpps_rate : Double
+  pub mut factory_level : Double
+  pub mut factory_cost : Double
+  pub mut factory_rate : Double
+  pub mut factory_boost : Double
+  pub mut factory_bill : Double
+  pub mut max_factory_level : Double
+  pub mut harvester_level : Double
+  pub mut harvester_cost : Double
+  pub mut harvester_rate : Double
+  pub mut harvester_bill : Double
+  pub mut wire_drone_level : Double
+  pub mut wire_drone_cost : Double
+  pub mut wire_drone_rate : Double
+  pub mut wire_drone_bill : Double
+  pub mut drone_boost : Double
+  pub mut max_drone_level : Double
+  pub mut farm_rate : Double
+  pub mut battery_size : Double
+  pub mut factory_power_rate : Double
+  pub mut drone_power_rate : Double
+  pub mut farm_level : Double
+  pub mut battery_level : Double
+  pub mut farm_cost : Double
+  pub mut battery_cost : Double
+  pub mut stored_power : Double
+  pub mut pow_mod : Double
+  pub mut farm_bill : Double
+  pub mut battery_bill : Double
+  pub mut momentum : Int
+  pub mut power_supply : Double
+  pub mut power_demand : Double
+  pub mut fac_pow_demand : Double
+  pub mut drone_pow_demand : Double
+  pub mut swarm_flag : Int
+  pub mut swarm_status : Int
+  pub mut swarm_gifts : Double
+  pub mut next_gift : Double
+  pub mut gift_period : Double
+  pub mut gift_bits : Double
+  pub mut gift_countdown : Double
+  pub mut slider_pos : Int
+  pub mut entertain_cost : Double
+  pub mut boredom_level : Int
+  pub mut boredom_flag : Int
+  pub mut boredom_msg : Int
+  pub mut disorg_counter : Double
+  pub mut disorg_flag : Int
+  pub mut disorg_msg : Int
+  pub mut synch_cost : Double
+
+  // Phase 3: Probes & Combat
+  pub mut probe_count : Double
+  pub mut probe_speed : Int
+  pub mut probe_nav : Int
+  pub mut probe_rep : Int
+  pub mut probe_haz : Int
+  pub mut probe_fac : Int
+  pub mut probe_harv : Int
+  pub mut probe_wire : Int
+  pub mut probe_combat : Int
+  pub mut probe_trust : Int
+  pub mut probe_used_trust : Int
+  pub mut max_trust : Int
+  pub mut max_trust_cost : Double
+  pub mut probe_trust_cost : Double
+  pub mut probe_cost : Double
+  pub mut probe_launch_level : Int
+  pub mut probe_descendents : Double
+  pub mut partial_probe_spawn : Double
+  pub mut partial_probe_haz : Double
+  pub mut probes_lost_haz : Double
+  pub mut probes_lost_drift : Double
+  pub mut probes_lost_combat : Double
+  pub mut drifter_count : Double
+  pub mut drifters_killed : Double
+  pub mut mdps_rate : Double
+  pub mut honor : Double
+  pub mut honor_count : Int
+  pub mut bonus_honor : Double
+  pub mut honor_reward : Double
+  pub mut threnody_title : String
+  pub mut threnody_cost : Double
+  pub mut attack_speed : Double
+  pub mut attack_speed_flag : Int
+  pub mut battle_flag : Int
+  pub mut battle_id : Int
+  pub mut battle_name : String
+  pub mut battle_name_flag : Int
+  pub mut battle_active : Bool
+  pub mut battle_result : String
+  pub mut battle_result_sign : String
+  pub mut battle_result_amt : Int
+  pub mut battle_result_vis : Bool
+  pub mut battle_left_ships : Int
+  pub mut battle_right_ships : Int
+  pub mut num_left_ships : Int
+  pub mut num_right_ships : Int
+  pub mut unit_size : Double
+  pub mut battle_clock : Int
+  pub mut master_battle_clock : Int
+  pub mut battle_end_delay : Int
+  pub mut battle_end_timer : Int
+  pub ships : Array[Ship]
+  pub battle_numbers : Array[Int]
+
+  // Dismantle / Ending / Prestige / BetterSimPrestige
+  pub mut dismantle : Int
+  pub mut end_timer1 : Int
+  pub mut end_timer2 : Int
+  pub mut end_timer3 : Int
+  pub mut end_timer4 : Int
+  pub mut end_timer5 : Int
+  pub mut end_timer6 : Int
+  pub mut final_clips : Int
+  pub mut prestige_u : Int
+  pub mut prestige_s : Int
+  pub mut sim_stolen_cycles : Int
+  pub mut sim_enhancement : Double
+  pub mut sim_throttling : Double
+  pub mut sim_auto_state : Bool
+  pub mut sim_multicore : Bool
+
+  // Projects (96 core + 2 sim prestige)
+  pub proj_flag : Array[Int]
+  pub proj_uses : Array[Int]
+  pub proj_active : Array[Bool]
+}
+
+pub fn strat_name(idx : Int) -> String {
+  match idx {
+    0 => "随机"
+    1 => "A100"
+    2 => "B100"
+    3 => "贪婪"
+    4 => "慷慨"
+    5 => "极小极大"
+    6 => "以牙还牙"
+    7 => "击败上次"
+    _ => "随机"
+  }
+}
+
+pub fn choice_a_name(i : Int) -> String {
+  let xs = ["合作", "让步", "宏观", "对抗", "下注", "涨价", "歌剧", "走", "正面", "粒子", "离散", "和平", "搜索", "领导", "接受", "接受", "攻击"]
+  if i >= 0 && i < xs.length() { xs[i] } else { "合作" }
+}
+
+pub fn choice_b_name(i : Int) -> String {
+  let xs = ["背叛", "直行", "微观", "退让", "弃牌", "降价", "足球", "留", "反面", "波动", "连续", "战争", "评估", "跟随", "拒绝", "否认", "衰变"]
+  if i >= 0 && i < xs.length() { xs[i] } else { "背叛" }
+}
+
+pub fn new_state(seed_ms : Int64) -> GameState {
+  let q_seed : Array[Double] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+  let q_val : Array[Double] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  let q_act : Array[Int] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  let strat_active : Array[Int] = [1, 0, 0, 0, 0, 0, 0, 0]
+  let strat_score : Array[Int] = [0, 0, 0, 0, 0, 0, 0, 0]
+  let strat_pos : Array[Int] = [1, 1, 1, 1, 1, 1, 1, 1]
+  let msgs : Array[String] = ["欢迎来到宇宙回形针", "", "", "", ""]
+  let proj_flag : Array[Int] = []
+  let proj_uses : Array[Int] = []
+  let proj_active : Array[Bool] = []
+  for _ in 0..<NUM_PROJECTS {
+    proj_flag.push(0)
+    proj_uses.push(1)
+    proj_active.push(false)
+  }
+  let bnums : Array[Int] = []
+  for _ in 0..<105 {
+    bnums.push(1)
+  }
+  GameState::{
+    rng: pa_game_sdk::Rng::new(if seed_ms == 0L { 1337L } else { seed_ms }),
+    fast_accum_ms: 0,
+    slow_tick_div: 0,
+    combat_accum_ms: 0,
+    save_accum_ms: 0,
+    ui_dirty: true,
+    save_dirty: false,
+    pending_flags: 0,
+    toast: "",
+    active_tab: "make",
+    tab_switched: false,
+    confirm_reset_armed: false,
+    clips: 0.0,
+    unused_clips: 0.0,
+    clip_rate: 0.0,
+    clip_rate_temp: 0.0,
+    prev_clips: 0.0,
+    clip_rate_tracker: 0,
+    clipmaker_level: 0,
+    clipper_cost: 5.0,
+    unsold_clips: 0.0,
+    funds: 0.0,
+    margin: 0.25,
+    wire: 1000.0,
+    wire_cost: 20.0,
+    wire_base_price: 20.0,
+    wire_price_counter: 0,
+    wire_price_timer: 0,
+    wire_purchase: 0,
+    wire_supply: 1000.0,
+    wire_buyer_flag: 0,
+    wire_buyer_status: 1,
+    ad_cost: 100.0,
+    marketing: 1.0,
+    marketing_lvl: 1,
+    marketing_effectiveness: 1.0,
+    demand: 5.0,
+    demand_boost: 1.0,
+    clips_sold: 0.0,
+    avg_rev: 0.0,
+    avg_sales: 0.0,
+    income: 0.0,
+    income_tracker: [0.0],
+    income_now: 0.0,
+    rev_per_sec_flag: 0,
+    auto_clipper_flag: 0,
+    mega_clipper_flag: 0,
+    mega_clipper_cost: 500.0,
+    mega_clipper_level: 0,
+    mega_clipper_boost: 1.0,
+    clipper_boost: 1.0,
+    boost_lvl: 0,
+    comp_flag: 0,
+    projects_flag: 0,
+    processors: 1,
+    memory: 1,
+    operations: 0.0,
+    standard_ops: 0.0,
+    temp_ops: 0.0,
+    op_fade: 0.0,
+    op_fade_timer: 0,
+    trust: 2,
+    next_trust: 3000.0,
+    fib1: 2,
+    fib2: 3,
+    creativity: 0.0,
+    creativity_on: false,
+    creativity_speed: 1.0,
+    creativity_counter: 0.0,
+    q_flag: 0,
+    q_clock: 0.0,
+    q_chip_cost: 10000.0,
+    next_qchip: 0,
+    q_fade: 1.0,
+    q_last_msg: "",
+    q_wave_seed: q_seed,
+    q_value: q_val,
+    q_active: q_act,
+    investment_engine_flag: 0,
+    bankroll: 0.0,
+    sec_total: 0.0,
+    port_total: 0.0,
+    riskiness: 5,
+    invest_strat_idx: 1,
+    invest_level: 0,
+    invest_upgrade_cost: 100.0,
+    stock_gain_threshold: 0.5,
+    ledger: 0.0,
+    stock_id: 0,
+    stock_report_ticks: 0,
+    stocks: [],
+    strategy_engine_flag: 0,
+    auto_tourney_flag: 0,
+    auto_tourney_status: 1,
+    tourney_cost: 1000.0,
+    tourney_lvl: 1,
+    tourney_in_prog: 0,
+    strat_counter: 0,
+    current_round: 0,
+    rounds: 1,
+    r_counter: 0,
+    h_strat_pos: 0,
+    v_strat_pos: 0,
+    h_move: 1,
+    v_move: 1,
+    h_move_prev: 1,
+    v_move_prev: 1,
+    payoff_aa: 0,
+    payoff_ab: 0,
+    payoff_ba: 0,
+    payoff_bb: 0,
+    payoff_label_a: "合作",
+    payoff_label_b: "背叛",
+    payoff_hi: -1,
+    pick: 0,
+    yomi: 0.0,
+    yomi_boost: 1.0,
+    results_flag: 0,
+    results_timer: 0,
+    tourney_msg: "开始新锦标赛并选择策略获取约米",
+    winner_ptr: 0,
+    place_score: 0,
+    show_score: 0,
+    high_score: 0,
+    strat_active,
+    strat_score,
+    strat_pos,
+    tourney_results: [],
+    ticks: 0,
+    milestone_flag: 0,
+    human_flag: 1,
+    toth_flag: 0,
+    wire_production_flag: 0,
+    space_flag: 0,
+    factory_flag: 0,
+    harvester_flag: 0,
+    wire_drone_flag: 0,
+    bribe: 1000000.0,
+    drift_king_msg_cost: 1.0,
+    hypno_blink: 0,
+    msgs,
+    available_matter: 6.0e27,
+    acquired_matter: 0.0,
+    total_matter: 3.0e55,
+    found_matter: 6.0e27,
+    maps_rate: 0.0,
+    wpps_rate: 0.0,
+    factory_level: 0.0,
+    factory_cost: 100000000.0,
+    factory_rate: 1000000000.0,
+    factory_boost: 1.0,
+    factory_bill: 0.0,
+    max_factory_level: 0.0,
+    harvester_level: 0.0,
+    harvester_cost: 1000000.0,
+    harvester_rate: 26180337.0,
+    harvester_bill: 0.0,
+    wire_drone_level: 0.0,
+    wire_drone_cost: 1000000.0,
+    wire_drone_rate: 16180339.0,
+    wire_drone_bill: 0.0,
+    drone_boost: 1.0,
+    max_drone_level: 0.0,
+    farm_rate: 50.0,
+    battery_size: 10000.0,
+    factory_power_rate: 200.0,
+    drone_power_rate: 1.0,
+    farm_level: 0.0,
+    battery_level: 0.0,
+    farm_cost: 10000000.0,
+    battery_cost: 1000000.0,
+    stored_power: 0.0,
+    pow_mod: 0.0,
+    farm_bill: 0.0,
+    battery_bill: 0.0,
+    momentum: 0,
+    power_supply: 0.0,
+    power_demand: 0.0,
+    fac_pow_demand: 0.0,
+    drone_pow_demand: 0.0,
+    swarm_flag: 0,
+    swarm_status: 7,
+    swarm_gifts: 0.0,
+    next_gift: 0.0,
+    gift_period: 125000.0,
+    gift_bits: 0.0,
+    gift_countdown: 125000.0,
+    slider_pos: 0,
+    entertain_cost: 10000.0,
+    boredom_level: 0,
+    boredom_flag: 0,
+    boredom_msg: 0,
+    disorg_counter: 0.0,
+    disorg_flag: 0,
+    disorg_msg: 0,
+    synch_cost: 5000.0,
+    probe_count: 0.0,
+    probe_speed: 0,
+    probe_nav: 0,
+    probe_rep: 0,
+    probe_haz: 0,
+    probe_fac: 0,
+    probe_harv: 0,
+    probe_wire: 0,
+    probe_combat: 0,
+    probe_trust: 0,
+    probe_used_trust: 0,
+    max_trust: 20,
+    max_trust_cost: 91117.99,
+    probe_trust_cost: 500.0,
+    probe_cost: 1.0e17,
+    probe_launch_level: 0,
+    probe_descendents: 0.0,
+    partial_probe_spawn: 0.0,
+    partial_probe_haz: 0.0,
+    probes_lost_haz: 0.0,
+    probes_lost_drift: 0.0,
+    probes_lost_combat: 0.0,
+    drifter_count: 0.0,
+    drifters_killed: 0.0,
+    mdps_rate: 0.0,
+    honor: 0.0,
+    honor_count: 0,
+    bonus_honor: 0.0,
+    honor_reward: 0.0,
+    threnody_title: "迪伦斯坦 1",
+    threnody_cost: 50000.0,
+    attack_speed: 0.2,
+    attack_speed_flag: 0,
+    battle_flag: 0,
+    battle_id: 0,
+    battle_name: "",
+    battle_name_flag: 0,
+    battle_active: false,
+    battle_result: "",
+    battle_result_sign: "+",
+    battle_result_amt: 0,
+    battle_result_vis: false,
+    battle_left_ships: 0,
+    battle_right_ships: 0,
+    num_left_ships: 0,
+    num_right_ships: 0,
+    unit_size: 1.0,
+    battle_clock: 0,
+    master_battle_clock: 0,
+    battle_end_delay: 0,
+    battle_end_timer: 100,
+    ships: [],
+    battle_numbers: bnums,
+    dismantle: 0,
+    end_timer1: 0,
+    end_timer2: 0,
+    end_timer3: 0,
+    end_timer4: 0,
+    end_timer5: 0,
+    end_timer6: 0,
+    final_clips: 0,
+    prestige_u: 0,
+    prestige_s: 0,
+    sim_stolen_cycles: 0,
+    sim_enhancement: 0.0,
+    sim_throttling: 0.0,
+    sim_auto_state: false,
+    sim_multicore: false,
+    proj_flag,
+    proj_uses,
+    proj_active,
+  }
+}
+
+pub fn push_msg(s : GameState, msg : String) -> Unit {
+  if msg == "" { return }
+  if s.msgs[0] == msg {
+    return
+  }
+  s.msgs[4] = s.msgs[3]
+  s.msgs[3] = s.msgs[2]
+  s.msgs[2] = s.msgs[1]
+  s.msgs[1] = s.msgs[0]
+  s.msgs[0] = msg
+  s.ui_dirty = true
+}
+
+pub fn active_strats_list(s : GameState) -> Array[Int] {
+  let out : Array[Int] = []
+  for i in 0..<8 {
+    if s.strat_active[i] == 1 {
+      out.push(i)
+    }
+  }
+  if out.length() == 0 { out.push(0) }
+  out
+}
+
+pub fn reset_keep_prestige(s : GameState, seed_ms : Int64) -> GameState {
+  let u = s.prestige_u
+  let sv = s.prestige_s
+  let ns = new_state(seed_ms)
+  ns.prestige_u = u
+  ns.prestige_s = sv
+  ns.save_dirty = true
+  ns.ui_dirty = true
+  ns.toast = "已进入新宇宙"
+  ns.pending_flags = ns.pending_flags | pa_game_sdk::FLAG_TOAST | pa_game_sdk::FLAG_HAPTIC_CONFIRM
+  push_msg(ns, "新宇宙已开始（U:\{u + 1} / S:\{sv + 1}）")
+  ns
+}
+
+pub fn save_to_buf(s : GameState, b : pa_game_sdk::StrBuf) -> Unit {
+  b.clear()
+  b.push_byte(123)
+  pa_game_sdk::jw_kv_int(b, "v", 1, true)
+  pa_game_sdk::jw_kv_str(b, "slug", "paperclips", false)
+  pa_game_sdk::jw_kv_i64(b, "rng", s.rng.state, false)
+  pa_game_sdk::jw_kv_str(b, "tab", s.active_tab, false)
+  pa_game_sdk::jw_kv_num(b, "clips", s.clips, false)
+  pa_game_sdk::jw_kv_num(b, "unusedClips", s.unused_clips, false)
+  pa_game_sdk::jw_kv_num(b, "clipRate", s.clip_rate, false)
+  pa_game_sdk::jw_kv_int(b, "clipmakerLevel", s.clipmaker_level, false)
+  pa_game_sdk::jw_kv_num(b, "clipperCost", s.clipper_cost, false)
+  pa_game_sdk::jw_kv_num(b, "unsoldClips", s.unsold_clips, false)
+  pa_game_sdk::jw_kv_num(b, "funds", s.funds, false)
+  pa_game_sdk::jw_kv_num(b, "margin", s.margin, false)
+  pa_game_sdk::jw_kv_num(b, "wire", s.wire, false)
+  pa_game_sdk::jw_kv_num(b, "wireCost", s.wire_cost, false)
+  pa_game_sdk::jw_kv_num(b, "wireBasePrice", s.wire_base_price, false)
+  pa_game_sdk::jw_kv_int(b, "wirePriceCounter", s.wire_price_counter, false)
+  pa_game_sdk::jw_kv_int(b, "wirePriceTimer", s.wire_price_timer, false)
+  pa_game_sdk::jw_kv_int(b, "wirePurchase", s.wire_purchase, false)
+  pa_game_sdk::jw_kv_num(b, "wireSupply", s.wire_supply, false)
+  pa_game_sdk::jw_kv_int(b, "wireBuyerFlag", s.wire_buyer_flag, false)
+  pa_game_sdk::jw_kv_int(b, "wireBuyerStatus", s.wire_buyer_status, false)
+  pa_game_sdk::jw_kv_num(b, "adCost", s.ad_cost, false)
+  pa_game_sdk::jw_kv_int(b, "marketingLvl", s.marketing_lvl, false)
+  pa_game_sdk::jw_kv_num(b, "marketingEffectiveness", s.marketing_effectiveness, false)
+  pa_game_sdk::jw_kv_num(b, "demand", s.demand, false)
+  pa_game_sdk::jw_kv_num(b, "demandBoost", s.demand_boost, false)
+  pa_game_sdk::jw_kv_num(b, "clipsSold", s.clips_sold, false)
+  pa_game_sdk::jw_kv_num(b, "income", s.income, false)
+  pa_game_sdk::jw_kv_int(b, "revPerSecFlag", s.rev_per_sec_flag, false)
+  pa_game_sdk::jw_kv_int(b, "autoClipperFlag", s.auto_clipper_flag, false)
+  pa_game_sdk::jw_kv_int(b, "megaClipperFlag", s.mega_clipper_flag, false)
+  pa_game_sdk::jw_kv_num(b, "megaClipperCost", s.mega_clipper_cost, false)
+  pa_game_sdk::jw_kv_int(b, "megaClipperLevel", s.mega_clipper_level, false)
+  pa_game_sdk::jw_kv_num(b, "megaClipperBoost", s.mega_clipper_boost, false)
+  pa_game_sdk::jw_kv_num(b, "clipperBoost", s.clipper_boost, false)
+  pa_game_sdk::jw_kv_int(b, "boostLvl", s.boost_lvl, false)
+  pa_game_sdk::jw_kv_int(b, "compFlag", s.comp_flag, false)
+  pa_game_sdk::jw_kv_int(b, "projectsFlag", s.projects_flag, false)
+  pa_game_sdk::jw_kv_int(b, "processors", s.processors, false)
+  pa_game_sdk::jw_kv_int(b, "memory", s.memory, false)
+  pa_game_sdk::jw_kv_num(b, "operations", s.operations, false)
+  pa_game_sdk::jw_kv_num(b, "standardOps", s.standard_ops, false)
+  pa_game_sdk::jw_kv_num(b, "tempOps", s.temp_ops, false)
+  pa_game_sdk::jw_kv_num(b, "opFade", s.op_fade, false)
+  pa_game_sdk::jw_kv_int(b, "trust", s.trust, false)
+  pa_game_sdk::jw_kv_num(b, "nextTrust", s.next_trust, false)
+  pa_game_sdk::jw_kv_int(b, "fib1", s.fib1, false)
+  pa_game_sdk::jw_kv_int(b, "fib2", s.fib2, false)
+  pa_game_sdk::jw_kv_num(b, "creativity", s.creativity, false)
+  pa_game_sdk::jw_kv_bool(b, "creativityOn", s.creativity_on, false)
+  pa_game_sdk::jw_kv_num(b, "creativitySpeed", s.creativity_speed, false)
+  pa_game_sdk::jw_kv_int(b, "qFlag", s.q_flag, false)
+  pa_game_sdk::jw_kv_num(b, "qClock", s.q_clock, false)
+  pa_game_sdk::jw_kv_num(b, "qChipCost", s.q_chip_cost, false)
+  pa_game_sdk::jw_kv_int(b, "nextQchip", s.next_qchip, false)
+  pa_game_sdk::jw_key(b, "qActive", false)
+  b.push_byte(91)
+  for i in 0..<10 {
+    if i > 0 { b.push_byte(44) }
+    b.push_int(s.q_active[i])
+  }
+  b.push_byte(93)
+  pa_game_sdk::jw_kv_int(b, "investmentEngineFlag", s.investment_engine_flag, false)
+  pa_game_sdk::jw_kv_num(b, "bankroll", s.bankroll, false)
+  pa_game_sdk::jw_kv_num(b, "secTotal", s.sec_total, false)
+  pa_game_sdk::jw_kv_num(b, "portTotal", s.port_total, false)
+  pa_game_sdk::jw_kv_int(b, "investStratIdx", s.invest_strat_idx, false)
+  pa_game_sdk::jw_kv_int(b, "investLevel", s.invest_level, false)
+  pa_game_sdk::jw_kv_num(b, "investUpgradeCost", s.invest_upgrade_cost, false)
+  pa_game_sdk::jw_kv_num(b, "stockGainThreshold", s.stock_gain_threshold, false)
+  pa_game_sdk::jw_kv_num(b, "ledger", s.ledger, false)
+  pa_game_sdk::jw_kv_int(b, "stockID", s.stock_id, false)
+  pa_game_sdk::jw_key(b, "stocks", false)
+  b.push_byte(91)
+  for i in 0..<s.stocks.length() {
+    if i > 0 { b.push_byte(44) }
+    let st = s.stocks[i]
+    b.push_byte(123)
+    pa_game_sdk::jw_kv_int(b, "id", st.id, true)
+    pa_game_sdk::jw_kv_str(b, "s", st.symbol, false)
+    pa_game_sdk::jw_kv_num(b, "p", st.price, false)
+    pa_game_sdk::jw_kv_num(b, "a", st.amount, false)
+    pa_game_sdk::jw_kv_num(b, "t", st.total, false)
+    pa_game_sdk::jw_kv_num(b, "f", st.profit, false)
+    pa_game_sdk::jw_kv_int(b, "g", st.age, false)
+    b.push_byte(125)
+  }
+  b.push_byte(93)
+  pa_game_sdk::jw_kv_int(b, "strategyEngineFlag", s.strategy_engine_flag, false)
+  pa_game_sdk::jw_kv_int(b, "autoTourneyFlag", s.auto_tourney_flag, false)
+  pa_game_sdk::jw_kv_int(b, "autoTourneyStatus", s.auto_tourney_status, false)
+  pa_game_sdk::jw_kv_num(b, "tourneyCost", s.tourney_cost, false)
+  pa_game_sdk::jw_kv_int(b, "tourneyLvl", s.tourney_lvl, false)
+  pa_game_sdk::jw_kv_int(b, "pick", s.pick, false)
+  pa_game_sdk::jw_kv_num(b, "yomi", s.yomi, false)
+  pa_game_sdk::jw_kv_num(b, "yomiBoost", s.yomi_boost, false)
+  pa_game_sdk::jw_key(b, "stratsActive", false)
+  b.push_byte(91)
+  for i in 0..<8 {
+    if i > 0 { b.push_byte(44) }
+    b.push_int(s.strat_active[i])
+  }
+  b.push_byte(93)
+  pa_game_sdk::jw_kv_int(b, "ticks", s.ticks, false)
+  pa_game_sdk::jw_kv_int(b, "milestoneFlag", s.milestone_flag, false)
+  pa_game_sdk::jw_kv_int(b, "humanFlag", s.human_flag, false)
+  pa_game_sdk::jw_kv_int(b, "tothFlag", s.toth_flag, false)
+  pa_game_sdk::jw_kv_int(b, "wireProductionFlag", s.wire_production_flag, false)
+  pa_game_sdk::jw_kv_int(b, "spaceFlag", s.space_flag, false)
+  pa_game_sdk::jw_kv_int(b, "factoryFlag", s.factory_flag, false)
+  pa_game_sdk::jw_kv_int(b, "harvesterFlag", s.harvester_flag, false)
+  pa_game_sdk::jw_kv_int(b, "wireDroneFlag", s.wire_drone_flag, false)
+  pa_game_sdk::jw_kv_num(b, "bribe", s.bribe, false)
+  pa_game_sdk::jw_kv_num(b, "availableMatter", s.available_matter, false)
+  pa_game_sdk::jw_kv_num(b, "acquiredMatter", s.acquired_matter, false)
+  pa_game_sdk::jw_kv_num(b, "totalMatter", s.total_matter, false)
+  pa_game_sdk::jw_kv_num(b, "foundMatter", s.found_matter, false)
+  pa_game_sdk::jw_kv_num(b, "factoryLevel", s.factory_level, false)
+  pa_game_sdk::jw_kv_num(b, "factoryCost", s.factory_cost, false)
+  pa_game_sdk::jw_kv_num(b, "factoryRate", s.factory_rate, false)
+  pa_game_sdk::jw_kv_num(b, "factoryBoost", s.factory_boost, false)
+  pa_game_sdk::jw_kv_num(b, "factoryBill", s.factory_bill, false)
+  pa_game_sdk::jw_kv_num(b, "maxFactoryLevel", s.max_factory_level, false)
+  pa_game_sdk::jw_kv_num(b, "harvesterLevel", s.harvester_level, false)
+  pa_game_sdk::jw_kv_num(b, "harvesterCost", s.harvester_cost, false)
+  pa_game_sdk::jw_kv_num(b, "harvesterRate", s.harvester_rate, false)
+  pa_game_sdk::jw_kv_num(b, "harvesterBill", s.harvester_bill, false)
+  pa_game_sdk::jw_kv_num(b, "wireDroneLevel", s.wire_drone_level, false)
+  pa_game_sdk::jw_kv_num(b, "wireDroneCost", s.wire_drone_cost, false)
+  pa_game_sdk::jw_kv_num(b, "wireDroneRate", s.wire_drone_rate, false)
+  pa_game_sdk::jw_kv_num(b, "wireDroneBill", s.wire_drone_bill, false)
+  pa_game_sdk::jw_kv_num(b, "droneBoost", s.drone_boost, false)
+  pa_game_sdk::jw_kv_num(b, "maxDroneLevel", s.max_drone_level, false)
+  pa_game_sdk::jw_kv_num(b, "farmLevel", s.farm_level, false)
+  pa_game_sdk::jw_kv_num(b, "batteryLevel", s.battery_level, false)
+  pa_game_sdk::jw_kv_num(b, "farmCost", s.farm_cost, false)
+  pa_game_sdk::jw_kv_num(b, "batteryCost", s.battery_cost, false)
+  pa_game_sdk::jw_kv_num(b, "storedPower", s.stored_power, false)
+  pa_game_sdk::jw_kv_num(b, "powMod", s.pow_mod, false)
+  pa_game_sdk::jw_kv_num(b, "farmBill", s.farm_bill, false)
+  pa_game_sdk::jw_kv_num(b, "batteryBill", s.battery_bill, false)
+  pa_game_sdk::jw_kv_int(b, "momentum", s.momentum, false)
+  pa_game_sdk::jw_kv_int(b, "swarmFlag", s.swarm_flag, false)
+  pa_game_sdk::jw_kv_int(b, "swarmStatus", s.swarm_status, false)
+  pa_game_sdk::jw_kv_num(b, "swarmGifts", s.swarm_gifts, false)
+  pa_game_sdk::jw_kv_num(b, "giftBits", s.gift_bits, false)
+  pa_game_sdk::jw_kv_num(b, "giftCountdown", s.gift_countdown, false)
+  pa_game_sdk::jw_kv_int(b, "sliderPos", s.slider_pos, false)
+  pa_game_sdk::jw_kv_num(b, "entertainCost", s.entertain_cost, false)
+  pa_game_sdk::jw_kv_int(b, "boredomLevel", s.boredom_level, false)
+  pa_game_sdk::jw_kv_int(b, "boredomFlag", s.boredom_flag, false)
+  pa_game_sdk::jw_kv_num(b, "disorgCounter", s.disorg_counter, false)
+  pa_game_sdk::jw_kv_int(b, "disorgFlag", s.disorg_flag, false)
+  pa_game_sdk::jw_kv_num(b, "probeCount", s.probe_count, false)
+  pa_game_sdk::jw_kv_int(b, "probeSpeed", s.probe_speed, false)
+  pa_game_sdk::jw_kv_int(b, "probeNav", s.probe_nav, false)
+  pa_game_sdk::jw_kv_int(b, "probeRep", s.probe_rep, false)
+  pa_game_sdk::jw_kv_int(b, "probeHaz", s.probe_haz, false)
+  pa_game_sdk::jw_kv_int(b, "probeFac", s.probe_fac, false)
+  pa_game_sdk::jw_kv_int(b, "probeHarv", s.probe_harv, false)
+  pa_game_sdk::jw_kv_int(b, "probeWire", s.probe_wire, false)
+  pa_game_sdk::jw_kv_int(b, "probeCombat", s.probe_combat, false)
+  pa_game_sdk::jw_kv_int(b, "probeTrust", s.probe_trust, false)
+  pa_game_sdk::jw_kv_int(b, "maxTrust", s.max_trust, false)
+  pa_game_sdk::jw_kv_num(b, "probeTrustCost", s.probe_trust_cost, false)
+  pa_game_sdk::jw_kv_int(b, "probeLaunchLevel", s.probe_launch_level, false)
+  pa_game_sdk::jw_kv_num(b, "probeDescendents", s.probe_descendents, false)
+  pa_game_sdk::jw_kv_num(b, "probesLostHaz", s.probes_lost_haz, false)
+  pa_game_sdk::jw_kv_num(b, "probesLostDrift", s.probes_lost_drift, false)
+  pa_game_sdk::jw_kv_num(b, "probesLostCombat", s.probes_lost_combat, false)
+  pa_game_sdk::jw_kv_num(b, "drifterCount", s.drifter_count, false)
+  pa_game_sdk::jw_kv_num(b, "driftersKilled", s.drifters_killed, false)
+  pa_game_sdk::jw_kv_num(b, "honor", s.honor, false)
+  pa_game_sdk::jw_kv_num(b, "bonusHonor", s.bonus_honor, false)
+  pa_game_sdk::jw_kv_str(b, "threnodyTitle", s.threnody_title, false)
+  pa_game_sdk::jw_kv_num(b, "threnodyCost", s.threnody_cost, false)
+  pa_game_sdk::jw_kv_num(b, "attackSpeed", s.attack_speed, false)
+  pa_game_sdk::jw_kv_int(b, "attackSpeedFlag", s.attack_speed_flag, false)
+  pa_game_sdk::jw_kv_int(b, "battleFlag", s.battle_flag, false)
+  pa_game_sdk::jw_kv_int(b, "battleID", s.battle_id, false)
+  pa_game_sdk::jw_kv_int(b, "battleNameFlag", s.battle_name_flag, false)
+  pa_game_sdk::jw_kv_int(b, "battleEndTimer", s.battle_end_timer, false)
+  pa_game_sdk::jw_kv_int(b, "dismantle", s.dismantle, false)
+  pa_game_sdk::jw_kv_int(b, "endTimer1", s.end_timer1, false)
+  pa_game_sdk::jw_kv_int(b, "endTimer2", s.end_timer2, false)
+  pa_game_sdk::jw_kv_int(b, "endTimer3", s.end_timer3, false)
+  pa_game_sdk::jw_kv_int(b, "endTimer4", s.end_timer4, false)
+  pa_game_sdk::jw_kv_int(b, "endTimer5", s.end_timer5, false)
+  pa_game_sdk::jw_kv_int(b, "endTimer6", s.end_timer6, false)
+  pa_game_sdk::jw_kv_int(b, "finalClips", s.final_clips, false)
+  pa_game_sdk::jw_kv_int(b, "prestigeU", s.prestige_u, false)
+  pa_game_sdk::jw_kv_int(b, "prestigeS", s.prestige_s, false)
+  pa_game_sdk::jw_kv_int(b, "simStolen", s.sim_stolen_cycles, false)
+  pa_game_sdk::jw_kv_num(b, "simThrottle", s.sim_throttling, false)
+  pa_game_sdk::jw_kv_bool(b, "simAuto", s.sim_auto_state, false)
+  pa_game_sdk::jw_kv_bool(b, "simMulti", s.sim_multicore, false)
+  pa_game_sdk::jw_key(b, "msgs", false)
+  b.push_byte(91)
+  for i in 0..<5 {
+    if i > 0 { b.push_byte(44) }
+    b.push_json_str(s.msgs[i])
+  }
+  b.push_byte(93)
+  pa_game_sdk::jw_key(b, "pf", false)
+  b.push_byte(91)
+  for i in 0..<NUM_PROJECTS {
+    if i > 0 { b.push_byte(44) }
+    b.push_int(s.proj_flag[i])
+  }
+  b.push_byte(93)
+  pa_game_sdk::jw_key(b, "pu", false)
+  b.push_byte(91)
+  for i in 0..<NUM_PROJECTS {
+    if i > 0 { b.push_byte(44) }
+    b.push_int(s.proj_uses[i])
+  }
+  b.push_byte(93)
+  pa_game_sdk::jw_key(b, "pa", false)
+  b.push_byte(91)
+  for i in 0..<NUM_PROJECTS {
+    if i > 0 { b.push_byte(44) }
+    b.push_int(if s.proj_active[i] { 1 } else { 0 })
+  }
+  b.push_byte(93)
+  b.push_byte(125)
+}
+
+pub fn load_into_state(s : GameState, json_txt : String) -> Unit {
+  if json_txt.length() < 4 { return }
+  let root = pa_game_sdk::j_parse(json_txt)
+  // Support both native pa-game-v1 saves (`v: 1`) and legacy flat JS `saveGame` objects gracefully.
+  let v = pa_game_sdk::j_int(root, "v", 0)
+  let src = if v == 0 {
+    match pa_game_sdk::j_get(root, "saveGame") {
+      Some(obj) => obj
+      None => root
+    }
+  } else {
+    root
+  }
+  if pa_game_sdk::j_get(src, "clips") is None { return }
+
+  let rs = pa_game_sdk::j_i64(src, "rng", s.rng.state)
+  if rs != 0L { s.rng.state = rs }
+  let tab = pa_game_sdk::j_str(src, "tab", "make")
+  if tab != "" { s.active_tab = tab }
+  s.clips = pa_game_sdk::j_num(src, "clips", s.clips)
+  s.unused_clips = pa_game_sdk::j_num(src, "unusedClips", s.unused_clips)
+  s.clip_rate = pa_game_sdk::j_num(src, "clipRate", s.clip_rate)
+  s.prev_clips = s.clips
+  s.clipmaker_level = pa_game_sdk::j_int(src, "clipmakerLevel", s.clipmaker_level)
+  s.clipper_cost = pa_game_sdk::j_num(src, "clipperCost", s.clipper_cost)
+  s.unsold_clips = pa_game_sdk::j_num(src, "unsoldClips", s.unsold_clips)
+  s.funds = pa_game_sdk::j_num(src, "funds", s.funds)
+  s.margin = pa_game_sdk::j_num(src, "margin", s.margin)
+  if s.margin < 0.01 { s.margin = 0.01 }
+  s.wire = pa_game_sdk::j_num(src, "wire", s.wire)
+  s.wire_cost = pa_game_sdk::j_num(src, "wireCost", s.wire_cost)
+  s.wire_base_price = pa_game_sdk::j_num(src, "wireBasePrice", s.wire_base_price)
+  s.wire_price_counter = pa_game_sdk::j_int(src, "wirePriceCounter", s.wire_price_counter)
+  s.wire_price_timer = pa_game_sdk::j_int(src, "wirePriceTimer", s.wire_price_timer)
+  s.wire_purchase = pa_game_sdk::j_int(src, "wirePurchase", s.wire_purchase)
+  s.wire_supply = pa_game_sdk::j_num(src, "wireSupply", s.wire_supply)
+  s.wire_buyer_flag = pa_game_sdk::j_int(src, "wireBuyerFlag", s.wire_buyer_flag)
+  s.wire_buyer_status = pa_game_sdk::j_int(src, "wireBuyerStatus", s.wire_buyer_status)
+  s.ad_cost = pa_game_sdk::j_num(src, "adCost", s.ad_cost)
+  s.marketing_lvl = pa_game_sdk::j_int(src, "marketingLvl", s.marketing_lvl)
+  s.marketing_effectiveness = pa_game_sdk::j_num(src, "marketingEffectiveness", s.marketing_effectiveness)
+  s.demand = pa_game_sdk::j_num(src, "demand", s.demand)
+  s.demand_boost = pa_game_sdk::j_num(src, "demandBoost", s.demand_boost)
+  s.clips_sold = pa_game_sdk::j_num(src, "clipsSold", s.clips_sold)
+  s.income = pa_game_sdk::j_num(src, "income", s.income)
+  s.income_now = s.income
+  s.rev_per_sec_flag = pa_game_sdk::j_int(src, "revPerSecFlag", s.rev_per_sec_flag)
+  s.auto_clipper_flag = pa_game_sdk::j_int(src, "autoClipperFlag", s.auto_clipper_flag)
+  s.mega_clipper_flag = pa_game_sdk::j_int(src, "megaClipperFlag", s.mega_clipper_flag)
+  s.mega_clipper_cost = pa_game_sdk::j_num(src, "megaClipperCost", s.mega_clipper_cost)
+  s.mega_clipper_level = pa_game_sdk::j_int(src, "megaClipperLevel", s.mega_clipper_level)
+  s.mega_clipper_boost = pa_game_sdk::j_num(src, "megaClipperBoost", s.mega_clipper_boost)
+  s.clipper_boost = pa_game_sdk::j_num(src, "clipperBoost", s.clipper_boost)
+  s.boost_lvl = pa_game_sdk::j_int(src, "boostLvl", s.boost_lvl)
+  s.comp_flag = pa_game_sdk::j_int(src, "compFlag", s.comp_flag)
+  s.projects_flag = pa_game_sdk::j_int(src, "projectsFlag", s.projects_flag)
+  s.processors = pa_game_sdk::j_int(src, "processors", s.processors)
+  s.memory = pa_game_sdk::j_int(src, "memory", s.memory)
+  s.operations = pa_game_sdk::j_num(src, "operations", s.operations)
+  s.standard_ops = pa_game_sdk::j_num(src, "standardOps", s.standard_ops)
+  s.temp_ops = pa_game_sdk::j_num(src, "tempOps", s.temp_ops)
+  s.op_fade = pa_game_sdk::j_num(src, "opFade", s.op_fade)
+  s.trust = pa_game_sdk::j_int(src, "trust", s.trust)
+  s.next_trust = pa_game_sdk::j_num(src, "nextTrust", s.next_trust)
+  s.fib1 = pa_game_sdk::j_int(src, "fib1", s.fib1)
+  s.fib2 = pa_game_sdk::j_int(src, "fib2", s.fib2)
+  s.creativity = pa_game_sdk::j_num(src, "creativity", s.creativity)
+  s.creativity_on = pa_game_sdk::j_bool(src, "creativityOn", s.creativity_on)
+  s.creativity_speed = pa_game_sdk::j_num(src, "creativitySpeed", s.creativity_speed)
+  s.q_flag = pa_game_sdk::j_int(src, "qFlag", s.q_flag)
+  s.q_clock = pa_game_sdk::j_num(src, "qClock", s.q_clock)
+  s.q_chip_cost = pa_game_sdk::j_num(src, "qChipCost", s.q_chip_cost)
+  s.next_qchip = pa_game_sdk::j_int(src, "nextQchip", s.next_qchip)
+  let qa = pa_game_sdk::j_arr(src, "qActive")
+  for i in 0..<qa.length() {
+    if i < 10 {
+      match qa[i] {
+        pa_game_sdk::JVal::Num(x) => s.q_active[i] = pa_game_sdk::d_round(x).to_int()
+        _ => ()
+      }
+    }
+  }
+  s.investment_engine_flag = pa_game_sdk::j_int(src, "investmentEngineFlag", s.investment_engine_flag)
+  s.bankroll = pa_game_sdk::j_num(src, "bankroll", s.bankroll)
+  s.sec_total = pa_game_sdk::j_num(src, "secTotal", s.sec_total)
+  s.port_total = pa_game_sdk::j_num(src, "portTotal", s.port_total)
+  s.invest_strat_idx = pa_game_sdk::j_int(src, "investStratIdx", s.invest_strat_idx)
+  s.riskiness = if s.invest_strat_idx == 0 { 7 } else if s.invest_strat_idx == 2 { 1 } else { 5 }
+  s.invest_level = pa_game_sdk::j_int(src, "investLevel", s.invest_level)
+  s.invest_upgrade_cost = pa_game_sdk::j_num(src, "investUpgradeCost", s.invest_upgrade_cost)
+  s.stock_gain_threshold = pa_game_sdk::j_num(src, "stockGainThreshold", s.stock_gain_threshold)
+  s.ledger = pa_game_sdk::j_num(src, "ledger", s.ledger)
+  s.stock_id = pa_game_sdk::j_int(src, "stockID", s.stock_id)
+  let sks = pa_game_sdk::j_arr(src, "stocks")
+  if sks.length() > 0 {
+    s.stocks.clear()
+    for item in sks {
+      s.stocks.push(StockItem::{
+        id: pa_game_sdk::j_int(item, "id", 0),
+        symbol: pa_game_sdk::j_str(item, "s", pa_game_sdk::j_str(item, "symbol", "CLIP")),
+        price: pa_game_sdk::j_num(item, "p", pa_game_sdk::j_num(item, "price", 1.0)),
+        amount: pa_game_sdk::j_num(item, "a", pa_game_sdk::j_num(item, "amount", 0.0)),
+        total: pa_game_sdk::j_num(item, "t", pa_game_sdk::j_num(item, "total", 0.0)),
+        profit: pa_game_sdk::j_num(item, "f", pa_game_sdk::j_num(item, "profit", 0.0)),
+        age: pa_game_sdk::j_int(item, "g", pa_game_sdk::j_int(item, "age", 0)),
+      })
+    }
+  }
+  s.strategy_engine_flag = pa_game_sdk::j_int(src, "strategyEngineFlag", s.strategy_engine_flag)
+  s.auto_tourney_flag = pa_game_sdk::j_int(src, "autoTourneyFlag", s.auto_tourney_flag)
+  s.auto_tourney_status = pa_game_sdk::j_int(src, "autoTourneyStatus", s.auto_tourney_status)
+  s.tourney_cost = pa_game_sdk::j_num(src, "tourneyCost", s.tourney_cost)
+  s.tourney_lvl = pa_game_sdk::j_int(src, "tourneyLvl", s.tourney_lvl)
+  s.pick = pa_game_sdk::j_int(src, "pick", s.pick)
+  if s.pick < 0 || s.pick > 7 { s.pick = 0 }
+  s.yomi = pa_game_sdk::j_num(src, "yomi", s.yomi)
+  s.yomi_boost = pa_game_sdk::j_num(src, "yomiBoost", s.yomi_boost)
+  let sa = pa_game_sdk::j_arr(src, "stratsActive")
+  for i in 0..<sa.length() {
+    if i < 8 {
+      match sa[i] {
+        pa_game_sdk::JVal::Num(x) => s.strat_active[i] = pa_game_sdk::d_round(x).to_int()
+        _ => ()
+      }
+    }
+  }
+  s.ticks = pa_game_sdk::j_int(src, "ticks", s.ticks)
+  s.milestone_flag = pa_game_sdk::j_int(src, "milestoneFlag", s.milestone_flag)
+  s.human_flag = pa_game_sdk::j_int(src, "humanFlag", s.human_flag)
+  s.toth_flag = pa_game_sdk::j_int(src, "tothFlag", s.toth_flag)
+  s.wire_production_flag = pa_game_sdk::j_int(src, "wireProductionFlag", s.wire_production_flag)
+  s.space_flag = pa_game_sdk::j_int(src, "spaceFlag", s.space_flag)
+  s.factory_flag = pa_game_sdk::j_int(src, "factoryFlag", s.factory_flag)
+  s.harvester_flag = pa_game_sdk::j_int(src, "harvesterFlag", s.harvester_flag)
+  s.wire_drone_flag = pa_game_sdk::j_int(src, "wireDroneFlag", s.wire_drone_flag)
+  s.bribe = pa_game_sdk::j_num(src, "bribe", s.bribe)
+  s.available_matter = pa_game_sdk::j_num(src, "availableMatter", s.available_matter)
+  s.acquired_matter = pa_game_sdk::j_num(src, "acquiredMatter", s.acquired_matter)
+  s.total_matter = pa_game_sdk::j_num(src, "totalMatter", s.total_matter)
+  s.found_matter = pa_game_sdk::j_num(src, "foundMatter", s.found_matter)
+  s.factory_level = pa_game_sdk::j_num(src, "factoryLevel", s.factory_level)
+  s.factory_cost = pa_game_sdk::j_num(src, "factoryCost", s.factory_cost)
+  s.factory_rate = pa_game_sdk::j_num(src, "factoryRate", s.factory_rate)
+  s.factory_boost = pa_game_sdk::j_num(src, "factoryBoost", s.factory_boost)
+  s.factory_bill = pa_game_sdk::j_num(src, "factoryBill", s.factory_bill)
+  s.max_factory_level = pa_game_sdk::j_num(src, "maxFactoryLevel", s.max_factory_level)
+  s.harvester_level = pa_game_sdk::j_num(src, "harvesterLevel", s.harvester_level)
+  s.harvester_cost = pa_game_sdk::j_num(src, "harvesterCost", s.harvester_cost)
+  s.harvester_rate = pa_game_sdk::j_num(src, "harvesterRate", s.harvester_rate)
+  s.harvester_bill = pa_game_sdk::j_num(src, "harvesterBill", s.harvester_bill)
+  s.wire_drone_level = pa_game_sdk::j_num(src, "wireDroneLevel", s.wire_drone_level)
+  s.wire_drone_cost = pa_game_sdk::j_num(src, "wireDroneCost", s.wire_drone_cost)
+  s.wire_drone_rate = pa_game_sdk::j_num(src, "wireDroneRate", s.wire_drone_rate)
+  s.wire_drone_bill = pa_game_sdk::j_num(src, "wireDroneBill", s.wire_drone_bill)
+  s.drone_boost = pa_game_sdk::j_num(src, "droneBoost", s.drone_boost)
+  s.max_drone_level = pa_game_sdk::j_num(src, "maxDroneLevel", s.max_drone_level)
+  s.farm_level = pa_game_sdk::j_num(src, "farmLevel", s.farm_level)
+  s.battery_level = pa_game_sdk::j_num(src, "batteryLevel", s.battery_level)
+  s.farm_cost = pa_game_sdk::j_num(src, "farmCost", s.farm_cost)
+  s.battery_cost = pa_game_sdk::j_num(src, "batteryCost", s.battery_cost)
+  s.stored_power = pa_game_sdk::j_num(src, "storedPower", s.stored_power)
+  s.pow_mod = pa_game_sdk::j_num(src, "powMod", s.pow_mod)
+  s.farm_bill = pa_game_sdk::j_num(src, "farmBill", s.farm_bill)
+  s.battery_bill = pa_game_sdk::j_num(src, "batteryBill", s.battery_bill)
+  s.momentum = pa_game_sdk::j_int(src, "momentum", s.momentum)
+  s.swarm_flag = pa_game_sdk::j_int(src, "swarmFlag", s.swarm_flag)
+  s.swarm_status = pa_game_sdk::j_int(src, "swarmStatus", s.swarm_status)
+  s.swarm_gifts = pa_game_sdk::j_num(src, "swarmGifts", s.swarm_gifts)
+  s.gift_bits = pa_game_sdk::j_num(src, "giftBits", s.gift_bits)
+  s.gift_countdown = pa_game_sdk::j_num(src, "giftCountdown", s.gift_countdown)
+  s.slider_pos = pa_game_sdk::j_int(src, "sliderPos", s.slider_pos)
+  s.entertain_cost = pa_game_sdk::j_num(src, "entertainCost", s.entertain_cost)
+  s.boredom_level = pa_game_sdk::j_int(src, "boredomLevel", s.boredom_level)
+  s.boredom_flag = pa_game_sdk::j_int(src, "boredomFlag", s.boredom_flag)
+  s.disorg_counter = pa_game_sdk::j_num(src, "disorgCounter", s.disorg_counter)
+  s.disorg_flag = pa_game_sdk::j_int(src, "disorgFlag", s.disorg_flag)
+  s.probe_count = pa_game_sdk::j_num(src, "probeCount", s.probe_count)
+  s.probe_speed = pa_game_sdk::j_int(src, "probeSpeed", s.probe_speed)
+  s.probe_nav = pa_game_sdk::j_int(src, "probeNav", s.probe_nav)
+  s.probe_rep = pa_game_sdk::j_int(src, "probeRep", s.probe_rep)
+  s.probe_haz = pa_game_sdk::j_int(src, "probeHaz", s.probe_haz)
+  s.probe_fac = pa_game_sdk::j_int(src, "probeFac", s.probe_fac)
+  s.probe_harv = pa_game_sdk::j_int(src, "probeHarv", s.probe_harv)
+  s.probe_wire = pa_game_sdk::j_int(src, "probeWire", s.probe_wire)
+  s.probe_combat = pa_game_sdk::j_int(src, "probeCombat", s.probe_combat)
+  s.probe_trust = pa_game_sdk::j_int(src, "probeTrust", s.probe_trust)
+  s.probe_used_trust = s.probe_speed + s.probe_nav + s.probe_rep + s.probe_haz + s.probe_fac + s.probe_harv + s.probe_wire + s.probe_combat
+  s.max_trust = pa_game_sdk::j_int(src, "maxTrust", s.max_trust)
+  s.probe_trust_cost = pa_game_sdk::j_num(src, "probeTrustCost", s.probe_trust_cost)
+  s.probe_launch_level = pa_game_sdk::j_int(src, "probeLaunchLevel", s.probe_launch_level)
+  s.probe_descendents = pa_game_sdk::j_num(src, "probeDescendents", s.probe_descendents)
+  s.probes_lost_haz = pa_game_sdk::j_num(src, "probesLostHaz", s.probes_lost_haz)
+  s.probes_lost_drift = pa_game_sdk::j_num(src, "probesLostDrift", s.probes_lost_drift)
+  s.probes_lost_combat = pa_game_sdk::j_num(src, "probesLostCombat", s.probes_lost_combat)
+  s.drifter_count = pa_game_sdk::j_num(src, "drifterCount", s.drifter_count)
+  s.drifters_killed = pa_game_sdk::j_num(src, "driftersKilled", s.drifters_killed)
+  s.honor = pa_game_sdk::j_num(src, "honor", s.honor)
+  s.bonus_honor = pa_game_sdk::j_num(src, "bonusHonor", s.bonus_honor)
+  s.threnody_title = pa_game_sdk::j_str(src, "threnodyTitle", s.threnody_title)
+  s.threnody_cost = pa_game_sdk::j_num(src, "threnodyCost", s.threnody_cost)
+  s.attack_speed = pa_game_sdk::j_num(src, "attackSpeed", s.attack_speed)
+  s.attack_speed_flag = pa_game_sdk::j_int(src, "attackSpeedFlag", s.attack_speed_flag)
+  s.battle_flag = pa_game_sdk::j_int(src, "battleFlag", s.battle_flag)
+  s.battle_id = pa_game_sdk::j_int(src, "battleID", s.battle_id)
+  s.battle_name_flag = pa_game_sdk::j_int(src, "battleNameFlag", s.battle_name_flag)
+  s.battle_end_timer = pa_game_sdk::j_int(src, "battleEndTimer", s.battle_end_timer)
+  s.dismantle = pa_game_sdk::j_int(src, "dismantle", s.dismantle)
+  s.end_timer1 = pa_game_sdk::j_int(src, "endTimer1", s.end_timer1)
+  s.end_timer2 = pa_game_sdk::j_int(src, "endTimer2", s.end_timer2)
+  s.end_timer3 = pa_game_sdk::j_int(src, "endTimer3", s.end_timer3)
+  s.end_timer4 = pa_game_sdk::j_int(src, "endTimer4", s.end_timer4)
+  s.end_timer5 = pa_game_sdk::j_int(src, "endTimer5", s.end_timer5)
+  s.end_timer6 = pa_game_sdk::j_int(src, "endTimer6", s.end_timer6)
+  s.final_clips = pa_game_sdk::j_int(src, "finalClips", s.final_clips)
+  s.prestige_u = pa_game_sdk::j_int(src, "prestigeU", s.prestige_u)
+  s.prestige_s = pa_game_sdk::j_int(src, "prestigeS", s.prestige_s)
+  s.sim_stolen_cycles = pa_game_sdk::j_int(src, "simStolen", s.sim_stolen_cycles)
+  s.sim_throttling = pa_game_sdk::j_num(src, "simThrottle", s.sim_throttling)
+  s.sim_auto_state = pa_game_sdk::j_bool(src, "simAuto", s.sim_auto_state)
+  s.sim_multicore = pa_game_sdk::j_bool(src, "simMulti", s.sim_multicore)
+  let ms = pa_game_sdk::j_arr(src, "msgs")
+  for i in 0..<ms.length() {
+    if i < 5 {
+      match ms[i] {
+        pa_game_sdk::JVal::Str(txt) => s.msgs[i] = txt
+        _ => ()
+      }
+    }
+  }
+  let pf = pa_game_sdk::j_arr(src, "pf")
+  for i in 0..<pf.length() {
+    if i < NUM_PROJECTS {
+      match pf[i] {
+        pa_game_sdk::JVal::Num(x) => s.proj_flag[i] = pa_game_sdk::d_round(x).to_int()
+        _ => ()
+      }
+    }
+  }
+  let pu = pa_game_sdk::j_arr(src, "pu")
+  for i in 0..<pu.length() {
+    if i < NUM_PROJECTS {
+      match pu[i] {
+        pa_game_sdk::JVal::Num(x) => s.proj_uses[i] = pa_game_sdk::d_round(x).to_int()
+        _ => ()
+      }
+    }
+  }
+  let pa = pa_game_sdk::j_arr(src, "pa")
+  for i in 0..<pa.length() {
+    if i < NUM_PROJECTS {
+      match pa[i] {
+        pa_game_sdk::JVal::Num(x) => s.proj_active[i] = pa_game_sdk::d_round(x).to_int() != 0
+        _ => ()
+      }
+    }
+  }
+  s.ui_dirty = true
+}

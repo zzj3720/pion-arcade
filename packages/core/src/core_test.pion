@@ -22,6 +22,13 @@ test "catalog parses games and computes display labels" {
   assert_eq_str(games[1].display_title(), "Test Steam")
   assert_eq_bool(games[1].playable, false)
   assert_eq_str(tier_label(games[0].tier), "夯")
+  assert_eq_str(games[0].runtime, "web")
+  assert_eq_bool(games[0].is_wasm(), false)
+  let wasm_raw = "[{\"id\":11,\"slug\":\"paperclips\",\"name\":\"Universal Paperclips\",\"cn\":\"宇宙回形针\",\"tier\":0,\"kind\":\"增\",\"note\":\"\",\"about\":\"\",\"tags\":[],\"url\":\"\",\"thumb\":\"\",\"playable\":true,\"lang\":\"zh\",\"entry\":\"\",\"size_kb\":122,\"mobile_mode\":\"native\",\"runtime\":\"wasm\"}]"
+  let wg = parse_catalog_json(wasm_raw)
+  assert_eq_int(wg.length(), 1)
+  assert_eq_str(wg[0].runtime, "wasm")
+  assert_eq_bool(wg[0].is_wasm(), true)
 }
 
 test "filter sorts by playable, tier, recent and filters query case-insensitively" {

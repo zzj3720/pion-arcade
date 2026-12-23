@@ -1,6 +1,8 @@
 [workspace]
 members = [
   "packages/core",
+  "packages/game_sdk",
+  "packages/cartridges/paperclips",
   "packages/app",
   "packages/shots",
 ]

@@ -1,0 +1,94 @@
+///| `pa-game-v1` cartridge entry points (zero imports, compiles identically to native and wasm32).
+
+import "pa_game_sdk"
+
+struct CartridgeEnv {
+  mut state : GameState
+  snap : pa_game_sdk::OutBuf
+  save : pa_game_sdk::OutBuf
+  mut inited : Bool
+}
+
+let env : CartridgeEnv = CartridgeEnv::{
+  state: new_state(1337L),
+  snap: pa_game_sdk::OutBuf::new(8192),
+  save: pa_game_sdk::OutBuf::new(4096),
+  inited: false,
+}
+
+fn finish_call(s : GameState) -> Int {
+  let mut flags = s.pending_flags
+  s.pending_flags = 0
+  if s.ui_dirty {
+    write_snapshot(s, env.snap.buf)
+    s.ui_dirty = false
+    s.tab_switched = false
+    s.toast = ""
+    flags = flags | pa_game_sdk::FLAG_UI_CHANGED
+  }
+  if s.save_dirty {
+    save_to_buf(s, env.save.buf)
+    s.save_dirty = false
+    flags = flags | pa_game_sdk::FLAG_SAVE_DIRTY
+  }
+  flags
+}
+
+pub fn init_with_save(save_json : String, now_ms : Int64) -> Int {
+  let s = new_state(now_ms)
+  if save_json.length() >= 4 {
+    load_into_state(s, save_json)
+  }
+  s.ui_dirty = true
+  s.save_dirty = true
+  env.state = s
+  env.inited = true
+  finish_call(s)
+}
+
+pub fn tick_with_dt(now_ms : Int64, dt_ms : Int) -> Int {
+  if !env.inited {
+    let _ = init_with_save("", now_ms)
+  }
+  tick_ms(env.state, dt_ms)
+  finish_call(env.state)
+}
+
+pub fn event_with_json(ev_json : String, now_ms : Int64) -> Int {
+  if !env.inited {
+    let _ = init_with_save("", now_ms)
+  }
+  let next = apply_event(env.state, ev_json, now_ms)
+  env.state = next
+  finish_call(env.state)
+}
+
+pub extern "C" fn pa_game_init(save_ptr : Int, save_len : Int, now_ms : Int64) -> Int = "pa_game_init" {
+  let txt = pa_game_sdk::read_mem_str(save_ptr, save_len)
+  init_with_save(txt, now_ms)
+}
+
+pub extern "C" fn pa_game_tick(now_ms : Int64, dt_ms : Int) -> Int = "pa_game_tick" {
+  tick_with_dt(now_ms, dt_ms)
+}
+
+pub extern "C" fn pa_game_event(ev_ptr : Int, ev_len : Int, now_ms : Int64) -> Int = "pa_game_event" {
+  let txt = pa_game_sdk::read_mem_str(ev_ptr, ev_len)
+  event_with_json(txt, now_ms)
+}
+
+pub extern "C" fn pa_game_snapshot_ptr() -> Int = "pa_game_snapshot_ptr" {
+  env.snap.ptr()
+}
+
+pub extern "C" fn pa_game_snapshot_len() -> Int = "pa_game_snapshot_len" {
+  env.snap.len()
+}
+
+pub extern "C" fn pa_game_save_ptr() -> Int = "pa_game_save_ptr" {
+  env.save.ptr()
+}
+
+pub extern "C" fn pa_game_save_len() -> Int = "pa_game_save_len" {
+  env.save.len()
+}

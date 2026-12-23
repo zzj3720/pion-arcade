@@ -1,0 +1,1402 @@
+///| Pure native Scheme B player UI for `pa-game-v1` Pion Wasm cartridges.
+///| Zero WebView, zero HTML/CSS, zero AI slop: matte green baize `#1A2622` / `#121B18` / `#20302A` / `#DF9F38` / `#F4EFE4`,
+///| 3px hard chamfer, 0px-blur hard press shadows, GPU-drawn `View::rects` qChips oscilloscope & 31x15 combat radar.
+
+import "gp_core"
+import "hostapi"
+import "mobile_tokens"
+import "mobile_ui"
+import "paint"
+import "signals"
+import "ui"
+import "view"
+
+fn send_wasm_action(model : AppModel, worker : ui::Worker[Cmd, Ev], id : String) -> Unit {
+  let slug = model.playing_slug.get()
+  if slug == "" || id == "" { return }
+  let ev = "{\"type\":\"action\",\"id\":\"" + id + "\"}"
+  let _ = worker.send(Cmd::WasmEvent(slug, ev, hostapi::now().to_int64()))
+}
+
+fn send_wasm_tab(model : AppModel, worker : ui::Worker[Cmd, Ev], tab_id : String) -> Unit {
+  let slug = model.playing_slug.get()
+  if slug == "" || tab_id == "" { return }
+  let ev = "{\"type\":\"tab\",\"id\":\"" + tab_id + "\"}"
+  let _ = worker.send(Cmd::WasmEvent(slug, ev, hostapi::now().to_int64()))
+}
+
+fn send_wasm_slider(model : AppModel, worker : ui::Worker[Cmd, Ev], id : String, v : Int) -> Unit {
+  let slug = model.playing_slug.get()
+  if slug == "" || id == "" { return }
+  let ev = "{\"type\":\"slider\",\"id\":\"" + id + "\",\"value\":\{v}}"
+  let _ = worker.send(Cmd::WasmEvent(slug, ev, hostapi::now().to_int64()))
+}
+
+fn send_wasm_chip(model : AppModel, worker : ui::Worker[Cmd, Ev], id : String, idx : Int) -> Unit {
+  let slug = model.playing_slug.get()
+  if slug == "" || id == "" { return }
+  let ev = "{\"type\":\"chip\",\"id\":\"" + id + "\",\"index\":\{idx}}"
+  let _ = worker.send(Cmd::WasmEvent(slug, ev, hostapi::now().to_int64()))
+}
+
+fn find_item_at(snap : PaSnapshot, s_idx : Int, i_idx : Int) -> Option[PaItem] {
+  if s_idx < 0 || s_idx >= snap.sections.length() { return None }
+  let sec = snap.sections[s_idx]
+  if i_idx < 0 || i_idx >= sec.items.length() { return None }
+  Some(sec.items[i_idx])
+}
+
+fn hairline(parent : view::View, vertical~ : Bool = false) -> Unit {
+  parent.box(fn(ln : view::View) -> Unit {
+    let _ = ln.ground(view::Live::By(fn() { mobile_tokens::theme(ln).rule }))
+    if vertical {
+      let _ = ln.width(view::Live::Is(Some(1.0))).fills_across(view::Live::Is(false))
+    } else {
+      let _ = ln.height(view::Live::Is(Some(1.0))).fills_across(view::Live::Is(true))
+    }
+  })
+}
+
+#render_thread
+pub fn build_wasm_ingame_sheet(
+  parent : view::View,
+  model : AppModel,
+  worker : ui::Worker[Cmd, Ev],
+) -> Unit {
+  let g_sig = fn() { gp_core::find_game_by_slug(model.games.get(), model.playing_slug.get()) }
+  let _ = mobile_ui::Sheet(
+    parent,
+    host=model.sheet_host,
+    detents=[mobile_ui::Detent::Large],
+    presence=model.sheet_presence,
+    head=fn(hd : view::View) -> Unit {
+      let _ = mobile_ui::SheetHead(
+        hd,
+        title=fn() {
+          match g_sig() {
+            Some(g) => g.display_title()
+            None => model.playing_slug.get()
+          }
+        },
+        subtitle=fn() { "Pion Wasm 原生引擎 · 存档自动保存" },
+        on_close=fn() { model.sheet_host.close() },
+      )
+    },
+    content=fn(body : view::View) -> Unit {
+      let _ = mobile_ui::WellGroup(body, label="存档与控制", children=fn(grp : view::View) -> Unit {
+        let _ = mobile_ui::ListRow(grp, title=fn() { "复制存档" }, icon="copy", on_press=fn() {
+          let slug = model.playing_slug.get()
+          let _ = worker.send(Cmd::WasmExport(slug))
+        })
+        let _ = mobile_ui::ListRow(grp, title=fn() { "导入存档" }, icon="download", on_press=fn() {
+          let slug = model.playing_slug.get()
+          match ui::clipboard_read() {
+            Some(r) => {
+              model.pending_clip = Some((r, slug, true))
+              model.show_toast("正在读取剪贴板...")
+            }
+            None => model.show_toast("当前环境不支持读取剪贴板")
+          }
+        })
+      })
+      let _ = mobile_ui::Gap(body, step=mobile_tokens::Spacing::Sm)
+      let _ = mobile_ui::WellGroup(body, label="危险操作", children=fn(grp : view::View) -> Unit {
+        let _ = mobile_ui::DestructiveRow(grp, title=fn() { "重置存档" }, icon="trash", on_press=fn() {
+          model.dialog_host.show(
+            title="重置存档",
+            message="确定要清空当前游戏的本地存档并重新开始吗？",
+            actions=[
+              mobile_ui::DialogAction::new("清空并重开", destructive=true, on_press=fn() {
+                let slug = model.playing_slug.get()
+                let _ = worker.send(Cmd::WasmReset(slug, "", hostapi::now().to_int64()))
+                model.sheet_host.close()
+              }),
+            ],
+            cancel_label="取消",
+          )
+        })
+      })
+      let _ = mobile_ui::Gap(body, step=mobile_tokens::Spacing::Lg)
+      let _ = mobile_ui::PageInset(body, children=fn(d : view::View) -> Unit {
+        let _ = mobile_ui::Button(
+          d,
+          label=fn() { "继续游玩" },
+          icon="play-filled",
+          fill=true,
+          on_press=fn() { model.sheet_host.close() },
+        )
+        let _ = mobile_ui::Gap(d, step=mobile_tokens::Spacing::Sm)
+        let _ = mobile_ui::Button(
+          d,
+          label=fn() { "返回游戏库" },
+          kind=mobile_ui::ButtonKind::Secondary,
+          fill=true,
+          on_press=fn() { close_active_game(model, worker) },
+        )
+      })
+    },
+  )
+}
+
+fn render_item(
+  parent : view::View,
+  model : AppModel,
+  worker : ui::Worker[Cmd, Ev],
+  s_idx : Int,
+  i_idx : Int,
+  shape : PaItem,
+) -> Unit {
+  let get_it = fn() -> Option[PaItem] { find_item_at(model.wasm_snap.get(), s_idx, i_idx) }
+  match shape.kind {
+    "stat_grid" => {
+      let n_cells = shape.cells.length()
+      let cols = if shape.cols > 0 { shape.cols } else { 2 }
+      let mut r = 0
+      while r * cols < n_cells {
+        if r > 0 { hairline(parent) }
+        let row_start = r * cols
+        parent.box(fn(rw : view::View) -> Unit {
+          let _ = rw.row(view::Live::Is(true)).fills_across(view::Live::Is(true))
+          let mut c = 0
+          while c < cols && row_start + c < n_cells {
+            if c > 0 { hairline(rw, vertical=true) }
+            let ci = row_start + c
+            let is_acc = shape.cells[ci].accent
+            rw.box(fn(cell : view::View) -> Unit {
+              let _ = cell.grow(view::Live::Is(1.0)).padding(view::Live::Is((12.0, 10.0, 12.0, 10.0))).gap(view::Live::Is(2.0))
+              let _ = mobile_ui::Label(
+                cell,
+                text=fn() {
+                  match get_it() {
+                    Some(it) if ci < it.cells.length() => it.cells[ci].label
+                    _ => ""
+                  }
+                },
+                style=mobile_tokens::TextStyle::Caption1,
+                ink=mobile_ui::Ink::Secondary,
+              )
+              let _ = mobile_ui::Label(
+                cell,
+                text=fn() {
+                  match get_it() {
+                    Some(it) if ci < it.cells.length() => it.cells[ci].value
+                    _ => ""
+                  }
+                },
+                style=mobile_tokens::TextStyle::Headline,
+                weight=mobile_tokens::w_commit,
+                ink=if is_acc { mobile_ui::Ink::Accent } else { mobile_ui::Ink::Primary },
+                tabular=true,
+              )
+              let _ = mobile_ui::Footnote(
+                cell,
+                text=fn() {
+                  match get_it() {
+                    Some(it) if ci < it.cells.length() => it.cells[ci].sub
+                    _ => ""
+                  }
+                },
+                ink=mobile_ui::Ink::Secondary,
+                tabular=true,
+              )
+            })
+            c += 1
+          }
+        })
+        r += 1
+      }
+    }
+    "action" => {
+      let aid = shape.id
+      let is_primary = shape.primary
+      let is_danger = shape.danger
+      parent.box(fn(row : view::View) -> Unit {
+        let _ = row
+          .row(view::Live::Is(true))
+          .fills_across(view::Live::Is(true))
+          .min_height(view::Live::Is(Some(54.0)))
+          .padding(view::Live::Is((12.0, 10.0, 12.0, 10.0)))
+          .lines_up(view::Live::Is(Some(view::Along::Middle)))
+          .gap(view::Live::Is(10.0))
+          .group_alpha(view::Live::By(fn() {
+            match get_it() {
+              Some(it) if it.enabled => 1.0
+              _ => 0.62
+            }
+          }))
+          .on_press(fn() {
+            match get_it() {
+              Some(it) if it.enabled => send_wasm_action(model, worker, aid)
+              _ => mobile_tokens::haptic_reject()
+            }
+          })
+        row.box(fn(left : view::View) -> Unit {
+          let _ = left.grow(view::Live::Is(1.0)).gap(view::Live::Is(2.0))
+          let _ = mobile_ui::Label(
+            left,
+            text=fn() { match get_it() { Some(it) => it.label, None => "" } },
+            style=mobile_tokens::TextStyle::Subheadline,
+            weight=mobile_tokens::w_commit,
+            ink=if is_danger { mobile_ui::Ink::Danger } else if is_primary { mobile_ui::Ink::Accent } else { mobile_ui::Ink::Primary },
+          )
+          let _ = mobile_ui::Footnote(
+            left,
+            text=fn() { match get_it() { Some(it) => it.sub, None => "" } },
+            ink=mobile_ui::Ink::Secondary,
+            lines=mobile_ui::Lines::Wrap,
+          )
+        })
+        let _ = mobile_ui::Surface(
+          row,
+          kind=mobile_ui::SurfaceKind::Pill,
+          radius=mobile_ui::SurfaceRadius::R(3.0),
+          fill_by=fn() {
+            let th = mobile_tokens::theme(row)
+            let en = match get_it() { Some(it) => it.enabled, None => false }
+            if is_danger {
+              th.pill
+            } else if en {
+              th.accent_fill
+            } else {
+              th.pill
+            }
+          },
+          children=fn(chip : view::View) -> Unit {
+            let _ = chip.padding(view::Live::Is((10.0, 6.0, 10.0, 6.0))).min_width(view::Live::Is(Some(60.0))).center()
+            let _ = mobile_ui::Label(
+              chip,
+              text=fn() { match get_it() { Some(it) => it.meta, None => "" } },
+              style=mobile_tokens::TextStyle::Footnote,
+              weight=mobile_tokens::w_commit,
+              ink=if is_danger { mobile_ui::Ink::Danger } else { mobile_ui::Ink::Primary },
+              ink_by=fn() {
+                let th = mobile_tokens::theme(chip)
+                let en = match get_it() { Some(it) => it.enabled, None => false }
+                if is_danger {
+                  th.danger
+                } else if en {
+                  th.on_accent_fill
+                } else {
+                  th.ink2
+                }
+              },
+              tabular=true,
+            )
+          },
+        )
+      })
+    }
+    "action_row" => {
+      parent.box(fn(rw : view::View) -> Unit {
+        let _ = rw.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).padding(view::Live::Is((10.0, 8.0, 10.0, 8.0))).gap(view::Live::Is(8.0))
+        for bi in 0..<shape.btns.length() {
+          let bid = shape.btns[bi].id
+          let b_pri = shape.btns[bi].primary
+          let b_dng = shape.btns[bi].danger
+          let has_sub = shape.btns[bi].sub != ""
+          rw.box(fn(slot : view::View) -> Unit {
+            let _ = slot.grow(view::Live::Is(1.0))
+            if has_sub {
+              let _ = mobile_ui::Surface(
+                slot,
+                kind=mobile_ui::SurfaceKind::Pill,
+                radius=mobile_ui::SurfaceRadius::R(3.0),
+                fill_by=fn() {
+                  let th = mobile_tokens::theme(slot)
+                  if b_dng { th.pill } else if b_pri { th.accent_fill } else { th.pill }
+                },
+                children=fn(btn : view::View) -> Unit {
+                  let _ = btn
+                    .fills_across(view::Live::Is(true))
+                    .min_height(view::Live::Is(Some(48.0)))
+                    .padding(view::Live::Is((8.0, 6.0, 8.0, 6.0)))
+                    .center()
+                    .gap(view::Live::Is(1.0))
+                    .edge(view::Live::By(fn() { (1.0, mobile_tokens::theme(btn).rim) }))
+                    .group_alpha(view::Live::By(fn() {
+                      match get_it() {
+                        Some(it) if bi < it.btns.length() && it.btns[bi].enabled => 1.0
+                        _ => 0.52
+                      }
+                    }))
+                    .on_press(fn() {
+                      match get_it() {
+                        Some(it) if bi < it.btns.length() && it.btns[bi].enabled => send_wasm_action(model, worker, bid)
+                        _ => mobile_tokens::haptic_reject()
+                      }
+                    })
+                  let _ = mobile_ui::Label(
+                    btn,
+                    text=fn() {
+                      match get_it() {
+                        Some(it) if bi < it.btns.length() => it.btns[bi].label
+                        _ => ""
+                      }
+                    },
+                    style=mobile_tokens::TextStyle::Subheadline,
+                    weight=mobile_tokens::w_commit,
+                    ink_by=fn() {
+                      let th = mobile_tokens::theme(btn)
+                      if b_dng { th.danger } else if b_pri { th.on_accent_fill } else { th.ink }
+                    },
+                    tabular=true,
+                  )
+                  let _ = mobile_ui::Label(
+                    btn,
+                    text=fn() {
+                      match get_it() {
+                        Some(it) if bi < it.btns.length() => it.btns[bi].sub
+                        _ => ""
+                      }
+                    },
+                    style=mobile_tokens::TextStyle::Caption1,
+                    ink_by=fn() {
+                      let th = mobile_tokens::theme(btn)
+                      if b_pri { th.on_accent_fill } else { th.ink2 }
+                    },
+                    tabular=true,
+                  )
+                },
+              )
+            } else {
+              let _ = mobile_ui::Button(
+                slot,
+                label=fn() {
+                  match get_it() {
+                    Some(it) if bi < it.btns.length() => it.btns[bi].label
+                    _ => ""
+                  }
+                },
+                kind=if b_dng {
+                  mobile_ui::ButtonKind::Destructive
+                } else if b_pri {
+                  mobile_ui::ButtonKind::Primary
+                } else {
+                  mobile_ui::ButtonKind::Secondary
+                },
+                size=mobile_ui::ButtonSize::M,
+                fill=true,
+                disabled=fn() {
+                  match get_it() {
+                    Some(it) if bi < it.btns.length() => !it.btns[bi].enabled
+                    _ => true
+                  }
+                },
+                on_press=fn() { send_wasm_action(model, worker, bid) },
+              )
+            }
+          })
+        }
+      })
+    }
+    "stepper" => {
+      let dec_id = shape.dec_id
+      let inc_id = shape.inc_id
+      parent.box(fn(rw : view::View) -> Unit {
+        let _ = rw
+          .row(view::Live::Is(true))
+          .fills_across(view::Live::Is(true))
+          .min_height(view::Live::Is(Some(54.0)))
+          .padding(view::Live::Is((12.0, 8.0, 10.0, 8.0)))
+          .lines_up(view::Live::Is(Some(view::Along::Middle)))
+          .gap(view::Live::Is(8.0))
+        rw.box(fn(left : view::View) -> Unit {
+          let _ = left.grow(view::Live::Is(1.0)).gap(view::Live::Is(2.0))
+          let _ = mobile_ui::Label(
+            left,
+            text=fn() { match get_it() { Some(it) => it.label, None => "" } },
+            style=mobile_tokens::TextStyle::Subheadline,
+            weight=mobile_tokens::w_commit,
+          )
+          let _ = mobile_ui::Footnote(
+            left,
+            text=fn() { match get_it() { Some(it) => it.sub, None => "" } },
+            ink=mobile_ui::Ink::Secondary,
+            tabular=true,
+          )
+        })
+        let _ = mobile_ui::IconButton(
+          rw,
+          icon="minus",
+          label="减少",
+          tier=mobile_ui::RoundTier::Compact,
+          disabled=fn() { match get_it() { Some(it) => !it.dec_enabled, None => true } },
+          on_press=fn() { send_wasm_action(model, worker, dec_id) },
+        )
+        rw.box(fn(vb : view::View) -> Unit {
+          let _ = vb.min_width(view::Live::Is(Some(46.0))).center()
+          let _ = mobile_ui::Label(
+            vb,
+            text=fn() { match get_it() { Some(it) => it.value_text, None => "" } },
+            style=mobile_tokens::TextStyle::Headline,
+            weight=mobile_tokens::w_commit,
+            ink=mobile_ui::Ink::Accent,
+            tabular=true,
+          )
+        })
+        let _ = mobile_ui::IconButton(
+          rw,
+          icon="plus",
+          label="增加",
+          tier=mobile_ui::RoundTier::Compact,
+          disabled=fn() { match get_it() { Some(it) => !it.inc_enabled, None => true } },
+          on_press=fn() { send_wasm_action(model, worker, inc_id) },
+        )
+      })
+    }
+    "toggle" => {
+      let tid = shape.id
+      parent.box(fn(rw : view::View) -> Unit {
+        let _ = rw
+          .row(view::Live::Is(true))
+          .fills_across(view::Live::Is(true))
+          .min_height(view::Live::Is(Some(54.0)))
+          .padding(view::Live::Is((12.0, 8.0, 12.0, 8.0)))
+          .lines_up(view::Live::Is(Some(view::Along::Middle)))
+          .gap(view::Live::Is(10.0))
+        rw.box(fn(left : view::View) -> Unit {
+          let _ = left.grow(view::Live::Is(1.0)).gap(view::Live::Is(2.0))
+          let _ = mobile_ui::Label(
+            left,
+            text=fn() { match get_it() { Some(it) => it.label, None => "" } },
+            style=mobile_tokens::TextStyle::Subheadline,
+            weight=mobile_tokens::w_commit,
+          )
+          let _ = mobile_ui::Footnote(
+            left,
+            text=fn() { match get_it() { Some(it) => it.sub, None => "" } },
+            ink=mobile_ui::Ink::Secondary,
+          )
+        })
+        let _ = mobile_ui::Toggle(
+          rw,
+          label=fn() { shape.label },
+          on=fn() { match get_it() { Some(it) => it.on, None => false } },
+          on_change=fn(_next) { send_wasm_action(model, worker, tid) },
+        )
+      })
+    }
+    "slider" => {
+      let sid = shape.id
+      parent.box(fn(col : view::View) -> Unit {
+        let _ = col.fills_across(view::Live::Is(true)).padding(view::Live::Is((12.0, 10.0, 12.0, 8.0))).gap(view::Live::Is(4.0))
+        col.box(fn(hdr : view::View) -> Unit {
+          let _ = hdr.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle)))
+          let _ = mobile_ui::Label(
+            hdr,
+            text=fn() { match get_it() { Some(it) => it.label, None => "" } },
+            style=mobile_tokens::TextStyle::Subheadline,
+            weight=mobile_tokens::w_commit,
+          )
+          let _ = hdr.box(fn(sp : view::View) { let _ = sp.grow(view::Live::Is(1.0)) })
+          let _ = mobile_ui::Footnote(
+            hdr,
+            text=fn() {
+              match get_it() {
+                Some(it) => it.left + " " + "\{100 - it.slider_val}%" + " / " + it.right + " " + "\{it.slider_val}%"
+                None => ""
+              }
+            },
+            ink=mobile_ui::Ink::Accent,
+            tabular=true,
+          )
+        })
+        let _ = mobile_ui::Slider(
+          col,
+          value=fn() { match get_it() { Some(it) => it.slider_val.to_double(), None => 0.0 } },
+          min=0.0,
+          max=100.0,
+          step=1.0,
+          label=shape.label,
+          on_change=fn(v : Double) {
+            send_wasm_slider(model, worker, sid, v.round().to_int())
+          },
+        )
+      })
+    }
+    "chips" => {
+      let cid = shape.id
+      let opts = shape.options
+      parent.box(fn(col : view::View) -> Unit {
+        let _ = col.fills_across(view::Live::Is(true)).padding(view::Live::Is((12.0, 10.0, 12.0, 10.0))).gap(view::Live::Is(6.0))
+        let _ = mobile_ui::Footnote(
+          col,
+          text=fn() { match get_it() { Some(it) => it.label, None => "" } },
+          ink=mobile_ui::Ink::Secondary,
+          weight=mobile_tokens::w_commit,
+        )
+        if opts.length() <= 4 {
+          let _ = mobile_ui::Segmented(
+            col,
+            labels=opts,
+            selected=fn() { match get_it() { Some(it) => it.selected, None => 0 } },
+            on_select=fn(idx) { send_wasm_chip(model, worker, cid, idx) },
+            label=shape.label,
+            fill=true,
+            size=mobile_ui::SegmentedSize::Compact,
+          )
+        } else {
+          // Clean wrapping 4-column grid so 5-8 strategy chips stay crisp and never squeeze on narrow screens
+          let per_row = 4
+          let mut r = 0
+          while r * per_row < opts.length() {
+            let start = r * per_row
+            col.box(fn(rw : view::View) -> Unit {
+              let _ = rw.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).gap(view::Live::Is(6.0))
+              let mut c = 0
+              while c < per_row && start + c < opts.length() {
+                let oi = start + c
+                let olabel = opts[oi]
+                rw.box(fn(slot : view::View) -> Unit {
+                  let _ = slot.grow(view::Live::Is(1.0))
+                  let is_sel = fn() { match get_it() { Some(it) => it.selected == oi, None => false } }
+                  slot.box(fn(chip : view::View) -> Unit {
+                    let _ = chip
+                      .fills_across(view::Live::Is(true))
+                      .min_height(view::Live::Is(Some(36.0)))
+                      .padding(view::Live::Is((6.0, 6.0, 6.0, 6.0)))
+                      .center()
+                      .corners(view::Live::Is(Some((3.0, 3.0, 3.0, 3.0))))
+                      .ground(view::Live::By(fn() {
+                        let th = mobile_tokens::theme(chip)
+                        if is_sel() { th.pill } else { th.sheet }
+                      }))
+                      .edge(view::Live::By(fn() {
+                        let th = mobile_tokens::theme(chip)
+                        if is_sel() { (1.5, th.accent) } else { (1.0, th.rim) }
+                      }))
+                      .on_press(fn() { send_wasm_chip(model, worker, cid, oi) })
+                    let _ = mobile_ui::Label(
+                      chip,
+                      text=fn() { olabel },
+                      style=mobile_tokens::TextStyle::Caption1,
+                      weight=mobile_tokens::w_commit,
+                      ink_by=fn() {
+                        let th = mobile_tokens::theme(chip)
+                        if is_sel() { th.accent } else { th.ink2 }
+                      },
+                      lines=mobile_ui::Lines::One,
+                    )
+                  })
+                })
+                c += 1
+              }
+              while c < per_row {
+                rw.box(fn(sp : view::View) { let _ = sp.grow(view::Live::Is(1.0)) })
+                c += 1
+              }
+            })
+            r += 1
+          }
+        }
+      })
+    }
+    "project" => {
+      let pid = shape.id
+      let long_cost = shape.cost.contains("·")
+      parent.box(fn(row : view::View) -> Unit {
+        let _ = row
+          .fills_across(view::Live::Is(true))
+          .padding(view::Live::Is((12.0, 11.0, 12.0, 11.0)))
+          .gap(view::Live::Is(4.0))
+          .group_alpha(view::Live::By(fn() {
+            match get_it() {
+              Some(it) if it.enabled => 1.0
+              _ => 0.60
+            }
+          }))
+          .on_press(fn() {
+            match get_it() {
+              Some(it) if it.enabled => send_wasm_action(model, worker, pid)
+              _ => mobile_tokens::haptic_reject()
+            }
+          })
+        if long_cost {
+          let _ = mobile_ui::Label(
+            row,
+            text=fn() { match get_it() { Some(it) => it.title, None => "" } },
+            style=mobile_tokens::TextStyle::Subheadline,
+            weight=mobile_tokens::w_commit,
+            ink=mobile_ui::Ink::Primary,
+          )
+          let _ = mobile_ui::Footnote(
+            row,
+            text=fn() { match get_it() { Some(it) => it.cost, None => "" } },
+            ink=mobile_ui::Ink::Accent,
+            weight=mobile_tokens::w_commit,
+            tabular=true,
+            lines=mobile_ui::Lines::Wrap,
+          )
+        } else {
+          row.box(fn(top : view::View) -> Unit {
+            let _ = top.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle))).gap(view::Live::Is(10.0))
+            top.box(fn(tb : view::View) -> Unit {
+              let _ = tb.grow(view::Live::Is(1.0))
+              let _ = mobile_ui::Label(
+                tb,
+                text=fn() { match get_it() { Some(it) => it.title, None => "" } },
+                style=mobile_tokens::TextStyle::Subheadline,
+                weight=mobile_tokens::w_commit,
+                ink=mobile_ui::Ink::Primary,
+              )
+            })
+            let _ = mobile_ui::Surface(
+              top,
+              kind=mobile_ui::SurfaceKind::Pill,
+              radius=mobile_ui::SurfaceRadius::R(3.0),
+              fill_by=fn() {
+                let th = mobile_tokens::theme(top)
+                match get_it() {
+                  Some(it) if it.enabled => th.accent_fill
+                  _ => th.pill
+                }
+              },
+              children=fn(cp : view::View) -> Unit {
+                let _ = cp.padding(view::Live::Is((8.0, 4.0, 8.0, 4.0))).center()
+                let _ = mobile_ui::Label(
+                  cp,
+                  text=fn() { match get_it() { Some(it) => it.cost, None => "" } },
+                  style=mobile_tokens::TextStyle::Caption1,
+                  weight=mobile_tokens::w_commit,
+                  ink_by=fn() {
+                    let th = mobile_tokens::theme(cp)
+                    match get_it() {
+                      Some(it) if it.enabled => th.on_accent_fill
+                      _ => th.ink2
+                    }
+                  },
+                  tabular=true,
+                )
+              },
+            )
+          })
+        }
+        let _ = mobile_ui::Footnote(
+          row,
+          text=fn() { match get_it() { Some(it) => it.desc, None => "" } },
+          ink=mobile_ui::Ink::Secondary,
+          lines=mobile_ui::Lines::Wrap,
+        )
+      })
+    }
+    "progress" => {
+      parent.box(fn(col : view::View) -> Unit {
+        let _ = col.fills_across(view::Live::Is(true)).padding(view::Live::Is((12.0, 10.0, 12.0, 10.0))).gap(view::Live::Is(6.0))
+        col.box(fn(top : view::View) -> Unit {
+          let _ = top.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle)))
+          let _ = mobile_ui::Label(
+            top,
+            text=fn() { match get_it() { Some(it) => it.label, None => "" } },
+            style=mobile_tokens::TextStyle::Subheadline,
+            weight=mobile_tokens::w_commit,
+          )
+          let _ = top.box(fn(sp : view::View) { let _ = sp.grow(view::Live::Is(1.0)) })
+          let _ = mobile_ui::Footnote(
+            top,
+            text=fn() { match get_it() { Some(it) => it.value_text, None => "" } },
+            ink=mobile_ui::Ink::Accent,
+            tabular=true,
+          )
+        })
+        let _ = mobile_ui::ProgressBar(
+          col,
+          value=fn() { match get_it() { Some(it) => it.ratio, None => 0.0 } },
+          label=shape.label,
+        )
+      })
+    }
+    "qchips" => {
+      let aid = shape.action_id
+      parent.box(fn(col : view::View) -> Unit {
+        let _ = col.fills_across(view::Live::Is(true)).padding(view::Live::Is((12.0, 10.0, 12.0, 12.0))).gap(view::Live::Is(10.0))
+        col.box(fn(osc : view::View) -> Unit {
+          let _ = osc
+            .fills_across(view::Live::Is(true))
+            .height(view::Live::Is(Some(64.0)))
+            .ground(view::Live::By(fn() { mobile_tokens::theme(osc).sheet }))
+            .edge(view::Live::By(fn() { (1.0, mobile_tokens::theme(osc).rim) }))
+            .corners(view::Live::Is(Some((3.0, 3.0, 3.0, 3.0))))
+            .clips(view::Live::Is(true))
+            .rects(view::Live::By(fn() -> Array[paint::Rect] {
+              let out : Array[paint::Rect] = []
+              let (sw, sh) = osc.laid_size()
+              let w = if sw > 10.0 { sw } else { 320.0 }
+              let h = if sh > 10.0 { sh } else { 64.0 }
+              let mid = h * 0.5
+              // Continuous zero-axis baseline across full oscilloscope
+              out.push(paint::rect(8.0, mid - 0.5, w - 16.0, 1.0, color=0x3E5A4FFFL))
+              match get_it() {
+                Some(it) => {
+                  let n = if it.chips.length() > 0 { it.chips.length() } else { 10 }
+                  let gap = 6.0
+                  let bar_w = (w - 16.0 - gap * (n - 1).to_double()) / n.to_double()
+                  for k in 0..<n {
+                    let x = 8.0 + k.to_double() * (bar_w + gap)
+                    if k < it.chip_active && k < it.chips.length() {
+                      let v = it.chips[k]
+                      let amp = (if v < 0.0 { -v } else { v }) * (h * 0.40)
+                      let bh = if amp < 2.0 { 2.0 } else { amp }
+                      let y = if v >= 0.0 { mid - bh } else { mid }
+                      let col_c = if v >= 0.0 { 0xDF9F38FFL } else { 0x5C9E78FFL }
+                      out.push(paint::rect(x, y, bar_w, bh, color=col_c))
+                    } else {
+                      out.push(paint::rect(x, mid - 2.0, bar_w, 4.0, color=0x293D35FFL))
+                    }
+                  }
+                }
+                None => ()
+              }
+              out
+            }))
+        })
+        col.box(fn(ft : view::View) -> Unit {
+          let _ = ft.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle))).gap(view::Live::Is(10.0))
+          ft.box(fn(hb : view::View) -> Unit {
+            let _ = hb.grow(view::Live::Is(1.0))
+            let _ = mobile_ui::Footnote(
+              hb,
+              text=fn() {
+                match get_it() {
+                  Some(it) if it.hint != "" => it.hint
+                  _ => "等待波形峰值点击计算"
+                }
+              },
+              ink=mobile_ui::Ink::Secondary,
+              tabular=true,
+            )
+          })
+          let _ = mobile_ui::Button(
+            ft,
+            label=fn() { shape.action_label },
+            kind=if shape.primary { mobile_ui::ButtonKind::Primary } else { mobile_ui::ButtonKind::Secondary },
+            size=mobile_ui::ButtonSize::M,
+            on_press=fn() { send_wasm_action(model, worker, aid) },
+          )
+        })
+      })
+    }
+    "payoff" => {
+      parent.box(fn(col : view::View) -> Unit {
+        let _ = col.fills_across(view::Live::Is(true)).padding(view::Live::Is((12.0, 10.0, 12.0, 10.0))).gap(view::Live::Is(6.0))
+        let _ = mobile_ui::Footnote(
+          col,
+          text=fn() { match get_it() { Some(it) => it.title, None => "" } },
+          ink=mobile_ui::Ink::Secondary,
+          weight=mobile_tokens::w_commit,
+        )
+        let cell = fn(rw : view::View, txt_fn : () -> String, hi_idx : Int) {
+          rw.box(fn(c : view::View) -> Unit {
+            let _ = c
+              .grow(view::Live::Is(1.0))
+              .padding(view::Live::Is((8.0, 8.0, 8.0, 8.0)))
+              .center()
+              .ground(view::Live::By(fn() {
+                let th = mobile_tokens::theme(c)
+                match get_it() {
+                  Some(it) if it.hi == hi_idx => th.pill
+                  _ => th.sheet
+                }
+              }))
+              .edge(view::Live::By(fn() {
+                let th = mobile_tokens::theme(c)
+                match get_it() {
+                  Some(it) if it.hi == hi_idx => (1.0, th.accent)
+                  _ => (1.0, th.rim)
+                }
+              }))
+            let _ = mobile_ui::Label(
+              c,
+              text=txt_fn,
+              style=mobile_tokens::TextStyle::Footnote,
+              weight=mobile_tokens::w_commit,
+              tabular=true,
+            )
+          })
+        }
+        col.box(fn(r1 : view::View) -> Unit {
+          let _ = r1.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).gap(view::Live::Is(4.0))
+          cell(r1, fn() { match get_it() { Some(it) => it.ha + "/" + it.ha + "  " + it.aa, None => "" } }, 0)
+          cell(r1, fn() { match get_it() { Some(it) => it.ha + "/" + it.hb + "  " + it.ab, None => "" } }, 1)
+        })
+        col.box(fn(r2 : view::View) -> Unit {
+          let _ = r2.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).gap(view::Live::Is(4.0))
+          cell(r2, fn() { match get_it() { Some(it) => it.hb + "/" + it.ha + "  " + it.ba, None => "" } }, 2)
+          cell(r2, fn() { match get_it() { Some(it) => it.hb + "/" + it.hb + "  " + it.bb, None => "" } }, 3)
+        })
+      })
+    }
+    "table" => {
+      parent.box(fn(col : view::View) -> Unit {
+        let _ = col.fills_across(view::Live::Is(true)).padding(view::Live::Is((12.0, 8.0, 12.0, 8.0))).gap(view::Live::Is(0.0))
+        // Header
+        col.box(fn(hr : view::View) -> Unit {
+          let _ = hr.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).padding(view::Live::Is((0.0, 4.0, 0.0, 6.0)))
+          for ci in 0..<shape.tbl_cols.length() {
+            let htxt = shape.tbl_cols[ci]
+            hr.box(fn(hc : view::View) -> Unit {
+              let _ = hc.grow(view::Live::Is(1.0))
+              let _ = mobile_ui::Label(hc, text=fn() { htxt }, style=mobile_tokens::TextStyle::Caption1, ink=mobile_ui::Ink::Secondary, weight=mobile_tokens::w_commit)
+            })
+          }
+        })
+        for ri in 0..<shape.tbl_rows.length() {
+          hairline(col)
+          col.box(fn(rr : view::View) -> Unit {
+            let _ = rr.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).padding(view::Live::Is((0.0, 7.0, 0.0, 7.0)))
+            for ci in 0..<shape.tbl_cols.length() {
+              rr.box(fn(dc : view::View) -> Unit {
+                let _ = dc.grow(view::Live::Is(1.0))
+                let _ = mobile_ui::Label(
+                  dc,
+                  text=fn() {
+                    match get_it() {
+                      Some(it) if ri < it.tbl_rows.length() && ci < it.tbl_rows[ri].length() => it.tbl_rows[ri][ci]
+                      _ => ""
+                    }
+                  },
+                  style=mobile_tokens::TextStyle::Footnote,
+                  tabular=true,
+                )
+              })
+            }
+          })
+        }
+      })
+    }
+    "battle" => {
+      parent.box(fn(col : view::View) -> Unit {
+        let _ = col.fills_across(view::Live::Is(true)).padding(view::Live::Is((12.0, 10.0, 12.0, 12.0))).gap(view::Live::Is(8.0))
+        col.box(fn(hdr : view::View) -> Unit {
+          let _ = hdr.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle)))
+          let _ = mobile_ui::Label(
+            hdr,
+            text=fn() { match get_it() { Some(it) => it.b_name, None => "" } },
+            style=mobile_tokens::TextStyle::Subheadline,
+            weight=mobile_tokens::w_commit,
+          )
+          let _ = hdr.box(fn(sp : view::View) { let _ = sp.grow(view::Live::Is(1.0)) })
+          let _ = mobile_ui::Footnote(
+            hdr,
+            text=fn() { match get_it() { Some(it) => it.b_status, None => "" } },
+            ink=mobile_ui::Ink::Accent,
+            weight=mobile_tokens::w_commit,
+          )
+        })
+        col.box(fn(canvas : view::View) -> Unit {
+          let _ = canvas
+            .fills_across(view::Live::Is(true))
+            .height(view::Live::Is(Some(176.0)))
+            .ground(view::Live::By(fn() { mobile_tokens::theme(canvas).sheet }))
+            .edge(view::Live::By(fn() { (1.0, mobile_tokens::theme(canvas).rim) }))
+            .corners(view::Live::Is(Some((3.0, 3.0, 3.0, 3.0))))
+            .clips(view::Live::Is(true))
+            .rects(view::Live::By(fn() -> Array[paint::Rect] {
+              let out : Array[paint::Rect] = []
+              let (sw, sh) = canvas.laid_size()
+              let w = if sw > 10.0 { sw } else { 310.0 }
+              let h = if sh > 10.0 { sh } else { 150.0 }
+              // Subtle tactical crosshairs on deep matte radar ground
+              out.push(paint::rect(w * 0.5, 0.0, 1.0, h, color=0x2B4038FFL))
+              out.push(paint::rect(0.0, h * 0.5, w, 1.0, color=0x2B4038FFL))
+              match get_it() {
+                Some(it) => {
+                  let bw = if it.b_w > 0 { it.b_w.to_double() } else { 310.0 }
+                  let bh = if it.b_h > 0 { it.b_h.to_double() } else { 150.0 }
+                  let sx = w / bw
+                  let sy = h / bh
+                  let rs = it.b_rects
+                  let mut i = 0
+                  while i + 4 < rs.length() {
+                    let rw0 = rs[i + 2].to_double() * sx
+                    let rh0 = rs[i + 3].to_double() * sy
+                    let rw = if rw0 < 3.0 { 3.0 } else { rw0 }
+                    let rh = if rh0 < 3.0 { 3.0 } else { rh0 }
+                    let rx0 = rs[i].to_double() * sx
+                    let ry0 = rs[i + 1].to_double() * sy
+                    let rx = if rx0 < 2.0 { 2.0 } else if rx0 > w - rw - 2.0 { w - rw - 2.0 } else { rx0 }
+                    let ry = if ry0 < 2.0 { 2.0 } else if ry0 > h - rh - 2.0 { h - rh - 2.0 } else { ry0 }
+                    let kind = rs[i + 4]
+                    let c = if kind == 0 {
+                      0xF4EFE4FFL // Probe: ivory
+                    } else if kind == 1 {
+                      0xF2796BFFL // Drifter: coral crimson
+                    } else {
+                      0xDF9F38FFL // Explosion: ochre gold
+                    }
+                    out.push(paint::rect(rx, ry, rw, rh, color=c))
+                    i += 5
+                  }
+                }
+                None => ()
+              }
+              out
+            }))
+        })
+        let _ = mobile_ui::Footnote(
+          col,
+          text=fn() {
+            match get_it() {
+              Some(it) => "探测器 \{it.b_left}  ·  漂移者 \{it.b_right}  ·  单点代表 " + it.b_scale
+              None => ""
+            }
+          },
+          ink=mobile_ui::Ink::Secondary,
+          tabular=true,
+          centered=true,
+        )
+      })
+    }
+    _ => {
+      parent.box(fn(nb : view::View) -> Unit {
+        let _ = nb.fills_across(view::Live::Is(true)).padding(view::Live::Is((12.0, 10.0, 12.0, 10.0)))
+        let _ = mobile_ui::Footnote(
+          nb,
+          text=fn() { match get_it() { Some(it) => it.text, None => "" } },
+          ink=if shape.tone == "accent" { mobile_ui::Ink::Accent } else if shape.tone == "danger" { mobile_ui::Ink::Danger } else { mobile_ui::Ink::Secondary },
+          lines=mobile_ui::Lines::Wrap,
+        )
+      })
+    }
+  }
+}
+
+#render_thread
+pub fn build_wasm_player_view(
+  parent : view::View,
+  model : AppModel,
+  worker : ui::Worker[Cmd, Ev],
+) -> Unit {
+  parent.show(fn() { model.playing_slug.get() != "" && model.playing_is_wasm.get() }, fn(stage : view::View) -> Unit {
+    let _ = stage
+      .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
+      .ground(view::Live::By(fn() { mobile_tokens::theme(stage).canvas }))
+      .takes_back(fn() {
+        if model.sheet_host.is_open() {
+          model.sheet_host.close()
+        } else {
+          model.sheet_host.open(detent=mobile_ui::Detent::Large)
+        }
+      })
+    model.wasm_stage_view = Some(stage)
+
+    // Keep live Wasm simulation ticking hands-free (10 Hz normally, 25 Hz during combat) ONLY while this view is mounted.
+    let pump_box : signals::Ref[() -> Unit] = ui::ref_new(fn() { () })
+    pump_box.v = fn() {
+      let pslug = model.playing_slug.untracked()
+      if pslug == "" || !model.playing_is_wasm.untracked() {
+        return
+      }
+      let interval = if model.wasm_battle_active { 40.0 } else { 100.0 }
+      if !model.wasm_tick_inflight {
+        let now_f = hostapi::now()
+        let dt = now_f - model.wasm_last_tick_ms
+        let clamped_dt = if dt < 16.0 { 100 } else if dt > 250.0 { 250 } else { dt.round().to_int() }
+        model.wasm_last_tick_ms = now_f
+        model.wasm_tick_inflight = true
+        let _ = worker.send(Cmd::WasmTick(pslug, now_f.to_int64(), clamped_dt))
+      }
+      let _ = ui::after_active(stage, interval, fn() { (pump_box.v)() })
+    }
+    let _ = ui::after_active(stage, 100.0, fn() { (pump_box.v)() })
+
+    // 1. Fixed Top Header Strip (safe top inset + 3 KPI stats + compact menu button)
+    stage.box(fn(hdr_wrap : view::View) -> Unit {
+      let _ = hdr_wrap
+        .fills_across(view::Live::Is(true))
+        .ground(view::Live::By(fn() { mobile_tokens::theme(hdr_wrap).sheet }))
+        .padding(view::Live::By(fn() {
+          let b = ui::system_bars()
+          let st = mobile_tokens::safe_top(hdr_wrap)
+          let top = if b.top > st { b.top } else { st }
+          (b.left + 14.0, top + 8.0, b.right + 10.0, 10.0)
+        }))
+      hdr_wrap.box(fn(hrow : view::View) -> Unit {
+        let _ = hrow.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle))).gap(view::Live::Is(8.0))
+        hrow.box(fn(kpis : view::View) -> Unit {
+          let _ = kpis.row(view::Live::Is(true)).grow(view::Live::Is(1.0)).gap(view::Live::Is(10.0))
+          for ki in 0..<3 {
+            kpis.box(fn(kp : view::View) -> Unit {
+              let _ = kp.grow(view::Live::Is(1.0)).gap(view::Live::Is(1.0))
+              let _ = mobile_ui::Label(
+                kp,
+                text=fn() {
+                  let hs = model.wasm_snap.get().header
+                  if ki < hs.length() { hs[ki].label } else { "" }
+                },
+                style=mobile_tokens::TextStyle::Caption1,
+                ink=mobile_ui::Ink::Secondary,
+              )
+              let _ = mobile_ui::Label(
+                kp,
+                text=fn() {
+                  let hs = model.wasm_snap.get().header
+                  if ki < hs.length() { hs[ki].value } else { "—" }
+                },
+                style=if ki == 0 { mobile_tokens::TextStyle::Headline } else { mobile_tokens::TextStyle::Subheadline },
+                weight=mobile_tokens::w_commit,
+                ink=if ki == 0 { mobile_ui::Ink::Accent } else { mobile_ui::Ink::Primary },
+                tabular=true,
+              )
+              let _ = mobile_ui::Label(
+                kp,
+                text=fn() {
+                  let hs = model.wasm_snap.get().header
+                  if ki < hs.length() { hs[ki].sub } else { "" }
+                },
+                style=mobile_tokens::TextStyle::Caption1,
+                ink=mobile_ui::Ink::Secondary,
+                tabular=true,
+              )
+            })
+          }
+        })
+        let _ = mobile_ui::IconButton(
+          hrow,
+          icon="sliders",
+          label="游戏菜单",
+          tier=mobile_ui::RoundTier::Compact,
+          on_press=fn() {
+            if model.sheet_host.is_open() {
+              model.sheet_host.close()
+            } else {
+              model.sheet_host.open(detent=mobile_ui::Detent::Large)
+            }
+          },
+        )
+      })
+    })
+    hairline(stage)
+
+    // 2. Console Terminal Readout Strip
+    stage.box(fn(con : view::View) -> Unit {
+      let _ = con
+        .fills_across(view::Live::Is(true))
+        .ground(view::Live::By(fn() { mobile_tokens::theme(con).canvas }))
+        .padding(view::Live::Is((14.0, 7.0, 14.0, 7.0)))
+        .gap(view::Live::Is(2.0))
+      con.box(fn(l0 : view::View) -> Unit {
+        let _ = l0.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle))).gap(view::Live::Is(6.0))
+        l0.box(fn(dot : view::View) -> Unit {
+          let _ = dot.width(view::Live::Is(Some(5.0))).height(view::Live::Is(Some(5.0))).ground(view::Live::By(fn() { mobile_tokens::theme(dot).accent }))
+        })
+        l0.box(fn(t0 : view::View) -> Unit {
+          let _ = t0.grow(view::Live::Is(1.0))
+          let _ = mobile_ui::Label(
+            t0,
+            text=fn() {
+              let err = model.wasm_err.get()
+              if err != "" { return err }
+              let cs = model.wasm_snap.get().console
+              if cs.length() > 0 { cs[0] } else { "正在加载卡带..." }
+            },
+            style=mobile_tokens::TextStyle::Footnote,
+            ink=mobile_ui::Ink::Primary,
+            lines=mobile_ui::Lines::One,
+          )
+        })
+      })
+      let _ = mobile_ui::Label(
+        con,
+        text=fn() {
+          let cs = model.wasm_snap.get().console
+          if cs.length() > 1 { cs[1] } else { "" }
+        },
+        style=mobile_tokens::TextStyle::Caption1,
+        ink=mobile_ui::Ink::Secondary,
+        lines=mobile_ui::Lines::One,
+      )
+    })
+    hairline(stage)
+
+    // 3. Scrollable Main Deck Body (rebuilt structurally only when layout_key changes)
+    let scroll_area = stage.box(fn(wrap : view::View) -> Unit {
+      let _ = wrap.grow(view::Live::Is(1.0)).fills_across(view::Live::Is(true))
+      let sc = view::Scroll::list()
+      let _ = ui::scroll_box(wrap, scroll=sc, fn(col : view::View) -> Unit {
+        let _ = col.padding(view::Live::Is((14.0, 12.0, 14.0, 28.0))).gap(view::Live::Is(14.0))
+        col.switch_by(fn() { model.wasm_snap.get().layout_key() }, fn(holder : view::View, _lk : String) -> Unit {
+          let snap = signals::untracked(fn() { model.wasm_snap.get() })
+          if snap.sections.length() == 0 {
+            let _ = mobile_ui::EmptyState(
+              holder,
+              icon="layers",
+              title=fn() { if model.wasm_err.get() != "" { "启动失败" } else { "正在启动 Wasm 引擎..." } },
+              message=fn() { model.wasm_err.get() },
+            )
+            return
+          }
+          let _ = holder.gap(view::Live::Is(14.0))
+          for si in 0..<snap.sections.length() {
+            let sec = snap.sections[si]
+            holder.box(fn(sbox : view::View) -> Unit {
+              let _ = sbox.fills_across(view::Live::Is(true)).gap(view::Live::Is(6.0))
+              // Flat Section Header
+              sbox.box(fn(sh : view::View) -> Unit {
+                let _ = sh.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle))).padding(view::Live::Is((2.0, 0.0, 2.0, 0.0)))
+                let _ = mobile_ui::Label(
+                  sh,
+                  text=fn() {
+                    let ss = model.wasm_snap.get().sections
+                    if si < ss.length() { ss[si].title } else { "" }
+                  },
+                  style=mobile_tokens::TextStyle::Footnote,
+                  weight=mobile_tokens::w_commit,
+                  ink=mobile_ui::Ink::Secondary,
+                )
+                let _ = sh.box(fn(sp : view::View) { let _ = sp.grow(view::Live::Is(1.0)) })
+                let _ = mobile_ui::Footnote(
+                  sh,
+                  text=fn() {
+                    let ss = model.wasm_snap.get().sections
+                    if si < ss.length() { ss[si].right } else { "" }
+                  },
+                  ink=mobile_ui::Ink::Accent,
+                  tabular=true,
+                )
+              })
+              // Single Emerald Well Card (3px chamfer, 1pt rim, 0px-blur dy=3 hard shadow)
+              let _ = mobile_ui::Surface(
+                sbox,
+                kind=mobile_ui::SurfaceKind::Well,
+                radius=mobile_ui::SurfaceRadius::R(3.0),
+                lift=mobile_ui::SurfaceLift::Raised,
+                clips=true,
+                children=fn(card : view::View) -> Unit {
+                  let _ = card.fills_across(view::Live::Is(true)).edge(view::Live::By(fn() { (1.0, mobile_tokens::theme(card).rim) }))
+                  for ii in 0..<sec.items.length() {
+                    if ii > 0 { hairline(card) }
+                    render_item(card, model, worker, si, ii, sec.items[ii])
+                  }
+                },
+              )
+            })
+          }
+        })
+      })
+    })
+    let _ = scroll_area
+
+    // 4. Optional Pinned Primary Action Dock (e.g. 制作回形针 / 发射探测器)
+    stage.show(fn() { model.wasm_snap.get().dock.is_some() }, fn(dk_wrap : view::View) -> Unit {
+      hairline(dk_wrap)
+      dk_wrap.box(fn(dk : view::View) -> Unit {
+        let _ = dk
+          .fills_across(view::Live::Is(true))
+          .ground(view::Live::By(fn() { mobile_tokens::theme(dk).sheet }))
+          .padding(view::Live::Is((14.0, 10.0, 14.0, 10.0)))
+          .gap(view::Live::Is(4.0))
+        let _ = mobile_ui::Button(
+          dk,
+          label=fn() {
+            match model.wasm_snap.get().dock {
+              Some(d) => d.label
+              None => ""
+            }
+          },
+          size=mobile_ui::ButtonSize::L,
+          fill=true,
+          disabled=fn() {
+            match model.wasm_snap.get().dock {
+              Some(d) => !d.enabled
+              None => true
+            }
+          },
+          on_press=fn() {
+            match model.wasm_snap.get().dock {
+              Some(d) => send_wasm_action(model, worker, d.id)
+              None => ()
+            }
+          },
+        )
+        let _ = mobile_ui::Footnote(
+          dk,
+          text=fn() {
+            match model.wasm_snap.get().dock {
+              Some(d) => d.sub
+              None => ""
+            }
+          },
+          ink=mobile_ui::Ink::Secondary,
+          centered=true,
+          tabular=true,
+        )
+      })
+    })
+
+    // 5. Fixed Bottom Text Tab Bar (safe bottom inset, ochre active bar, compact badge)
+    hairline(stage)
+    stage.box(fn(tb : view::View) -> Unit {
+      let _ = tb
+        .fills_across(view::Live::Is(true))
+        .ground(view::Live::By(fn() { mobile_tokens::theme(tb).sheet }))
+        .padding(view::Live::By(fn() {
+          let b = ui::system_bars()
+          let sb = mobile_tokens::safe_bottom(tb)
+          let bot = if b.bottom > sb { b.bottom } else { sb }
+          (b.left + 4.0, 0.0, b.right + 4.0, bot + 2.0)
+        }))
+      tb.switch_by(fn() {
+        let ts = model.wasm_snap.get().tabs
+        let mut k = ""
+        for t in ts { k = k + t.id + "," }
+        k
+      }, fn(holder : view::View, _tk : String) -> Unit {
+        let ts = signals::untracked(fn() { model.wasm_snap.get().tabs })
+        let _ = holder.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).height(view::Live::Is(Some(48.0)))
+        for ti in 0..<ts.length() {
+          let tid = ts[ti].id
+          let tlabel = ts[ti].label
+          holder.box(fn(btn : view::View) -> Unit {
+            let is_sel = fn() { model.wasm_snap.get().active_tab == tid }
+            let _ = btn
+              .grow(view::Live::Is(1.0))
+              .height(view::Live::Is(Some(48.0)))
+              .center()
+              .on_press(fn() { send_wasm_tab(model, worker, tid) })
+            // Centered capped ochre active indicator bar (never stretches full screen on 1-tab Phase 1)
+            btn.box(fn(ind_wrap : view::View) -> Unit {
+              let _ = ind_wrap
+                .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), None))
+                .height(view::Live::Is(Some(2.0)))
+                .center()
+              ind_wrap.box(fn(ind : view::View) -> Unit {
+                let _ = ind
+                  .width(view::Live::Is(Some(42.0)))
+                  .height(view::Live::Is(Some(2.0)))
+                  .ground(view::Live::By(fn() {
+                    let th = mobile_tokens::theme(ind)
+                    if is_sel() { th.accent } else { 0x00000000L }
+                  }))
+              })
+            })
+            btn.box(fn(lbl_row : view::View) -> Unit {
+              let _ = lbl_row.row(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle))).gap(view::Live::Is(4.0))
+              let _ = mobile_ui::Label(
+                lbl_row,
+                text=fn() { tlabel },
+                style=mobile_tokens::TextStyle::Subheadline,
+                weight=mobile_tokens::w_commit,
+                ink_by=fn() {
+                  let th = mobile_tokens::theme(lbl_row)
+                  if is_sel() { th.accent } else { th.ink2 }
+                },
+              )
+              lbl_row.show(fn() {
+                let ts_now = model.wasm_snap.get().tabs
+                ti < ts_now.length() && ts_now[ti].badge > 0
+              }, fn(bdg : view::View) -> Unit {
+                let _ = mobile_ui::Surface(
+                  bdg,
+                  kind=mobile_ui::SurfaceKind::Pill,
+                  radius=mobile_ui::SurfaceRadius::Half(16.0),
+                  fill_by=fn() { mobile_tokens::theme(bdg).accent },
+                  children=fn(inn : view::View) -> Unit {
+                    let _ = inn.padding(view::Live::Is((5.0, 1.0, 5.0, 1.0))).center()
+                    let _ = mobile_ui::Label(
+                      inn,
+                      text=fn() {
+                        let ts_now = model.wasm_snap.get().tabs
+                        if ti < ts_now.length() { "\{ts_now[ti].badge}" } else { "" }
+                      },
+                      style=mobile_tokens::TextStyle::Caption1,
+                      weight=mobile_tokens::w_commit,
+                      ink_by=fn() { mobile_tokens::theme(inn).on_accent },
+                      tabular=true,
+                    )
+                  },
+                )
+              })
+            })
+          })
+        }
+      })
+    })
+
+    // 6. HypnoDrone Banner Overlay
+    stage.show(fn() { model.wasm_snap.get().banner.is_some() }, fn(ov : view::View) -> Unit {
+      let _ = ov
+        .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
+        .ground(view::Live::By(fn() { mobile_tokens::theme(ov).scrim }))
+        .center()
+        .padding(view::Live::Is((24.0, 24.0, 24.0, 24.0)))
+      let _ = mobile_ui::Surface(
+        ov,
+        kind=mobile_ui::SurfaceKind::Well,
+        radius=mobile_ui::SurfaceRadius::R(3.0),
+        lift=mobile_ui::SurfaceLift::Overlay,
+        children=fn(card : view::View) -> Unit {
+          let _ = card.fills_across(view::Live::Is(true)).padding(view::Live::Is((20.0, 20.0, 20.0, 20.0))).gap(view::Live::Is(12.0)).edge(view::Live::By(fn() { (2.0, mobile_tokens::theme(card).accent) }))
+          let _ = mobile_ui::Title(
+            card,
+            text=fn() { match model.wasm_snap.get().banner { Some(b) => b.title, None => "" } },
+            level=1,
+            centered=true,
+          )
+          let _ = mobile_ui::Footnote(
+            card,
+            text=fn() { match model.wasm_snap.get().banner { Some(b) => b.body, None => "" } },
+            ink=mobile_ui::Ink::Secondary,
+            lines=mobile_ui::Lines::Wrap,
+            centered=true,
+          )
+          let _ = mobile_ui::Button(
+            card,
+            label=fn() { match model.wasm_snap.get().banner { Some(b) => b.action_label, None => "继续" } },
+            fill=true,
+            on_press=fn() {
+              match model.wasm_snap.get().banner {
+                Some(b) => send_wasm_action(model, worker, b.action_id)
+                None => ()
+              }
+            },
+          )
+        },
+      )
+    })
+
+    // 7. Ending & Prestige Overlay
+    stage.show(fn() { model.wasm_snap.get().ending.is_some() }, fn(ov : view::View) -> Unit {
+      let _ = ov
+        .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
+        .ground(view::Live::By(fn() { mobile_tokens::theme(ov).scrim }))
+        .center()
+        .padding(view::Live::Is((24.0, 24.0, 24.0, 24.0)))
+      let _ = mobile_ui::Surface(
+        ov,
+        kind=mobile_ui::SurfaceKind::Well,
+        radius=mobile_ui::SurfaceRadius::R(3.0),
+        lift=mobile_ui::SurfaceLift::Overlay,
+        children=fn(card : view::View) -> Unit {
+          let _ = card.fills_across(view::Live::Is(true)).padding(view::Live::Is((20.0, 20.0, 20.0, 20.0))).gap(view::Live::Is(12.0)).edge(view::Live::By(fn() { (2.0, mobile_tokens::theme(card).accent) }))
+          let _ = mobile_ui::Title(
+            card,
+            text=fn() { match model.wasm_snap.get().ending { Some(e) => e.title, None => "" } },
+            level=1,
+            centered=true,
+          )
+          let lines = signals::untracked(fn() {
+            match model.wasm_snap.get().ending { Some(e) => e.lines, None => [] }
+          })
+          for ln_txt in lines {
+            let _ = mobile_ui::Footnote(card, text=fn() { ln_txt }, ink=mobile_ui::Ink::Secondary, lines=mobile_ui::Lines::Wrap, centered=true)
+          }
+          let acts = signals::untracked(fn() {
+            match model.wasm_snap.get().ending { Some(e) => e.actions, None => [] }
+          })
+          for a in acts {
+            let aid = a.id
+            let _ = mobile_ui::Button(
+              card,
+              label=fn() { a.label + (if a.sub != "" { " · " + a.sub } else { "" }) },
+              kind=if a.primary { mobile_ui::ButtonKind::Primary } else { mobile_ui::ButtonKind::Secondary },
+              fill=true,
+              on_press=fn() { send_wasm_action(model, worker, aid) },
+            )
+          }
+        },
+      )
+    })
+
+    build_wasm_ingame_sheet(stage, model, worker)
+  })
+}

@@ -26,7 +26,7 @@ extern "C" fn gp_worker_entry(_env : Ptr) -> Unit = "gp_worker_entry" {
 pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
   worker.bind(fn(ev : Ev) -> Unit {
     match ev {
-      Ev::Booted(cat_json, st_json, tdir, inst_csv, _status) => {
+      Ev::Booted(cat_json, st_json, tdir, inst_csv, wasm_csv, _status) => {
         if cat_json != "" {
           model.games.set(gp_core::parse_catalog_json(cat_json))
         }
@@ -35,6 +35,7 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
         }
         model.thumbs_dir.set(tdir)
         model.installed_slugs.set(parse_installed_csv(inst_csv))
+        model.wasm_slugs.set(parse_installed_csv(wasm_csv))
         model.booted.set(true)
         model.state_rev.set(model.state_rev.get() + 1)
         let vc = hostapi::app_version()
@@ -166,6 +167,42 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
         }
         model.show_toast_kind(mobile_ui::ToastKind::Failure, err)
       }
+      Ev::WasmSnapshot(slug, snap_json, flags, is_tick) => {
+        if is_tick {
+          model.wasm_tick_inflight = false
+        }
+        if model.playing_slug.get() != slug || !model.playing_is_wasm.get() {
+          return
+        }
+        if snap_json != "" {
+          match parse_pa_snapshot(snap_json) {
+            Some(ps) => {
+              model.wasm_battle_active = ps.has_active_battle()
+              if (flags & 64) != 0 && ps.toast != "" {
+                model.show_toast(ps.toast)
+              }
+              model.wasm_snap.set(ps)
+              model.wasm_snap_rev.set(model.wasm_snap_rev.get() + 1)
+            }
+            None => ()
+          }
+        }
+        if (flags & 8) != 0 { mobile_tokens::haptic_confirm() }
+        else if (flags & 16) != 0 { mobile_tokens::haptic_reject() }
+        else if (flags & 32) != 0 { mobile_tokens::haptic_select() }
+        else if (flags & 4) != 0 { mobile_tokens::haptic_tap() }
+      }
+      Ev::WasmError(slug, err) => {
+        model.wasm_tick_inflight = false
+        if model.playing_slug.get() == slug {
+          model.wasm_err.set(err)
+          model.show_toast_kind(mobile_ui::ToastKind::Failure, err)
+        }
+      }
+      Ev::WasmExportReady(_slug, payload) => {
+        ui::clipboard_set(payload)
+        model.show_toast("存档已复制到剪贴板")
+      }
     }
   })
 }
@@ -209,13 +246,18 @@ pub fn build_root_with_platform(
             model.pending_clip = None
             match gp_core::normalize_save_json(clip.text) {
               Some(norm) => {
-                let _ = worker.send(Cmd::ImportSave(slug, norm))
-                if reload_live {
-                  match model.active_nv {
-                    Some(nv) => nv.script("window.__GP_IMPORT && window.__GP_IMPORT(" + norm + ")")
-                    None => ()
-                  }
+                if reload_live && model.playing_is_wasm.get() {
+                  let _ = worker.send(Cmd::WasmReset(slug, norm, hostapi::now().to_int64()))
                   model.sheet_host.close()
+                } else {
+                  let _ = worker.send(Cmd::ImportSave(slug, norm))
+                  if reload_live {
+                    match model.active_nv {
+                      Some(nv) => nv.script("window.__GP_IMPORT && window.__GP_IMPORT(" + norm + ")")
+                      None => ()
+                    }
+                    model.sheet_host.close()
+                  }
                 }
               }
               None => model.show_toast("剪贴板中没有有效 JSON 存档")
@@ -283,6 +325,7 @@ pub fn build_root_with_platform(
   build_library_view(root, model, worker, on_launch)
   build_loading_stage(root, model, worker)
   build_player_view(root, model, worker)
+  build_wasm_player_view(root, model, worker)
   let _ = mobile_ui::ConfirmationDialog(root, host=model.dialog_host)
   let _ = mobile_ui::ToastOverlay(root, host=model.toast_host)
 }

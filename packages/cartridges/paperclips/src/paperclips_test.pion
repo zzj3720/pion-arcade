@@ -1,0 +1,156 @@
+import "pa_game_sdk"
+
+test "phase 1 opening clicks, wire purchase, pricing, autoclipper, and valid snapshot JSON" {
+  let s = new_state(42L)
+  debug_assert(s.wire == 1000.0 && s.clips == 0.0, "initial wire/clips")
+  clip_click(s, 100.0)
+  debug_assert(s.clips == 100.0 && s.unsold_clips == 100.0 && s.wire == 900.0, "after 100 clicks")
+  s.funds = 25.0
+  debug_assert(make_clipper(s), "buy autoclipper")
+  debug_assert(s.clipmaker_level == 1, "clipmaker lvl 1")
+  raise_price(s)
+  debug_assert(s.margin == 0.26, "margin raised")
+  lower_price(s)
+  debug_assert(s.margin == 0.25, "margin lowered")
+  debug_assert(buy_wire(s), "buy wire")
+  debug_assert(s.wire == 1900.0, "wire added")
+
+  let b = pa_game_sdk::StrBuf::new(2048)
+  write_snapshot(s, b)
+  let snap = pa_game_sdk::j_parse(b.to_string())
+  debug_assert(pa_game_sdk::j_str(snap, "abi", "") == "pa-game-v1", "abi")
+  debug_assert(pa_game_sdk::j_str(snap, "slug", "") == "paperclips", "slug")
+  debug_assert(pa_game_sdk::j_arr(snap, "header").length() == 3, "3 header stats")
+  debug_assert(pa_game_sdk::j_arr(snap, "sections").length() >= 2, "sections present")
+}
+
+test "compute, quantum chips, investments, and strategy tournament work end-to-end" {
+  let s = new_state(777L)
+  s.clips = 2500.0
+  s.comp_flag = 1
+  s.projects_flag = 1
+  s.processors = 5
+  s.memory = 50
+  s.standard_ops = 50000.0
+  s.operations = 50000.0
+  s.trust = 15
+  manage_projects(s)
+  debug_assert(s.proj_active[P_50], "quantum computing project triggered")
+  debug_assert(buy_project(s, P_50, 100L), "buy quantum computing")
+  debug_assert(s.q_flag == 1, "q_flag enabled")
+  manage_projects(s)
+  debug_assert(s.proj_active[P_51], "photon chip triggered")
+  debug_assert(buy_project(s, P_51, 100L), "buy photon chip")
+  debug_assert(s.q_active[0] == 1 && s.next_qchip == 1, "first qchip active")
+  s.q_value[0] = 0.8
+  q_comp(s)
+  debug_assert(s.q_last_msg.starts_with("量子运算:"), "q_comp message")
+
+  // Investments
+  s.investment_engine_flag = 1
+  s.funds = 1000.0
+  invest_deposit(s)
+  debug_assert(s.bankroll == 1000.0 && s.funds == 0.0, "deposit")
+  invest_withdraw(s)
+  debug_assert(s.funds == 1000.0 && s.bankroll == 0.0, "withdraw")
+
+  // Strategy Modeling with all 8 strategies unlocked
+  s.strategy_engine_flag = 1
+  for i in 0..<8 { s.strat_active[i] = 1 }
+  s.standard_ops = 50000.0
+  s.operations = 50000.0
+  s.pick = 6
+  debug_assert(new_tourney(s), "new tourney")
+  run_tourney_instant(s)
+  debug_assert(s.results_flag == 1 && s.tourney_results.length() == 8 && s.yomi > 0.0, "tourney yielded yomi")
+}
+
+test "phase 2 automation, power, swarm, and phase 3 space combat + draw list" {
+  let s = new_state(99L)
+  // Trigger Phase 2 transition
+  s.trust = 100
+  s.proj_active[P_35] = true
+  debug_assert(buy_project(s, P_35, 100L), "release hypno drones")
+  debug_assert(s.human_flag == 0 && s.hypno_blink == 120, "phase 2 started")
+
+  s.unused_clips = 1.0e28
+  s.memory = 200
+  s.operations = 200000.0
+  s.standard_ops = 200000.0
+  s.stored_power = 20000000.0
+  s.yomi = 100000.0
+  s.creativity = 50000.0
+  debug_assert(make_factory(s), "make factory")
+  debug_assert(make_harvester(s, 10), "make harvesters")
+  debug_assert(make_wire_drone(s, 10), "make wire drones")
+  debug_assert(make_farm(s, 10), "make farms")
+  debug_assert(make_battery(s, 10), "make batteries")
+  s.proj_flag[P_127] = 1
+  s.swarm_flag = 1
+  s.slider_pos = 50
+  tick_ms(s, 200)
+  debug_assert(s.power_supply > 0.0 && s.acquired_matter > 0.0, "power and matter flowing")
+
+  // Transition to Phase 3
+  s.available_matter = 0.0
+  s.proj_active[P_46] = true
+  debug_assert(buy_project(s, P_46, 200L), "space exploration")
+  debug_assert(s.space_flag == 1, "phase 3 started")
+  debug_assert(make_probe(s), "launch probe")
+  s.probe_trust = 10
+  debug_assert(adjust_probe_stat(s, "speed", 1), "speed +1")
+  debug_assert(adjust_probe_stat(s, "combat", 3), "combat +3")
+  s.probe_count = 1.0e8
+  s.drifter_count = 1.0e8
+  s.proj_flag[P_131] = 1
+  s.proj_flag[P_121] = 1
+  create_battle(s)
+  debug_assert(s.battle_active && s.ships.length() > 0, "battle created")
+  for _ in 0..<20 {
+    step_battle(s)
+  }
+  s.active_tab = "battle"
+  let b = pa_game_sdk::StrBuf::new(4096)
+  write_snapshot(s, b)
+  let snap = pa_game_sdk::j_parse(b.to_string())
+  let secs = pa_game_sdk::j_arr(snap, "sections")
+  debug_assert(secs.length() >= 1, "battle section present")
+  let items = pa_game_sdk::j_arr(secs[0], "items")
+  debug_assert(pa_game_sdk::j_arr(items[0], "rects").length() > 0, "battle draw rects present")
+}
+
+test "save/load round-trip preserves astronomical numbers, projects, and prestige" {
+  let s = new_state(2026L)
+  s.clips = 1.234e30
+  s.unused_clips = 9.876e29
+  s.funds = 4321.55
+  s.prestige_u = 2
+  s.prestige_s = 1
+  s.proj_flag[P_1] = 1
+  s.proj_active[P_3] = true
+  s.stocks.push(StockItem::{ id: 1, symbol: "CLIP", price: 120.0, amount: 50.0, total: 6000.0, profit: 500.0, age: 12 })
+  let b = pa_game_sdk::StrBuf::new(2048)
+  save_to_buf(s, b)
+  let s2 = new_state(1L)
+  load_into_state(s2, b.to_string())
+  debug_assert(pa_game_sdk::d_abs(s2.clips - 1.234e30) / 1.234e30 < 1.0e-12, "clips huge")
+  debug_assert(s2.funds == 4321.55, "funds")
+  debug_assert(s2.prestige_u == 2 && s2.prestige_s == 1, "prestige")
+  debug_assert(s2.proj_flag[P_1] == 1 && s2.proj_active[P_3], "project flags")
+  debug_assert(s2.stocks.length() == 1 && s2.stocks[0].symbol == "CLIP", "stocks")
+
+  // Prestige reset preserves U/S
+  let s3 = reset_keep_prestige(s2, 555L)
+  debug_assert(s3.clips == 0.0 && s3.prestige_u == 2 && s3.prestige_s == 1, "prestige kept")
+}
+
+test "pa-game-v1 entry points handle init, event, tick, and save/snapshot buffers" {
+  let f0 = init_with_save("", 100L)
+  debug_assert((f0 & pa_game_sdk::FLAG_UI_CHANGED) != 0, "init ui changed")
+  debug_assert(env.snap.len() > 100, "snap non-empty")
+  let f1 = event_with_json("{\"type\":\"action\",\"id\":\"make_clip\"}", 110L)
+  debug_assert((f1 & pa_game_sdk::FLAG_UI_CHANGED) != 0, "event ui changed")
+  debug_assert(env.state.clips == 1.0, "one clip made")
+  let _ = tick_with_dt(120L, 100)
+  debug_assert(env.state.ticks == 10, "10 fast ticks ran")
+}

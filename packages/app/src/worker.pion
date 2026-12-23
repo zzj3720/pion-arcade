@@ -19,10 +19,16 @@ pub enum Cmd {
   UninstallGame(String)                        // slug
   RefreshCatalog(String)                       // url
   CheckUpdate(String, Int, Bool)               // url, current_version_code, force_now
+  WasmLoad(String, Int64)                      // slug, now_ms
+  WasmTick(String, Int64, Int)                 // slug, now_ms, dt_ms
+  WasmEvent(String, String, Int64)             // slug, ev_json, now_ms
+  WasmExport(String)                           // slug
+  WasmReset(String, String, Int64)             // slug, save_json ("" = fresh), now_ms
+  WasmClose(String)                            // slug
 }
 
 pub enum Ev {
-  Booted(String, String, String, String, String) // catalog_json, state_json, thumbs_dir, installed_csv, status
+  Booted(String, String, String, String, String, String) // catalog_json, state_json, thumbs_dir, installed_csv, wasm_csv, status
   SiteAnswer(Int, Int, String, ImmBytes)         // req_id, status, content_type, body
   ExportReady(String, String)                    // slug, save_json
   Toast(String)
@@ -35,12 +41,16 @@ pub enum Ev {
   AdaptersUpdated(Int, Bool)                     // rev, notify
   UpdateUpToDate(Bool, String)                   // notify, msg
   UpdateCheckFailed(String)                      // err
+  WasmSnapshot(String, String, Int, Bool)        // slug, snap_json, flags, is_tick
+  WasmError(String, String)                      // slug, err
+  WasmExportReady(String, String)                // slug, payload_json
 }
 
 pub struct WorkerPaths {
   pub mut data_dir : String
   pub mut thumbs_dir : String
   pub mut use_sys_proxy : Bool
+  pub mut active_wasm : Option[ActiveWasm]
 }
 
 fn save_path(data_dir : String, slug : String) -> String {
@@ -56,7 +66,7 @@ pub fn load_boot_state(
   prefix : String,
   assets_dir : String,
   data_dir : String,
-) -> (String, String, String, String, String) {
+) -> (String, String, String, String, String, String) {
   let _ = gp_init(zip_path, prefix, assets_dir, data_dir)
   let _ = gp_mkdir(data_dir + "/saves")
   let _ = gp_mkdir(data_dir + "/installed/games")
@@ -75,8 +85,17 @@ pub fn load_boot_state(
   let cat_json = gp_read_text("catalog.json")
   let st_json = gp_read_file_text(state_path(data_dir))
   let installed_csv = gp_list_installed_csv()
+  // Detect bundled or downloaded Pion Wasm cartridges so they launch natively without extra download.
+  let games = gp_core::parse_catalog_json(cat_json)
+  let mut wasm_csv = ""
+  for g in games {
+    if gp_exists("wasm/" + g.slug + ".wasm") || gp_exists("games/" + g.slug + "/game.wasm") {
+      if wasm_csv != "" { wasm_csv = wasm_csv + "\n" }
+      wasm_csv = wasm_csv + g.slug
+    }
+  }
   let msg = if cat_json == "" { "catalog.json missing" } else { "ok" }
-  (cat_json, st_json, thumbs_dir, installed_csv, msg)
+  (cat_json, st_json, thumbs_dir, installed_csv, wasm_csv, msg)
 }
 
 fn current_adapters_rev(data_dir : String) -> Int {
@@ -103,9 +122,9 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
   match cmd {
     Cmd::Boot(zip_path, prefix, assets_dir, data_dir) => {
       paths.data_dir = data_dir
-      let (cat_json, st_json, tdir, inst_csv, msg) = load_boot_state(zip_path, prefix, assets_dir, data_dir)
+      let (cat_json, st_json, tdir, inst_csv, wasm_csv, msg) = load_boot_state(zip_path, prefix, assets_dir, data_dir)
       paths.thumbs_dir = tdir
-      emit(Ev::Booted(cat_json, st_json, tdir, inst_csv, msg))
+      emit(Ev::Booted(cat_json, st_json, tdir, inst_csv, wasm_csv, msg))
     }
     Cmd::SiteFetch(req_id, slug, req_path, mobile_fit) => {
       match gp_core::route_request(req_path) {
@@ -327,9 +346,106 @@ pub fn handle_cmd(world : World, paths : WorkerPaths, cmd : Cmd, emit : (Ev) -> 
         }
       }
     }
+    Cmd::WasmLoad(slug, now_ms) => {
+      let wb = {
+        let b1 = gp_read("wasm/" + slug + ".wasm")
+        if b1.length() > 0 { b1 } else { gp_read("games/" + slug + "/game.wasm") }
+      }
+      if wb.length() == 0 {
+        emit(Ev::WasmError(slug, "未找到 Wasm 卡带文件"))
+      } else {
+        let saved = gp_read_file_text(save_path(paths.data_dir, slug))
+        match wasm_load_bytes(slug, wb, saved, now_ms) {
+          Ok((aw, snap, flags)) => {
+            paths.active_wasm = Some(aw)
+            emit(Ev::WasmSnapshot(slug, snap, flags, false))
+          }
+          Err(e) => {
+            paths.active_wasm = None
+            emit(Ev::WasmError(slug, "Wasm 启动失败：" + e))
+          }
+        }
+      }
+    }
+    Cmd::WasmTick(slug, now_ms, dt_ms) => {
+      match paths.active_wasm {
+        Some(aw) if aw.slug == slug => {
+          match wasm_tick(aw, now_ms, dt_ms) {
+            Ok((snap, flags, new_save)) => {
+              if new_save != "" {
+                let _ = gp_write_text(save_path(paths.data_dir, slug), new_save)
+              }
+              emit(Ev::WasmSnapshot(slug, snap, flags, true))
+            }
+            Err(e) => {
+              emit(Ev::WasmError(slug, "运行异常：" + e))
+            }
+          }
+        }
+        _ => emit(Ev::WasmSnapshot(slug, "", 0, true))
+      }
+    }
+    Cmd::WasmEvent(slug, ev_json, now_ms) => {
+      match paths.active_wasm {
+        Some(aw) if aw.slug == slug => {
+          match wasm_event(aw, ev_json, now_ms) {
+            Ok((snap, flags, new_save)) => {
+              if new_save != "" {
+                let _ = gp_write_text(save_path(paths.data_dir, slug), new_save)
+              }
+              emit(Ev::WasmSnapshot(slug, snap, flags, false))
+            }
+            Err(e) => emit(Ev::WasmError(slug, "操作异常：" + e))
+          }
+        }
+        _ => ()
+      }
+    }
+    Cmd::WasmExport(slug) => {
+      let raw = match paths.active_wasm {
+        Some(aw) if aw.slug == slug && aw.last_save != "" => aw.last_save
+        _ => gp_read_file_text(save_path(paths.data_dir, slug))
+      }
+      let data = match gp_core::normalize_save_json(raw) {
+        Some(s) => s
+        None => "{}"
+      }
+      let payload = "{\"gp_slug\":\"" + slug + "\",\"version\":1,\"data\":" + data + "}"
+      emit(Ev::WasmExportReady(slug, payload))
+    }
+    Cmd::WasmReset(slug, save_json, now_ms) => {
+      if save_json == "" {
+        let _ = gp_write_text(save_path(paths.data_dir, slug), "{}")
+      } else {
+        let _ = gp_write_text(save_path(paths.data_dir, slug), save_json)
+      }
+      match paths.active_wasm {
+        Some(aw) if aw.slug == slug => {
+          match wasm_reset(aw, save_json, now_ms) {
+            Ok((snap, flags)) => {
+              emit(Ev::WasmSnapshot(slug, snap, flags, false))
+              emit(Ev::Toast(if save_json == "" { "存档已重置" } else { "存档已导入" }))
+            }
+            Err(e) => emit(Ev::WasmError(slug, "重置失败：" + e))
+          }
+        }
+        _ => ()
+      }
+    }
+    Cmd::WasmClose(slug) => {
+      match paths.active_wasm {
+        Some(aw) if aw.slug == slug => {
+          if aw.last_save != "" {
+            let _ = gp_write_text(save_path(paths.data_dir, slug), aw.last_save)
+          }
+          paths.active_wasm = None
+        }
+        _ => ()
+      }
+    }
   }
 }
 
 pub fn make_worker_paths(data_dir : String, use_sys_proxy : Bool) -> WorkerPaths {
-  WorkerPaths::{ data_dir, thumbs_dir: "", use_sys_proxy }
+  WorkerPaths::{ data_dir, thumbs_dir: "", use_sys_proxy, active_wasm: None }
 }

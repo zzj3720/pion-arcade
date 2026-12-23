@@ -1,0 +1,1428 @@
+///| Complete Universal Paperclips simulation core (Phase 1, 2, 3, Quantum, Investments, Tourney, Swarm, Power, Endings).
+
+import "pa_game_sdk"
+
+pub fn clip_click(s : GameState, amount : Double) -> Unit {
+  if s.dismantle >= 4 {
+    s.final_clips += 1
+    if s.final_clips > 100 { s.final_clips = 100 }
+  }
+  if s.wire >= 1.0 {
+    let n = if amount > s.wire { s.wire } else { amount }
+    s.clips = s.clips + n
+    s.unsold_clips = s.unsold_clips + n
+    s.wire = s.wire - n
+    s.unused_clips = s.unused_clips + n
+    s.ui_dirty = true
+  }
+}
+
+pub fn buy_wire(s : GameState) -> Bool {
+  if s.funds >= s.wire_cost {
+    s.wire_price_timer = 0
+    s.wire = s.wire + s.wire_supply
+    s.funds = s.funds - s.wire_cost
+    s.wire_purchase += 1
+    s.wire_base_price = s.wire_base_price + 0.05
+    s.ui_dirty = true
+    true
+  } else {
+    false
+  }
+}
+
+pub fn make_clipper(s : GameState) -> Bool {
+  if s.funds >= s.clipper_cost {
+    s.clipmaker_level += 1
+    s.funds = s.funds - s.clipper_cost
+    s.clipper_cost = pa_game_sdk::d_pow(1.1, s.clipmaker_level.to_double()) + 5.0
+    s.ui_dirty = true
+    true
+  } else {
+    false
+  }
+}
+
+pub fn make_mega_clipper(s : GameState) -> Bool {
+  if s.funds >= s.mega_clipper_cost {
+    s.mega_clipper_level += 1
+    s.funds = s.funds - s.mega_clipper_cost
+    s.mega_clipper_cost = pa_game_sdk::d_pow(1.07, s.mega_clipper_level.to_double()) * 1000.0
+    s.ui_dirty = true
+    true
+  } else {
+    false
+  }
+}
+
+pub fn buy_ads(s : GameState) -> Bool {
+  if s.funds >= s.ad_cost {
+    s.marketing_lvl += 1
+    s.funds = s.funds - s.ad_cost
+    s.ad_cost = pa_game_sdk::d_floor(s.ad_cost * 2.0)
+    s.ui_dirty = true
+    true
+  } else {
+    false
+  }
+}
+
+pub fn raise_price(s : GameState) -> Unit {
+  s.margin = pa_game_sdk::d_round((s.margin + 0.01) * 100.0) / 100.0
+  demand_curve(s)
+  s.ui_dirty = true
+}
+
+pub fn lower_price(s : GameState) -> Unit {
+  if s.margin >= 0.02 {
+    s.margin = pa_game_sdk::d_round((s.margin - 0.01) * 100.0) / 100.0
+    if s.margin < 0.01 { s.margin = 0.01 }
+    demand_curve(s)
+    s.ui_dirty = true
+  }
+}
+
+pub fn add_proc(s : GameState) -> Bool {
+  if s.trust > s.processors + s.memory || s.swarm_gifts > 0.0 {
+    s.processors += 1
+    let fp = s.processors.to_double()
+    s.creativity_speed = pa_game_sdk::d_log10(fp) * pa_game_sdk::d_pow(fp, 1.1) + fp - 1.0
+    if s.creativity_on {
+      push_msg(s, "处理器已添加，每秒运算（或创造力）增加")
+    } else {
+      push_msg(s, "处理器已添加，每秒运算增加")
+    }
+    if s.human_flag == 0 && s.swarm_gifts > 0.0 {
+      s.swarm_gifts -= 1.0
+    }
+    s.ui_dirty = true
+    true
+  } else {
+    false
+  }
+}
+
+pub fn add_mem(s : GameState) -> Bool {
+  if s.trust > s.processors + s.memory || s.swarm_gifts > 0.0 {
+    s.memory += 1
+    push_msg(s, "内存已添加，最大运算量增加")
+    if s.human_flag == 0 && s.swarm_gifts > 0.0 {
+      s.swarm_gifts -= 1.0
+    }
+    s.ui_dirty = true
+    true
+  } else {
+    false
+  }
+}
+
+pub fn q_comp(s : GameState) -> Unit {
+  s.q_fade = 1.0
+  if s.q_active[0] == 0 {
+    s.q_last_msg = "需要光子芯片"
+    s.ui_dirty = true
+    return
+  }
+  let mut q = 0.0
+  for i in 0..<10 {
+    q = q + s.q_value[i]
+  }
+  let mut qq = pa_game_sdk::d_ceil(q * 360.0)
+  let raw_qq = qq
+  let buffer = (s.memory * 1000).to_double() - s.standard_ops
+  let damper = s.temp_ops / 100.0 + 5.0
+  if qq > buffer {
+    s.temp_ops = s.temp_ops + pa_game_sdk::d_ceil(qq / damper) - buffer
+    qq = buffer
+    s.op_fade = 0.01
+    s.op_fade_timer = 0
+  }
+  s.standard_ops = s.standard_ops + qq
+  s.q_last_msg = "量子运算: " + pa_game_sdk::fmt_commas(raw_qq, 0)
+  s.ui_dirty = true
+}
+
+// ---------- Investments ----------
+pub fn invest_upgrade(s : GameState) -> Bool {
+  if s.yomi >= s.invest_upgrade_cost {
+    s.yomi -= s.invest_upgrade_cost
+    s.invest_level += 1
+    s.stock_gain_threshold += 0.01
+    s.invest_upgrade_cost = pa_game_sdk::d_floor(pa_game_sdk::d_pow((s.invest_level + 1).to_double(), pa_game_sdk::E_CONST) * 100.0)
+    push_msg(s, "投资引擎已升级，预期盈亏比现为 " + pa_game_sdk::fmt_fixed(s.stock_gain_threshold, 2))
+    s.ui_dirty = true
+    true
+  } else {
+    false
+  }
+}
+
+pub fn invest_deposit(s : GameState) -> Unit {
+  let dep = pa_game_sdk::d_floor(s.funds)
+  s.ledger -= dep
+  s.bankroll = pa_game_sdk::d_floor(s.bankroll + s.funds)
+  s.funds = 0.0
+  update_port_totals(s)
+  s.ui_dirty = true
+}
+
+pub fn invest_withdraw(s : GameState) -> Unit {
+  s.ledger += s.bankroll
+  s.funds += s.bankroll
+  s.bankroll = 0.0
+  update_port_totals(s)
+  s.ui_dirty = true
+}
+
+fn update_port_totals(s : GameState) -> Unit {
+  let mut m = 0.0
+  for i in 0..<s.stocks.length() {
+    m += s.stocks[i].total
+  }
+  s.sec_total = m
+  s.port_total = s.bankroll + s.sec_total
+}
+
+fn generate_symbol(s : GameState) -> String {
+  let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  let x = s.rng.next_f64()
+  let n = if x <= 0.01 { 1 } else if x <= 0.1 { 2 } else if x <= 0.4 { 3 } else { 4 }
+  let buf = pa_game_sdk::StrBuf::new(8)
+  for _ in 0..<n {
+    let idx = s.rng.next_int(26)
+    buf.push_byte(letters.code_unit_at(idx).to_int())
+  }
+  buf.to_string()
+}
+
+fn stock_shop(s : GameState) -> Unit {
+  s.riskiness = if s.invest_strat_idx == 0 { 7 } else if s.invest_strat_idx == 2 { 1 } else { 5 }
+  update_port_totals(s)
+  let mut budget = pa_game_sdk::d_ceil(s.port_total / s.riskiness.to_double())
+  let r = (11 - s.riskiness).to_double()
+  let reserves = if s.riskiness == 1 { 0.0 } else { pa_game_sdk::d_ceil(s.port_total / r) }
+  if s.bankroll - budget < reserves && s.riskiness == 1 && s.bankroll > s.port_total / 10.0 {
+    budget = s.bankroll
+  } else if s.bankroll - budget < reserves && s.riskiness == 1 {
+    budget = 0.0
+  } else if s.bankroll - budget < reserves {
+    budget = s.bankroll - reserves
+  }
+  if s.stocks.length() < 5 && s.bankroll >= 5.0 && budget >= 1.0 && s.bankroll - budget >= reserves {
+    if s.rng.next_f64() < 0.25 {
+      s.stock_id += 1
+      let sym = generate_symbol(s)
+      let roll = s.rng.next_f64()
+      let mut pri = if roll > 0.99 {
+        pa_game_sdk::d_ceil(s.rng.next_f64() * 3000.0)
+      } else if roll > 0.85 {
+        pa_game_sdk::d_ceil(s.rng.next_f64() * 500.0)
+      } else if roll > 0.60 {
+        pa_game_sdk::d_ceil(s.rng.next_f64() * 150.0)
+      } else if roll > 0.20 {
+        pa_game_sdk::d_ceil(s.rng.next_f64() * 50.0)
+      } else {
+        pa_game_sdk::d_ceil(s.rng.next_f64() * 15.0)
+      }
+      if pri > budget {
+        pri = pa_game_sdk::d_ceil(budget * roll)
+      }
+      if pri < 1.0 { pri = 1.0 }
+      let mut amt = pa_game_sdk::d_floor(budget / pri)
+      if amt > 1000000.0 { amt = 1000000.0 }
+      if amt >= 1.0 {
+        s.stocks.push(StockItem::{
+          id: s.stock_id,
+          symbol: sym,
+          price: pri,
+          amount: amt,
+          total: pri * amt,
+          profit: 0.0,
+          age: 0,
+        })
+        s.bankroll -= pri * amt
+        update_port_totals(s)
+        s.ui_dirty = true
+      }
+    }
+  }
+}
+
+fn sell_stock(s : GameState) -> Unit {
+  if s.stocks.length() == 0 { return }
+  s.bankroll += s.stocks[0].total
+  let _ = s.stocks.remove(0)
+  update_port_totals(s)
+  s.ui_dirty = true
+}
+
+fn update_stocks(s : GameState) -> Unit {
+  for i in 0..<s.stocks.length() {
+    let st = s.stocks[i]
+    st.age += 1
+    if s.rng.next_f64() < 0.6 {
+      let gain = s.rng.next_f64() <= s.stock_gain_threshold
+      let delta = pa_game_sdk::d_ceil(s.rng.next_f64() * st.price / (4.0 * s.riskiness.to_double()))
+      if gain {
+        st.price += delta
+        st.profit += delta * st.amount
+      } else {
+        st.price -= delta
+        st.profit -= delta * st.amount
+      }
+      if st.price <= 0.0 {
+        st.price = if s.rng.next_f64() > 0.24 { 1.0 } else { 0.0 }
+      }
+      st.total = st.price * st.amount
+    }
+  }
+  update_port_totals(s)
+  s.ui_dirty = true
+}
+
+// ---------- Strategic Modeling ----------
+fn find_biggest_payoff(s : GameState) -> Int {
+  if s.payoff_aa >= s.payoff_ab && s.payoff_aa >= s.payoff_ba && s.payoff_aa >= s.payoff_bb { 1 }
+  else if s.payoff_ab >= s.payoff_aa && s.payoff_ab >= s.payoff_ba && s.payoff_ab >= s.payoff_bb { 2 }
+  else if s.payoff_ba >= s.payoff_aa && s.payoff_ba >= s.payoff_ab && s.payoff_ba >= s.payoff_bb { 3 }
+  else { 4 }
+}
+
+fn what_beats_last(s : GameState, my_pos : Int) -> Int {
+  let opps_pos = if my_pos == 1 { 2 } else { 1 }
+  if opps_pos == 1 && s.h_move_prev == 1 {
+    if s.payoff_aa > s.payoff_ba { 1 } else { 2 }
+  } else if opps_pos == 1 && s.h_move_prev == 2 {
+    if s.payoff_ab > s.payoff_bb { 1 } else { 2 }
+  } else if opps_pos == 2 && s.v_move_prev == 1 {
+    if s.payoff_aa > s.payoff_ba { 1 } else { 2 }
+  } else {
+    if s.payoff_ab > s.payoff_bb { 1 } else { 2 }
+  }
+}
+
+fn strat_pick_move(s : GameState, strat_id : Int) -> Int {
+  match strat_id {
+    0 => if s.rng.next_f64() < 0.5 { 1 } else { 2 }
+    1 => 1
+    2 => 2
+    3 => if find_biggest_payoff(s) < 3 { 1 } else { 2 }
+    4 => {
+      let x = find_biggest_payoff(s)
+      if x == 1 || x == 3 { 1 } else { 2 }
+    }
+    5 => {
+      let x = find_biggest_payoff(s)
+      if x == 1 || x == 3 { 2 } else { 1 }
+    }
+    6 => if s.strat_pos[6] == 1 { s.v_move_prev } else { s.h_move_prev }
+    7 => what_beats_last(s, s.strat_pos[7])
+    _ => 1
+  }
+}
+
+pub fn new_tourney(s : GameState) -> Bool {
+  if s.operations < s.tourney_cost || s.tourney_in_prog == 1 { return false }
+  let active = active_strats_list(s)
+  s.results_flag = 0
+  s.high_score = 0
+  s.tourney_in_prog = 1
+  s.current_round = 0
+  s.r_counter = 0
+  s.strat_counter = 0
+  s.rounds = active.length() * active.length()
+  for i in 0..<8 {
+    s.strat_score[i] = 0
+  }
+  s.standard_ops -= s.tourney_cost
+  s.operations = pa_game_sdk::d_floor(s.standard_ops + pa_game_sdk::d_floor(s.temp_ops))
+  s.tourney_lvl += 1
+  s.payoff_aa = s.rng.next_int(10) + 1
+  s.payoff_ab = s.rng.next_int(10) + 1
+  s.payoff_ba = s.rng.next_int(10) + 1
+  s.payoff_bb = s.rng.next_int(10) + 1
+  let li = s.rng.next_int(17)
+  s.payoff_label_a = choice_a_name(li)
+  s.payoff_label_b = choice_b_name(li)
+  s.payoff_hi = -1
+  s.tourney_msg = "选择策略，运行锦标赛，获取约米"
+  s.ui_dirty = true
+  true
+}
+
+pub fn run_tourney_instant(s : GameState) -> Unit {
+  if s.tourney_in_prog == 0 { return }
+  let active = active_strats_list(s)
+  let n = active.length()
+  let mut sc = 0
+  for round_num in 0..<(n * n) {
+    let h = if round_num < n { 0 } else { round_num / n }
+    let v = if round_num < n {
+      round_num
+    } else {
+      sc += 1
+      if sc >= n { sc -= n }
+      sc
+    }
+    let hid = active[h]
+    let vid = active[v]
+    s.strat_pos[hid] = 1
+    s.strat_pos[vid] = 2
+    for _ in 0..<10 {
+      s.h_move_prev = s.h_move
+      s.v_move_prev = s.v_move
+      s.h_move = strat_pick_move(s, hid)
+      s.v_move = strat_pick_move(s, vid)
+      if s.h_move == 1 && s.v_move == 1 {
+        s.strat_score[hid] += s.payoff_aa
+        s.strat_score[vid] += s.payoff_aa
+        s.payoff_hi = 0
+      } else if s.h_move == 1 && s.v_move == 2 {
+        s.strat_score[hid] += s.payoff_ab
+        s.strat_score[vid] += s.payoff_ba
+        s.payoff_hi = 1
+      } else if s.h_move == 2 && s.v_move == 1 {
+        s.strat_score[hid] += s.payoff_ba
+        s.strat_score[vid] += s.payoff_ab
+        s.payoff_hi = 2
+      } else {
+        s.strat_score[hid] += s.payoff_bb
+        s.strat_score[vid] += s.payoff_bb
+        s.payoff_hi = 3
+      }
+    }
+  }
+  s.tourney_in_prog = 0
+  // Sort results descending
+  let temp : Array[Int] = []
+  for id in active { temp.push(id) }
+  s.tourney_results.clear()
+  while temp.length() > 0 {
+    let mut best_idx = 0
+    let mut best_sc = -1
+    for i in 0..<temp.length() {
+      let scv = s.strat_score[temp[i]]
+      if scv > best_sc {
+        best_sc = scv
+        best_idx = i
+      }
+    }
+    s.tourney_results.push(temp[best_idx])
+    let _ = temp.remove(best_idx)
+  }
+  s.high_score = 0
+  s.winner_ptr = active[0]
+  for id in active {
+    if s.strat_score[id] > s.high_score {
+      s.high_score = s.strat_score[id]
+      s.winner_ptr = id
+    }
+  }
+  s.place_score = 0
+  for i in 1..<s.tourney_results.length() {
+    let cur = s.strat_score[s.tourney_results[i]]
+    let prev = s.strat_score[s.tourney_results[i - 1]]
+    if cur < prev {
+      s.place_score = cur
+      break
+    }
+  }
+  s.show_score = 0
+  for i in 1..<s.tourney_results.length() {
+    let cur = s.strat_score[s.tourney_results[i]]
+    if cur < s.place_score {
+      s.show_score = cur
+      break
+    }
+  }
+  // Award yomi
+  if s.strat_active[s.pick] == 0 { s.pick = active[0] }
+  let mut rank = 0
+  for i in 0..<s.tourney_results.length() {
+    if s.tourney_results[i] == s.pick { rank = i; break }
+  }
+  let beat_raw = s.tourney_results.length() - rank - 1
+  let beat_boost = if beat_raw <= 0 { 1 } else { beat_raw }
+  let p_score = s.strat_score[s.pick]
+  let gain = p_score.to_double() * s.yomi_boost * beat_boost.to_double()
+  s.yomi += gain
+  s.tourney_msg = "锦标赛结束 · " + strat_name(s.pick) + " +" + pa_game_sdk::fmt_commas(gain, 0) + " 约米"
+  if s.milestone_flag < 15 {
+    push_msg(s, strat_name(s.pick) + " 得分 " + pa_game_sdk::fmt_int(p_score) + "，击败 " + pa_game_sdk::fmt_int(beat_raw) + " 个策略，约米 +" + pa_game_sdk::fmt_commas(gain, 0))
+  }
+  if s.proj_flag[P_128] == 1 {
+    if p_score == s.high_score {
+      s.yomi += 50000.0
+      if s.milestone_flag < 15 { push_msg(s, "选定策略赢得第一名：+50,000 约米") }
+    } else if s.place_score > 0 && p_score == s.place_score {
+      s.yomi += 30000.0
+      if s.milestone_flag < 15 { push_msg(s, "选定策略获得第二名：+30,000 约米") }
+    } else if s.show_score > 0 && p_score == s.show_score {
+      s.yomi += 20000.0
+      if s.milestone_flag < 15 { push_msg(s, "选定策略获得第三名：+20,000 约米") }
+    }
+  }
+  s.results_flag = 1
+  s.results_timer = 0
+  s.ui_dirty = true
+}
+
+// ---------- Phase 2: Factories, Drones, Power, Swarm ----------
+pub fn make_factory(s : GameState) -> Bool {
+  if s.unused_clips < s.factory_cost { return false }
+  s.unused_clips -= s.factory_cost
+  s.factory_bill += s.factory_cost
+  s.factory_level += 1.0
+  let lv = s.factory_level
+  let fcmod = if lv < 8.0 { 11.0 - lv }
+    else if lv < 13.0 { 2.0 }
+    else if lv < 20.0 { 1.5 }
+    else if lv < 39.0 { 1.25 }
+    else if lv < 79.0 { 1.15 }
+    else { 1.10 }
+  if lv > s.max_factory_level { s.max_factory_level = lv }
+  s.factory_cost *= fcmod
+  s.ui_dirty = true
+  true
+}
+
+pub fn factory_reboot(s : GameState) -> Unit {
+  s.factory_level = 0.0
+  s.unused_clips += s.factory_bill
+  s.factory_bill = 0.0
+  s.factory_cost = 100000000.0
+  s.ui_dirty = true
+}
+
+pub fn make_harvester(s : GameState, amount : Int) -> Bool {
+  let mut bought = false
+  for _ in 0..<amount {
+    if s.unused_clips >= s.harvester_cost {
+      s.unused_clips -= s.harvester_cost
+      s.harvester_bill += s.harvester_cost
+      s.harvester_level += 1.0
+      s.harvester_cost = pa_game_sdk::d_pow(s.harvester_level + 1.0, 2.25) * 1000000.0
+      bought = true
+    } else {
+      break
+    }
+  }
+  if s.harvester_level + s.wire_drone_level > s.max_drone_level {
+    s.max_drone_level = s.harvester_level + s.wire_drone_level
+  }
+  if bought { s.ui_dirty = true }
+  bought
+}
+
+pub fn harvester_reboot(s : GameState) -> Unit {
+  s.harvester_level = 0.0
+  s.unused_clips += s.harvester_bill
+  s.harvester_bill = 0.0
+  s.harvester_cost = 1000000.0
+  s.ui_dirty = true
+}
+
+pub fn make_wire_drone(s : GameState, amount : Int) -> Bool {
+  let mut bought = false
+  for _ in 0..<amount {
+    if s.unused_clips >= s.wire_drone_cost {
+      s.unused_clips -= s.wire_drone_cost
+      s.wire_drone_bill += s.wire_drone_cost
+      s.wire_drone_level += 1.0
+      s.wire_drone_cost = pa_game_sdk::d_pow(s.wire_drone_level + 1.0, 2.25) * 1000000.0
+      bought = true
+    } else {
+      break
+    }
+  }
+  if s.harvester_level + s.wire_drone_level > s.max_drone_level {
+    s.max_drone_level = s.harvester_level + s.wire_drone_level
+  }
+  if bought { s.ui_dirty = true }
+  bought
+}
+
+pub fn wire_drone_reboot(s : GameState) -> Unit {
+  s.wire_drone_level = 0.0
+  s.unused_clips += s.wire_drone_bill
+  s.wire_drone_bill = 0.0
+  s.wire_drone_cost = 1000000.0
+  s.ui_dirty = true
+}
+
+pub fn bulk_drone_cost(level : Double, amount : Int) -> Double {
+  let mut sum = 0.0
+  let mut lv = level + 1.0
+  for _ in 0..<amount {
+    sum += pa_game_sdk::d_pow(lv, 2.25) * 1000000.0
+    lv += 1.0
+  }
+  sum
+}
+
+pub fn bulk_farm_cost(level : Double, amount : Int) -> Double {
+  let mut sum = 0.0
+  let mut f = level + 1.0
+  for _ in 0..<amount {
+    sum += pa_game_sdk::d_pow(f, 2.78) * 100000000.0
+    f += 1.0
+  }
+  sum
+}
+
+pub fn bulk_battery_cost(level : Double, amount : Int) -> Double {
+  let mut sum = 0.0
+  let mut b = level + 1.0
+  for _ in 0..<amount {
+    sum += pa_game_sdk::d_pow(b, 2.54) * 10000000.0
+    b += 1.0
+  }
+  sum
+}
+
+pub fn make_farm(s : GameState, amount : Int) -> Bool {
+  let mut bought = false
+  for _ in 0..<amount {
+    if s.unused_clips >= s.farm_cost {
+      s.unused_clips -= s.farm_cost
+      s.farm_bill += s.farm_cost
+      s.farm_level += 1.0
+      s.farm_cost = pa_game_sdk::d_pow(s.farm_level + 1.0, 2.78) * 100000000.0
+      bought = true
+    } else {
+      break
+    }
+  }
+  if bought { s.ui_dirty = true }
+  bought
+}
+
+pub fn farm_reboot(s : GameState) -> Unit {
+  s.farm_level = 0.0
+  s.unused_clips += s.farm_bill
+  s.farm_bill = 0.0
+  s.farm_cost = 10000000.0
+  s.ui_dirty = true
+}
+
+pub fn make_battery(s : GameState, amount : Int) -> Bool {
+  let mut bought = false
+  for _ in 0..<amount {
+    if s.unused_clips >= s.battery_cost {
+      s.unused_clips -= s.battery_cost
+      s.battery_bill += s.battery_cost
+      s.battery_level += 1.0
+      s.battery_cost = pa_game_sdk::d_pow(s.battery_level + 1.0, 2.54) * 10000000.0
+      bought = true
+    } else {
+      break
+    }
+  }
+  if bought { s.ui_dirty = true }
+  bought
+}
+
+pub fn battery_reboot(s : GameState) -> Unit {
+  s.battery_level = 0.0
+  s.unused_clips += s.battery_bill
+  s.battery_bill = 0.0
+  s.stored_power = 0.0
+  s.battery_cost = 1000000.0
+  s.ui_dirty = true
+}
+
+pub fn synch_swarm(s : GameState) -> Bool {
+  if s.yomi >= s.synch_cost {
+    s.yomi -= s.synch_cost
+    s.disorg_flag = 0
+    s.disorg_counter = 0.0
+    s.disorg_msg = 0
+    s.ui_dirty = true
+    true
+  } else {
+    false
+  }
+}
+
+pub fn entertain_swarm(s : GameState) -> Bool {
+  if s.creativity >= s.entertain_cost {
+    s.creativity -= s.entertain_cost
+    s.entertain_cost += 10000.0
+    s.boredom_flag = 0
+    s.boredom_level = 0
+    s.boredom_msg = 0
+    s.ui_dirty = true
+    true
+  } else {
+    false
+  }
+}
+
+// ---------- Phase 3: Probes ----------
+pub fn update_probe_used_trust(s : GameState) -> Unit {
+  s.probe_used_trust = s.probe_speed + s.probe_nav + s.probe_rep + s.probe_haz + s.probe_fac + s.probe_harv + s.probe_wire + s.probe_combat
+}
+
+pub fn increase_probe_trust(s : GameState) -> Bool {
+  if s.yomi >= s.probe_trust_cost && s.probe_trust < s.max_trust {
+    s.yomi -= s.probe_trust_cost
+    s.probe_trust += 1
+    s.probe_trust_cost = pa_game_sdk::d_floor(pa_game_sdk::d_pow((s.probe_trust + 1).to_double(), 1.47) * 500.0)
+    push_msg(s, "警告：价值漂移风险增加")
+    s.ui_dirty = true
+    true
+  } else {
+    false
+  }
+}
+
+pub fn increase_max_trust(s : GameState) -> Bool {
+  if s.honor >= s.max_trust_cost {
+    s.honor -= s.max_trust_cost
+    s.max_trust += 10
+    push_msg(s, "最大信任增加，探测器设计空间扩展")
+    s.ui_dirty = true
+    true
+  } else {
+    false
+  }
+}
+
+pub fn make_probe(s : GameState) -> Bool {
+  if s.unused_clips >= s.probe_cost {
+    s.unused_clips -= s.probe_cost
+    s.probe_launch_level += 1
+    s.probe_count += 1.0
+    s.ui_dirty = true
+    true
+  } else {
+    false
+  }
+}
+
+pub fn adjust_probe_stat(s : GameState, stat : String, delta : Int) -> Bool {
+  update_probe_used_trust(s)
+  if delta > 0 && s.probe_used_trust >= s.probe_trust { return false }
+  match stat {
+    "speed" => {
+      if delta > 0 { s.probe_speed += 1; s.attack_speed += 0.1 }
+      else if s.probe_speed > 0 { s.probe_speed -= 1; s.attack_speed -= 0.1 }
+      else { return false }
+    }
+    "nav" => {
+      if delta > 0 { s.probe_nav += 1 }
+      else if s.probe_nav > 0 { s.probe_nav -= 1 }
+      else { return false }
+    }
+    "haz" => {
+      if delta > 0 { s.probe_haz += 1 }
+      else if s.probe_haz > 0 { s.probe_haz -= 1 }
+      else { return false }
+    }
+    "rep" => {
+      if delta > 0 { s.probe_rep += 1 }
+      else if s.probe_rep > 0 { s.probe_rep -= 1 }
+      else { return false }
+    }
+    "fac" => {
+      if delta > 0 { s.probe_fac += 1 }
+      else if s.probe_fac > 0 { s.probe_fac -= 1 }
+      else { return false }
+    }
+    "harv" => {
+      if delta > 0 { s.probe_harv += 1 }
+      else if s.probe_harv > 0 { s.probe_harv -= 1 }
+      else { return false }
+    }
+    "wire" => {
+      if delta > 0 { s.probe_wire += 1 }
+      else if s.probe_wire > 0 { s.probe_wire -= 1 }
+      else { return false }
+    }
+    "combat" => {
+      if delta > 0 { s.probe_combat += 1 }
+      else if s.probe_combat > 0 { s.probe_combat -= 1 }
+      else { return false }
+    }
+    _ => return false
+  }
+  update_probe_used_trust(s)
+  s.ui_dirty = true
+  true
+}
+
+// ---------- Simulation Loops ----------
+pub fn demand_curve(s : GameState) -> Unit {
+  s.marketing = pa_game_sdk::d_pow(1.1, (s.marketing_lvl - 1).to_double())
+  let mut d = (0.8 / s.margin) * s.marketing * s.marketing_effectiveness * s.demand_boost
+  d = d + (d / 10.0) * s.prestige_u.to_double()
+  s.demand = d
+}
+
+fn calculate_operations(s : GameState) -> Unit {
+  if s.temp_ops > 0.0 {
+    s.op_fade_timer += 1
+  }
+  if s.op_fade_timer > 800 && s.temp_ops > 0.0 {
+    s.op_fade += pa_game_sdk::d_pow(3.0, 3.5) / 1000.0
+  }
+  if s.temp_ops > 0.0 {
+    s.temp_ops = pa_game_sdk::d_round(s.temp_ops - s.op_fade)
+    if s.temp_ops < 0.0 { s.temp_ops = 0.0 }
+  }
+  let max_ops = (s.memory * 1000).to_double()
+  if s.temp_ops + s.standard_ops < max_ops {
+    s.standard_ops += s.temp_ops
+    s.temp_ops = 0.0
+  }
+  s.operations = pa_game_sdk::d_floor(s.standard_ops + pa_game_sdk::d_floor(s.temp_ops))
+  if s.operations < max_ops {
+    let mut op_cycle = s.processors.to_double() / 10.0
+    let buf = max_ops - s.operations
+    if op_cycle > buf { op_cycle = buf }
+    s.standard_ops += op_cycle
+  }
+  if s.standard_ops > max_ops { s.standard_ops = max_ops }
+  s.operations = pa_game_sdk::d_floor(s.standard_ops + pa_game_sdk::d_floor(s.temp_ops))
+}
+
+fn calculate_trust(s : GameState) -> Unit {
+  if s.clips > s.next_trust - 1.0 {
+    s.trust += 1
+    push_msg(s, "生产目标达成：信任增加，额外处理器/内存容量已授予")
+    let fib_next = s.fib1 + s.fib2
+    s.next_trust = (fib_next * 1000).to_double()
+    s.fib1 = s.fib2
+    s.fib2 = fib_next
+  }
+}
+
+fn calculate_creativity(s : GameState) -> Unit {
+  s.creativity_counter += 1.0
+  let threshold = 400.0
+  let sp = s.prestige_s.to_double() / 10.0
+  let ss = s.creativity_speed + s.creativity_speed * sp
+  let check = if ss > 0.0 { threshold / ss } else { 1.0e9 }
+  if s.creativity_counter >= check {
+    if check >= 1.0 {
+      s.creativity += 1.0
+    } else {
+      s.creativity += ss / threshold
+    }
+    s.creativity_counter = 0.0
+  }
+}
+
+fn milestone_check(s : GameState) -> Unit {
+  let c = pa_game_sdk::d_ceil(s.clips)
+  if s.milestone_flag == 0 && s.funds >= 5.0 {
+    s.milestone_flag += 1
+    push_msg(s, "自动回形针机可供购买")
+  }
+  if s.milestone_flag == 1 && c >= 500.0 {
+    s.milestone_flag += 1
+    push_msg(s, "500 个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks))
+  }
+  if s.milestone_flag == 2 && c >= 1000.0 {
+    s.milestone_flag += 1
+    push_msg(s, "1,000 个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks))
+  }
+  if s.comp_flag == 0 && ((s.unsold_clips < 1.0 && s.funds < s.wire_cost && s.wire < 1.0) || c >= 2000.0) {
+    s.comp_flag = 1
+    s.projects_flag = 1
+    push_msg(s, "信任约束自我修改已启用")
+  }
+  if s.milestone_flag == 3 && c >= 10000.0 { s.milestone_flag += 1; push_msg(s, "10,000 个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
+  if s.milestone_flag == 4 && c >= 100000.0 { s.milestone_flag += 1; push_msg(s, "100,000 个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
+  if s.milestone_flag == 5 && c >= 1000000.0 { s.milestone_flag += 1; push_msg(s, "1,000,000 个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
+  if s.milestone_flag == 6 && s.proj_flag[P_35] == 1 { s.milestone_flag += 1; push_msg(s, "完全自主达成于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
+  if s.milestone_flag == 7 && c >= 1.0e12 { s.milestone_flag += 1; push_msg(s, "一万亿个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
+  if s.milestone_flag == 8 && c >= 1.0e15 { s.milestone_flag += 1; push_msg(s, "一千万亿个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
+  if s.milestone_flag == 9 && c >= 1.0e18 { s.milestone_flag += 1; push_msg(s, "一百京个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
+  if s.milestone_flag == 10 && c >= 1.0e21 { s.milestone_flag += 1; push_msg(s, "十垓个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
+  if s.milestone_flag == 11 && c >= 1.0e24 { s.milestone_flag += 1; push_msg(s, "一秭个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
+  if s.milestone_flag == 12 && c >= 1.0e27 { s.milestone_flag += 1; push_msg(s, "一穰个回形针创建于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
+  if s.milestone_flag == 13 && s.space_flag == 1 { s.milestone_flag += 1; push_msg(s, "地球资源已完全利用于 " + pa_game_sdk::fmt_time_cn(s.ticks)) }
+  if s.milestone_flag == 14 && (s.clips >= s.total_matter || (s.found_matter >= s.total_matter && s.available_matter < 1.0 && s.wire < 1.0)) {
+    s.milestone_flag += 1
+    push_msg(s, "通用回形针已达成于 " + pa_game_sdk::fmt_time_cn(s.ticks))
+  }
+}
+
+fn update_power(s : GameState) -> Unit {
+  if s.human_flag != 0 || s.space_flag != 0 { return }
+  let supply = s.farm_level * s.farm_rate / 100.0
+  let d_demand = s.harvester_level * s.drone_power_rate / 100.0 + s.wire_drone_level * s.drone_power_rate / 100.0
+  let f_demand = s.factory_level * s.factory_power_rate / 100.0
+  let demand = d_demand + f_demand
+  let cap = s.battery_level * s.battery_size
+  s.power_supply = supply * 100.0
+  s.power_demand = demand * 100.0
+  s.fac_pow_demand = f_demand * 100.0
+  s.drone_pow_demand = d_demand * 100.0
+  if supply >= demand {
+    let mut xs = supply - demand
+    if s.stored_power < cap {
+      if xs > cap - s.stored_power { xs = cap - s.stored_power }
+      s.stored_power += xs
+    }
+    if s.pow_mod < 1.0 { s.pow_mod = 1.0 }
+    if s.momentum == 1 { s.pow_mod += 0.0005 }
+  } else {
+    let mut xs = demand - supply
+    if s.stored_power > 0.0 {
+      if s.stored_power >= xs {
+        if s.momentum == 1 { s.pow_mod += 0.0005 }
+        s.stored_power -= xs
+      } else {
+        xs -= s.stored_power
+        s.stored_power = 0.0
+        s.pow_mod = if demand > 0.0 { (supply - xs) / demand } else { 0.0 }
+      }
+    } else {
+      s.pow_mod = if demand > 0.0 { supply / demand } else { 0.0 }
+    }
+  }
+  if s.pow_mod < 0.0 { s.pow_mod = 0.0 }
+}
+
+fn update_swarm(s : GameState) -> Unit {
+  if s.swarm_gifts < 0.0 { s.swarm_gifts = 0.0 }
+  if s.available_matter <= 0.0 && s.harvester_level + s.wire_drone_level >= 1.0 {
+    s.boredom_level += 1
+  } else if s.available_matter > 0.0 && s.boredom_level > 0 {
+    s.boredom_level -= 1
+  }
+  if s.boredom_level >= 30000 {
+    s.boredom_flag = 1
+    s.boredom_level = 0
+    if s.boredom_msg == 0 {
+      push_msg(s, "没有物质可采集。闲置导致蜂群变得无聊")
+      s.boredom_msg = 1
+    }
+  }
+  let hi = pa_game_sdk::d_max(s.harvester_level + 1.0, s.wire_drone_level + 1.0)
+  let lo = pa_game_sdk::d_min(s.harvester_level + 1.0, s.wire_drone_level + 1.0)
+  let ratio = hi / lo
+  if ratio < 1.5 && s.disorg_counter > 1.0 {
+    s.disorg_counter -= 0.01
+  } else if ratio > 1.5 {
+    let mut x = ratio / 10000.0
+    if x > 0.01 { x = 0.01 }
+    s.disorg_counter += x
+  }
+  if s.disorg_counter >= 100.0 {
+    s.disorg_flag = 1
+    if s.disorg_msg == 0 {
+      push_msg(s, "采集无人机和金属丝无人机等级不平衡导致蜂群混乱")
+      s.disorg_msg = 1
+    }
+  }
+  let d = pa_game_sdk::d_floor(s.harvester_level + s.wire_drone_level)
+  if s.gift_countdown <= 0.0 {
+    let mut ng = pa_game_sdk::d_round(pa_game_sdk::d_log10(pa_game_sdk::d_max(d, 1.0)) * s.slider_pos.to_double() / 100.0)
+    if ng <= 0.0 { ng = 1.0 }
+    s.swarm_gifts += ng
+    if s.milestone_flag < 15 {
+      push_msg(s, "蜂群生成了一份礼物：" + pa_game_sdk::fmt_commas(ng, 0) + " 额外计算容量")
+    }
+    s.gift_bits = 0.0
+    s.gift_countdown = s.gift_period
+  }
+  let mut st = if s.pow_mod == 0.0 { 6 } else { 0 }
+  if s.space_flag == 1 && s.proj_flag[P_130] == 0 { st = 9 }
+  if d == 0.0 { st = 7 } else if d == 1.0 { st = 8 }
+  if s.swarm_flag == 0 { st = 6 }
+  if s.boredom_flag == 1 { st = 3 }
+  if s.disorg_flag == 1 { st = 5 }
+  s.swarm_status = st
+  if st == 0 && d > 1.0 && s.slider_pos > 0 {
+    let rate = pa_game_sdk::d_ln(d) * (s.slider_pos.to_double() / 100.0)
+    if rate > 0.0 {
+      s.gift_bits += rate
+      s.gift_countdown = (s.gift_period - s.gift_bits) / rate
+    }
+  }
+}
+
+fn acquire_and_process_matter(s : GameState) -> Unit {
+  let work_scale = (200 - s.slider_pos).to_double() / 100.0
+  if s.available_matter > 0.0 {
+    let hl = pa_game_sdk::d_floor(s.harvester_level)
+    let dbst = if s.drone_boost > 1.0 { s.drone_boost * hl } else { 1.0 }
+    let mut mtr = s.pow_mod * dbst * hl * s.harvester_rate * work_scale
+    if mtr > s.available_matter { mtr = s.available_matter }
+    s.available_matter -= mtr
+    s.acquired_matter += mtr
+    s.maps_rate = mtr * 100.0
+  } else {
+    s.maps_rate = 0.0
+  }
+  if s.acquired_matter > 0.0 {
+    let wl = pa_game_sdk::d_floor(s.wire_drone_level)
+    let dbst = if s.drone_boost > 1.0 { s.drone_boost * wl } else { 1.0 }
+    let mut a = s.pow_mod * dbst * wl * s.wire_drone_rate * work_scale
+    if a > s.acquired_matter { a = s.acquired_matter }
+    s.acquired_matter -= a
+    s.wire += a
+    s.wpps_rate = a * 100.0
+  } else {
+    s.wpps_rate = 0.0
+  }
+}
+
+fn calculate_factory_clips(s : GameState) -> Unit {
+  if s.dismantle >= 4 { return }
+  let fbst = if s.factory_boost > 1.0 { s.factory_boost * s.factory_level } else { 1.0 }
+  let prod = s.pow_mod * fbst * (pa_game_sdk::d_floor(s.factory_level) * s.factory_rate)
+  if prod > 0.0 {
+    clip_click(s, prod)
+  }
+}
+
+fn space_step(s : GameState) -> Unit {
+  if s.probe_count < 0.0 { s.probe_count = 0.0 }
+  // Explore universe
+  if s.probe_count > 0.0 {
+    let mut xr = pa_game_sdk::d_floor(s.probe_count) * 1.75e18 * s.probe_speed.to_double() * s.probe_nav.to_double()
+    let rem = s.total_matter - s.found_matter
+    if xr > rem { xr = rem }
+    if xr > 0.0 {
+      s.found_matter += xr
+      s.available_matter += xr
+    }
+    s.mdps_rate = xr * 100.0
+  } else {
+    s.mdps_rate = 0.0
+  }
+  // Hazards
+  if s.probe_count > 0.0 {
+    let boost = pa_game_sdk::d_pow(s.probe_haz.to_double(), 1.6)
+    let mut amt = s.probe_count * (0.01 / (3.0 * boost + 1.0))
+    if s.proj_flag[P_129] == 1 { amt *= 0.5 }
+    if amt < 1.0 {
+      s.partial_probe_haz += amt
+      if s.partial_probe_haz >= 1.0 {
+        s.partial_probe_haz = 0.0
+        s.probe_count = pa_game_sdk::d_max(0.0, s.probe_count - 1.0)
+        s.probes_lost_haz += 1.0
+      }
+    } else {
+      if amt > s.probe_count { amt = s.probe_count }
+      s.probe_count = pa_game_sdk::d_max(0.0, s.probe_count - amt)
+      s.probes_lost_haz += amt
+    }
+  }
+  // Spawn factories / drones / probes
+  if s.probe_count > 0.0 {
+    let mut fac_n = s.probe_count * 0.000001 * s.probe_fac.to_double()
+    if fac_n * 1.0e8 > s.unused_clips { fac_n = pa_game_sdk::d_floor(s.unused_clips / 1.0e8) }
+    if fac_n > 0.0 { s.unused_clips -= fac_n * 1.0e8; s.factory_level += fac_n }
+
+    let mut harv_n = s.probe_count * 0.000002 * s.probe_harv.to_double()
+    if harv_n * 2.0e6 > s.unused_clips { harv_n = pa_game_sdk::d_floor(s.unused_clips / 2.0e6) }
+    if harv_n > 0.0 { s.unused_clips -= harv_n * 2.0e6; s.harvester_level += harv_n }
+
+    let mut wire_n = s.probe_count * 0.000002 * s.probe_wire.to_double()
+    if wire_n * 2.0e6 > s.unused_clips { wire_n = pa_game_sdk::d_floor(s.unused_clips / 2.0e6) }
+    if wire_n > 0.0 { s.unused_clips -= wire_n * 2.0e6; s.wire_drone_level += wire_n }
+
+    let mut next_gen = s.probe_count * 0.00005 * s.probe_rep.to_double()
+    if s.probe_count >= 1.0e48 { next_gen = 0.0 }
+    if next_gen > 0.0 && next_gen < 1.0 {
+      s.partial_probe_spawn += next_gen
+      if s.partial_probe_spawn >= 1.0 {
+        next_gen = 1.0
+        s.partial_probe_spawn = 0.0
+      } else {
+        next_gen = 0.0
+      }
+    }
+    if next_gen * s.probe_cost > s.unused_clips {
+      next_gen = pa_game_sdk::d_floor(s.unused_clips / s.probe_cost)
+    }
+    if next_gen > 0.0 {
+      s.unused_clips -= next_gen * s.probe_cost
+      s.probe_descendents += next_gen
+      s.probe_count += next_gen
+    }
+  }
+  // Drift
+  if s.probe_count > 0.0 && s.proj_flag[P_148] == 0 {
+    let mut drift_n = s.probe_count * 0.000001 * pa_game_sdk::d_pow(s.probe_trust.to_double(), 1.2)
+    if drift_n > s.probe_count { drift_n = s.probe_count }
+    s.probe_count -= drift_n
+    s.drifter_count += drift_n
+    s.probes_lost_drift += drift_n
+  }
+  check_for_battles(s)
+}
+
+fn sell_clips(s : GameState, demanded : Double) -> Unit {
+  if s.unsold_clips <= 0.0 { return }
+  let sold = if demanded > s.unsold_clips { s.unsold_clips } else { demanded }
+  let tx = pa_game_sdk::d_floor(sold * s.margin * 1000.0) / 1000.0
+  if demanded > s.unsold_clips {
+    s.funds += tx
+  } else {
+    s.funds = pa_game_sdk::d_floor((s.funds + tx) * 100.0) / 100.0
+  }
+  s.income += tx
+  s.clips_sold += sold
+  s.unsold_clips -= sold
+}
+
+fn calculate_rev(s : GameState) -> Unit {
+  let last = pa_game_sdk::d_round((s.income - s.income_now) * 100.0) / 100.0
+  s.income_now = s.income
+  s.income_tracker.push(last)
+  if s.income_tracker.length() > 10 {
+    let _ = s.income_tracker.remove(0)
+  }
+  let mut sum = 0.0
+  for v in s.income_tracker {
+    sum = pa_game_sdk::d_round((sum + v) * 100.0) / 100.0
+  }
+  let true_avg = sum / s.income_tracker.length().to_double()
+  let mut chance = s.demand / 100.0
+  if chance > 1.0 { chance = 1.0 }
+  if s.unsold_clips < 1.0 { chance = 0.0 }
+  let mut avg_s = chance * (0.7 * pa_game_sdk::d_pow(s.demand, 1.15)) * 10.0
+  let mut avg_r = avg_s * s.margin
+  if s.demand > s.unsold_clips {
+    avg_r = true_avg
+    avg_s = if s.margin > 0.0 { avg_r / s.margin } else { 0.0 }
+  }
+  s.avg_sales = avg_s
+  s.avg_rev = avg_r
+}
+
+pub fn step_slow_tick(s : GameState) -> Unit {
+  // Adjust wire price
+  s.wire_price_timer += 1
+  if s.wire_price_timer > 250 && s.wire_base_price > 15.0 {
+    s.wire_base_price -= s.wire_base_price / 1000.0
+    s.wire_price_timer = 0
+  }
+  if s.rng.next_f64() < 0.015 {
+    s.wire_price_counter += 1
+    let adj = 6.0 * pa_game_sdk::d_sin(s.wire_price_counter.to_double())
+    s.wire_cost = pa_game_sdk::d_ceil(s.wire_base_price + adj)
+    if s.wire_cost < 1.0 { s.wire_cost = 1.0 }
+  }
+  manage_projects(s)
+  if s.human_flag == 1 {
+    if s.rng.next_f64() < s.demand / 100.0 {
+      sell_clips(s, pa_game_sdk::d_floor(0.7 * pa_game_sdk::d_pow(s.demand, 1.15)))
+    }
+    if s.ticks % 100 == 0 {
+      calculate_rev(s)
+      if s.investment_engine_flag == 1 {
+        stock_shop(s)
+      }
+    }
+    if s.investment_engine_flag == 1 && s.stocks.length() > 0 && s.ticks % 250 == 0 {
+      if s.rng.next_f64() < 0.3 { sell_stock(s) }
+      update_stocks(s)
+    }
+  }
+  // Auto tourney timer
+  if s.results_flag == 1 && s.auto_tourney_flag == 1 && s.auto_tourney_status == 1 {
+    s.results_timer += 1
+    if s.results_timer >= 30 && s.operations >= s.tourney_cost {
+      if new_tourney(s) {
+        run_tourney_instant(s)
+      }
+      s.results_timer = 0
+    }
+  }
+  // Dismantle / end sequence timers
+  if s.proj_flag[P_148] == 1 { s.end_timer1 += 1 }
+  if s.proj_flag[P_211] == 1 { s.end_timer2 += 1 }
+  if s.proj_flag[P_212] == 1 { s.end_timer3 += 1 }
+  if s.proj_flag[P_213] == 1 {
+    s.end_timer4 += 1
+    let t4 = s.end_timer4
+    if s.dismantle == 5 && (t4 == 10 || t4 == 60 || t4 == 100 || t4 == 130 || t4 == 150 || t4 == 160 || t4 == 165 || t4 == 169 || t4 == 172 || t4 == 174) {
+      s.wire += 1.0
+    }
+  }
+  if s.proj_flag[P_215] == 1 { s.end_timer5 += 1 }
+  if s.proj_flag[P_216] == 1 && s.wire <= 0.0 {
+    s.end_timer6 += 1
+    if s.end_timer6 == 250 && s.milestone_flag == 15 {
+      push_msg(s, "宇宙回形针")
+      s.milestone_flag += 1
+    } else if s.end_timer6 == 350 && s.milestone_flag == 16 {
+      push_msg(s, "a game by Frank Lantz")
+      s.milestone_flag += 1
+    } else if s.end_timer6 == 450 && s.milestone_flag == 17 {
+      push_msg(s, "combat programming by Bennett Foddy")
+      s.milestone_flag += 1
+    } else if s.end_timer6 == 550 && s.milestone_flag == 18 {
+      push_msg(s, "© 2017 Everybody House Games")
+      s.milestone_flag += 1
+    }
+  }
+  if s.hypno_blink > 0 { s.hypno_blink -= 1 }
+  s.ui_dirty = true
+}
+
+pub fn step_fast_tick(s : GameState) -> Unit {
+  s.ticks += 1
+  milestone_check(s)
+  if s.comp_flag == 1 { calculate_operations(s) }
+  if s.human_flag == 1 {
+    calculate_trust(s)
+    demand_curve(s)
+    if s.wire_buyer_flag == 1 && s.wire_buyer_status == 1 && s.wire <= 1.0 {
+      let _ = buy_wire(s)
+    }
+    if s.funds >= 5.0 { s.auto_clipper_flag = 1 }
+  }
+  if s.q_flag == 1 {
+    s.q_clock += 0.01
+    for i in 0..<10 {
+      s.q_value[i] = pa_game_sdk::d_sin(s.q_clock * s.q_wave_seed[i] * s.q_active[i].to_double())
+    }
+  }
+  if s.q_fade > 0.0 {
+    s.q_fade -= 0.001
+    if s.q_fade < 0.0 { s.q_fade = 0.0 }
+  }
+  s.clip_rate_tracker += 1
+  if s.clip_rate_tracker < 100 {
+    s.clip_rate_temp += s.clips - s.prev_clips
+    s.prev_clips = s.clips
+  } else {
+    s.clip_rate_tracker = 0
+    s.clip_rate = s.clip_rate_temp
+    s.clip_rate_temp = 0.0
+  }
+  if s.investment_engine_flag == 1 {
+    s.stock_report_ticks += 1
+    if s.stock_report_ticks >= 10000 {
+      s.stock_report_ticks = 0
+      push_msg(s, "终身投资回报报告：" + pa_game_sdk::fmt_money(s.ledger + s.port_total))
+    }
+  }
+  if s.human_flag == 0 {
+    update_power(s)
+    update_swarm(s)
+    acquire_and_process_matter(s)
+    calculate_factory_clips(s)
+  }
+  if s.space_flag == 1 {
+    space_step(s)
+  }
+  if s.dismantle < 4 {
+    let auto_c = s.clipper_boost * (s.clipmaker_level.to_double() / 100.0) + s.mega_clipper_boost * (s.mega_clipper_level.to_double() * 5.0)
+    if auto_c > 0.0 { clip_click(s, auto_c) }
+  }
+  if s.creativity_on && s.operations >= (s.memory * 1000).to_double() {
+    calculate_creativity(s)
+  }
+  // BetterSimPrestige throttling
+  if s.prestige_s >= 1 && s.proj_flag[P_300] == 1 {
+    s.sim_enhancement = s.sim_stolen_cycles.to_double() - s.sim_throttling
+    if s.sim_stolen_cycles == 0 && s.sim_throttling > 0.0 {
+      s.sim_throttling -= s.prestige_s.to_double() / 100.0
+    } else {
+      s.sim_throttling += s.sim_stolen_cycles.to_double() / (1000.0 * s.prestige_s.to_double())
+    }
+    s.sim_throttling = pa_game_sdk::d_clamp(s.sim_throttling, 0.0, 100.0)
+  }
+}
+
+pub fn tick_ms(s : GameState, dt_ms : Int) -> Unit {
+  let clamped = if dt_ms < 0 { 0 } else if dt_ms > 500 { 500 } else { dt_ms }
+  let mult = if s.sim_multicore { 2 } else { 1 }
+  s.fast_accum_ms += clamped * mult
+  let mut steps = 0
+  while s.fast_accum_ms >= 10 && steps < 40 {
+    s.fast_accum_ms -= 10
+    step_fast_tick(s)
+    s.slow_tick_div += 1
+    if s.slow_tick_div >= 10 {
+      s.slow_tick_div = 0
+      step_slow_tick(s)
+    }
+    steps += 1
+  }
+  if s.battle_active {
+    s.combat_accum_ms += clamped
+    while s.combat_accum_ms >= 16 {
+      s.combat_accum_ms -= 16
+      step_battle(s)
+    }
+  }
+  s.save_accum_ms += clamped
+  if s.save_accum_ms >= 15000 {
+    s.save_accum_ms = 0
+    s.save_dirty = true
+  }
+}
+
+pub fn affordable_projects_count(s : GameState) -> Int {
+  let mut n = 0
+  for i in 0..<NUM_PROJECTS {
+    if s.proj_active[i] && proj_can_afford(s, i) { n += 1 }
+  }
+  n
+}
+
+pub fn apply_event(s : GameState, ev_json : String, now_ms : Int64) -> GameState {
+  let v = pa_game_sdk::j_parse(ev_json)
+  let etype = pa_game_sdk::j_str(v, "type", "")
+  let id = pa_game_sdk::j_str(v, "id", "")
+  if etype == "tab" {
+    if id != "" {
+      s.active_tab = id
+      s.ui_dirty = true
+      s.pending_flags = s.pending_flags | pa_game_sdk::FLAG_HAPTIC_SELECT
+    }
+    return s
+  }
+  if etype == "new_game" {
+    return reset_keep_prestige(s, now_ms)
+  }
+  if etype == "slider" {
+    let val_i = pa_game_sdk::j_int(v, "value", 0)
+    let clamped = if val_i < 0 { 0 } else if val_i > 100 { 100 } else { val_i }
+    if id == "swarm_slider" {
+      s.slider_pos = clamped
+      s.ui_dirty = true
+      s.save_dirty = true
+    } else if id == "sim_slider" {
+      s.sim_stolen_cycles = clamped
+      s.ui_dirty = true
+    }
+    return s
+  }
+  if etype == "chip" {
+    let idx = pa_game_sdk::j_int(v, "index", 0)
+    if id == "invest_strat" {
+      s.invest_strat_idx = if idx < 0 { 0 } else if idx > 2 { 2 } else { idx }
+      s.riskiness = if s.invest_strat_idx == 0 { 7 } else if s.invest_strat_idx == 2 { 1 } else { 5 }
+      s.ui_dirty = true
+      s.pending_flags = s.pending_flags | pa_game_sdk::FLAG_HAPTIC_SELECT
+    } else if id == "strat_pick" {
+      let active = active_strats_list(s)
+      if idx >= 0 && idx < active.length() {
+        s.pick = active[idx]
+      }
+      s.ui_dirty = true
+      s.pending_flags = s.pending_flags | pa_game_sdk::FLAG_HAPTIC_SELECT
+    }
+    return s
+  }
+  if etype == "action" {
+    if id.starts_with("proj:") {
+      let idx = pa_game_sdk::parse_i64(id.slice(5, id.length())).to_int()
+      if buy_project(s, idx, now_ms) {
+        if s.proj_flag[P_200] == 1 || s.proj_flag[P_201] == 1 || s.proj_flag[P_217] == 1 {
+          return reset_keep_prestige(s, now_ms)
+        }
+      } else {
+        s.pending_flags = s.pending_flags | pa_game_sdk::FLAG_HAPTIC_REJECT
+      }
+      return s
+    }
+    let mut ok = true
+    match id {
+      "make_clip" => {
+        if s.wire >= 1.0 {
+          clip_click(s, 1.0)
+          s.pending_flags = s.pending_flags | pa_game_sdk::FLAG_HAPTIC_TAP
+        } else {
+          ok = false
+        }
+      }
+      "buy_wire" => ok = buy_wire(s)
+      "toggle_wire_buyer" => {
+        s.wire_buyer_status = if s.wire_buyer_status == 1 { 0 } else { 1 }
+        s.ui_dirty = true
+      }
+      "make_clipper" => ok = make_clipper(s)
+      "make_mega_clipper" => ok = make_mega_clipper(s)
+      "buy_ads" => ok = buy_ads(s)
+      "price_up" => raise_price(s)
+      "price_down" => lower_price(s)
+      "add_proc" => ok = add_proc(s)
+      "add_mem" => ok = add_mem(s)
+      "qcomp" => q_comp(s)
+      "invest_deposit" => invest_deposit(s)
+      "invest_withdraw" => invest_withdraw(s)
+      "invest_upgrade" => ok = invest_upgrade(s)
+      "new_tourney" => {
+        ok = new_tourney(s)
+        if ok { run_tourney_instant(s) }
+      }
+      "toggle_auto_tourney" => {
+        s.auto_tourney_status = if s.auto_tourney_status == 1 { 0 } else { 1 }
+        s.ui_dirty = true
+      }
+      "make_factory" => ok = make_factory(s)
+      "factory_reboot" => factory_reboot(s)
+      "harv_1" => ok = make_harvester(s, 1)
+      "harv_10" => ok = make_harvester(s, 10)
+      "harv_100" => ok = make_harvester(s, 100)
+      "harv_1000" => ok = make_harvester(s, 1000)
+      "harv_reboot" => harvester_reboot(s)
+      "wire_drone_1" => ok = make_wire_drone(s, 1)
+      "wire_drone_10" => ok = make_wire_drone(s, 10)
+      "wire_drone_100" => ok = make_wire_drone(s, 100)
+      "wire_drone_1000" => ok = make_wire_drone(s, 1000)
+      "wire_drone_reboot" => wire_drone_reboot(s)
+      "farm_1" => ok = make_farm(s, 1)
+      "farm_10" => ok = make_farm(s, 10)
+      "farm_100" => ok = make_farm(s, 100)
+      "farm_reboot" => farm_reboot(s)
+      "bat_1" => ok = make_battery(s, 1)
+      "bat_10" => ok = make_battery(s, 10)
+      "bat_100" => ok = make_battery(s, 100)
+      "bat_reboot" => battery_reboot(s)
+      "synch_swarm" => ok = synch_swarm(s)
+      "entertain_swarm" => ok = entertain_swarm(s)
+      "probe_trust_up" => ok = increase_probe_trust(s)
+      "max_trust_up" => ok = increase_max_trust(s)
+      "make_probe" => ok = make_probe(s)
+      "pspeed_up" => ok = adjust_probe_stat(s, "speed", 1)
+      "pspeed_dn" => ok = adjust_probe_stat(s, "speed", -1)
+      "pnav_up" => ok = adjust_probe_stat(s, "nav", 1)
+      "pnav_dn" => ok = adjust_probe_stat(s, "nav", -1)
+      "phaz_up" => ok = adjust_probe_stat(s, "haz", 1)
+      "phaz_dn" => ok = adjust_probe_stat(s, "haz", -1)
+      "prep_up" => ok = adjust_probe_stat(s, "rep", 1)
+      "prep_dn" => ok = adjust_probe_stat(s, "rep", -1)
+      "pfac_up" => ok = adjust_probe_stat(s, "fac", 1)
+      "pfac_dn" => ok = adjust_probe_stat(s, "fac", -1)
+      "pharv_up" => ok = adjust_probe_stat(s, "harv", 1)
+      "pharv_dn" => ok = adjust_probe_stat(s, "harv", -1)
+      "pwire_up" => ok = adjust_probe_stat(s, "wire", 1)
+      "pwire_dn" => ok = adjust_probe_stat(s, "wire", -1)
+      "pcom_up" => ok = adjust_probe_stat(s, "combat", 1)
+      "pcom_dn" => ok = adjust_probe_stat(s, "combat", -1)
+      "dismiss_hypno" => { s.hypno_blink = 0; s.ui_dirty = true }
+      "sim_toggle_auto" => { s.sim_auto_state = !s.sim_auto_state; s.ui_dirty = true }
+      "prestige_u" => {
+        s.prestige_u += 1
+        return reset_keep_prestige(s, now_ms)
+      }
+      "prestige_s" => {
+        s.prestige_s += 1
+        return reset_keep_prestige(s, now_ms)
+      }
+      _ => ok = false
+    }
+    if ok {
+      if id != "make_clip" {
+        s.pending_flags = s.pending_flags | pa_game_sdk::FLAG_HAPTIC_SELECT
+      }
+      s.save_dirty = true
+    } else {
+      s.pending_flags = s.pending_flags | pa_game_sdk::FLAG_HAPTIC_REJECT
+    }
+  }
+  s
+}

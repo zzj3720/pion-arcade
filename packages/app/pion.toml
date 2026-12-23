@@ -4,6 +4,7 @@ version = "0.2.0"
 
 [dependencies]
 gp_core = { path = "../core" }
+wasm_vm = { path = "../../deps/wasm_vm" }
 fetch = { path = "../../.pion/std/fetch" }
 codec = { path = "../../deps/invar/packages/codec" }
 collections = { path = "../../deps/invar/packages/collections" }
