@@ -138,7 +138,7 @@ pub fn main(world : World) -> Int {
     wg.set("paperclips", true)
     m.wasm_slugs.set(wg)
     match gp_app::parse_pa_snapshot(snap_json) {
-      Some(ps) => m.wasm_snap.set(ps)
+      Some(ps) => m.set_wasm_snap(ps)
       None => io_eprintln(world, "WARN: invalid snapshot json")
     }
     m.playing_is_wasm.set(true)

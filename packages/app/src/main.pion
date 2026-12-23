@@ -200,8 +200,7 @@ pub fn bind_worker(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit {
               if (flags & 64) != 0 && ps.toast != "" {
                 model.show_toast(ps.toast)
               }
-              model.wasm_snap.set(ps)
-              model.wasm_snap_rev.set(model.wasm_snap_rev.get() + 1)
+              model.set_wasm_snap(ps)
             }
             None => {
               model.wasm_loaded = false

@@ -179,6 +179,139 @@ pub fn PaSnapshot::has_active_battle(self : PaSnapshot) -> Bool {
   false
 }
 
+pub fn empty_stat_cell() -> PaStatCell {
+  PaStatCell::{ label: "", value: "—", sub: "", accent: false }
+}
+
+pub fn pa_stat_same(a : PaStatCell, b : PaStatCell) -> Bool {
+  a.label == b.label && a.value == b.value && a.sub == b.sub && a.accent == b.accent
+}
+
+pub fn pa_stats_same(a : Array[PaStatCell], b : Array[PaStatCell]) -> Bool {
+  if a.length() != b.length() { return false }
+  for i in 0..<a.length() {
+    if !pa_stat_same(a[i], b[i]) { return false }
+  }
+  true
+}
+
+pub fn pa_dock_same(a : Option[PaDock], b : Option[PaDock]) -> Bool {
+  match (a, b) {
+    (None, None) => true
+    (Some(x), Some(y)) =>
+      x.id == y.id && x.label == y.label && x.sub == y.sub && x.enabled == y.enabled && x.primary == y.primary
+    _ => false
+  }
+}
+
+pub fn pa_tabs_same(a : Array[PaTab], b : Array[PaTab]) -> Bool {
+  if a.length() != b.length() { return false }
+  for i in 0..<a.length() {
+    if a[i].id != b[i].id || a[i].label != b[i].label || a[i].badge != b[i].badge {
+      return false
+    }
+  }
+  true
+}
+
+pub fn pa_str_arr_same(a : Array[String], b : Array[String]) -> Bool {
+  if a.length() != b.length() { return false }
+  for i in 0..<a.length() {
+    if a[i] != b[i] { return false }
+  }
+  true
+}
+
+pub fn pa_pair_same(a : (String, String), b : (String, String)) -> Bool {
+  a.0 == b.0 && a.1 == b.1
+}
+
+pub fn pa_banner_same(a : Option[PaBanner], b : Option[PaBanner]) -> Bool {
+  match (a, b) {
+    (None, None) => true
+    (Some(x), Some(y)) =>
+      x.title == y.title && x.body == y.body && x.action_id == y.action_id && x.action_label == y.action_label
+    _ => false
+  }
+}
+
+pub fn pa_ending_same(a : Option[PaEnding], b : Option[PaEnding]) -> Bool {
+  match (a, b) {
+    (None, None) => true
+    (Some(x), Some(y)) => {
+      if x.title != y.title || !pa_str_arr_same(x.lines, y.lines) || x.actions.length() != y.actions.length() {
+        return false
+      }
+      for i in 0..<x.actions.length() {
+        if !pa_btn_same(x.actions[i], y.actions[i]) { return false }
+      }
+      true
+    }
+    _ => false
+  }
+}
+
+fn pa_btn_same(a : PaActionBtn, b : PaActionBtn) -> Bool {
+  a.id == b.id && a.label == b.label && a.sub == b.sub && a.enabled == b.enabled && a.primary == b.primary && a.danger == b.danger
+}
+
+pub fn pa_item_same(a : Option[PaItem], b : Option[PaItem]) -> Bool {
+  match (a, b) {
+    (None, None) => true
+    (Some(x), Some(y)) => {
+      if x.kind != y.kind || x.id != y.id || x.label != y.label || x.sub != y.sub || x.meta != y.meta ||
+        x.enabled != y.enabled || x.primary != y.primary || x.danger != y.danger || x.cols != y.cols ||
+        x.dec_id != y.dec_id || x.dec_enabled != y.dec_enabled || x.inc_id != y.inc_id || x.inc_enabled != y.inc_enabled ||
+        x.on != y.on || x.left != y.left || x.right != y.right || x.slider_val != y.slider_val || x.selected != y.selected ||
+        x.title != y.title || x.cost != y.cost || x.desc != y.desc || x.value_text != y.value_text || x.ratio != y.ratio ||
+        x.chip_active != y.chip_active || x.hint != y.hint || x.action_id != y.action_id || x.action_label != y.action_label ||
+        x.ha != y.ha || x.hb != y.hb || x.aa != y.aa || x.ab != y.ab || x.ba != y.ba || x.bb != y.bb || x.hi != y.hi ||
+        x.text != y.text || x.tone != y.tone ||
+        x.b_name != y.b_name || x.b_scale != y.b_scale || x.b_left != y.b_left || x.b_right != y.b_right ||
+        x.b_w != y.b_w || x.b_h != y.b_h || x.b_status != y.b_status {
+        return false
+      }
+      if !pa_stats_same(x.cells, y.cells) { return false }
+      if x.btns.length() != y.btns.length() { return false }
+      for i in 0..<x.btns.length() {
+        if !pa_btn_same(x.btns[i], y.btns[i]) { return false }
+      }
+      if !pa_str_arr_same(x.options, y.options) { return false }
+      if x.chips.length() != y.chips.length() { return false }
+      for i in 0..<x.chips.length() {
+        if x.chips[i] != y.chips[i] { return false }
+      }
+      if !pa_str_arr_same(x.tbl_cols, y.tbl_cols) { return false }
+      if x.tbl_rows.length() != y.tbl_rows.length() { return false }
+      for i in 0..<x.tbl_rows.length() {
+        if !pa_str_arr_same(x.tbl_rows[i], y.tbl_rows[i]) { return false }
+      }
+      if x.b_rects.length() != y.b_rects.length() { return false }
+      for i in 0..<x.b_rects.length() {
+        if x.b_rects[i] != y.b_rects[i] { return false }
+      }
+      true
+    }
+    _ => false
+  }
+}
+
+pub fn pa_section_same(a : Option[PaSection], b : Option[PaSection]) -> Bool {
+  match (a, b) {
+    (None, None) => true
+    (Some(x), Some(y)) => {
+      if x.id != y.id || x.title != y.title || x.right != y.right || x.items.length() != y.items.length() {
+        return false
+      }
+      for i in 0..<x.items.length() {
+        if !pa_item_same(Some(x.items[i]), Some(y.items[i])) { return false }
+      }
+      true
+    }
+    _ => false
+  }
+}
+
 fn j_str(m : collections::OrderedMap[String, codec::Json], key : String) -> String {
   match m.get(key) {
     Some(codec::Json::String(s)) => s

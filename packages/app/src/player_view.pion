@@ -54,7 +54,7 @@ pub fn close_active_game(model : AppModel, worker : ui::Worker[Cmd, Ev]) -> Unit
     model.wasm_load_slow.set(false)
     model.wasm_battle_active = false
     model.wasm_err.set("")
-    model.wasm_snap.set(PaSnapshot::empty())
+    model.set_wasm_snap(PaSnapshot::empty())
   }
   match model.active_nv {
     Some(nv) => {
@@ -99,7 +99,7 @@ pub fn launch_game(model : AppModel, worker : ui::Worker[Cmd, Ev], g : gp_core::
     model.wasm_err.set("")
     model.wasm_load_slow.set(false)
     model.wasm_loaded = false
-    model.wasm_snap.set(PaSnapshot::empty())
+    model.set_wasm_snap(PaSnapshot::empty())
     model.wasm_tick_inflight = false
     model.wasm_last_tick_ms = hostapi::now()
     model.wasm_battle_active = false

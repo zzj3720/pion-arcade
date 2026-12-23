@@ -34,6 +34,106 @@ pub fn parse_installed_csv(csv : String) -> Map[String, Bool] {
   m
 }
 
+pub struct WasmUiSignals {
+  pub mut snap : PaSnapshot
+  pub layout_key : signals::Signal[String]
+  pub hdr : Array[signals::Signal[PaStatCell]]
+  pub console : signals::Signal[Array[String]]
+  pub dock : signals::Signal[Option[PaDock]]
+  pub tabs : signals::Signal[Array[PaTab]]
+  pub active_tab : signals::Signal[String]
+  pub banner : signals::Signal[Option[PaBanner]]
+  pub ending : signals::Signal[Option[PaEnding]]
+  pub mut sec_hdrs : Array[signals::Signal[(String, String)]]
+  pub mut items : Array[Array[signals::Signal[Option[PaItem]]]]
+}
+
+pub fn WasmUiSignals::new() -> WasmUiSignals {
+  let empty = PaSnapshot::empty()
+  WasmUiSignals::{
+    snap: empty,
+    layout_key: signals::signal(empty.layout_key()),
+    hdr: [
+      signals::signal_by(empty_stat_cell(), same=pa_stat_same),
+      signals::signal_by(empty_stat_cell(), same=pa_stat_same),
+      signals::signal_by(empty_stat_cell(), same=pa_stat_same),
+    ],
+    console: signals::signal_by([], same=pa_str_arr_same),
+    dock: signals::signal_by(None, same=pa_dock_same),
+    tabs: signals::signal_by([], same=pa_tabs_same),
+    active_tab: signals::signal(""),
+    banner: signals::signal_by(None, same=pa_banner_same),
+    ending: signals::signal_by(None, same=pa_ending_same),
+    sec_hdrs: [],
+    items: [],
+  }
+}
+
+pub fn WasmUiSignals::apply(self : WasmUiSignals, ps : PaSnapshot) -> Unit {
+  let lk = ps.layout_key()
+  self.snap = ps
+  for ki in 0..<3 {
+    let cell = if ki < ps.header.length() { ps.header[ki] } else { empty_stat_cell() }
+    if !pa_stat_same(self.hdr[ki].untracked(), cell) {
+      self.hdr[ki].set(cell)
+    }
+  }
+  if !pa_str_arr_same(self.console.untracked(), ps.console) {
+    self.console.set(ps.console)
+  }
+  if !pa_dock_same(self.dock.untracked(), ps.dock) {
+    self.dock.set(ps.dock)
+  }
+  if !pa_tabs_same(self.tabs.untracked(), ps.tabs) {
+    self.tabs.set(ps.tabs)
+  }
+  if self.active_tab.untracked() != ps.active_tab {
+    self.active_tab.set(ps.active_tab)
+  }
+  if !pa_banner_same(self.banner.untracked(), ps.banner) {
+    self.banner.set(ps.banner)
+  }
+  if !pa_ending_same(self.ending.untracked(), ps.ending) {
+    self.ending.set(ps.ending)
+  }
+  if lk != self.layout_key.untracked() {
+    let sh : Array[signals::Signal[(String, String)]] = []
+    let itms : Array[Array[signals::Signal[Option[PaItem]]]] = []
+    for s in ps.sections {
+      sh.push(signals::signal_by((s.title, s.right), same=pa_pair_same))
+      let row : Array[signals::Signal[Option[PaItem]]] = []
+      for it in s.items {
+        row.push(signals::signal_by(Some(it), same=pa_item_same))
+      }
+      itms.push(row)
+    }
+    self.sec_hdrs = sh
+    self.items = itms
+    self.layout_key.set(lk)
+  } else {
+    for si in 0..<ps.sections.length() {
+      let s = ps.sections[si]
+      if si < self.sec_hdrs.length() {
+        let hp = (s.title, s.right)
+        if !pa_pair_same(self.sec_hdrs[si].untracked(), hp) {
+          self.sec_hdrs[si].set(hp)
+        }
+      }
+      if si < self.items.length() {
+        let row = self.items[si]
+        for ii in 0..<s.items.length() {
+          if ii < row.length() {
+            let next_it = Some(s.items[ii])
+            if !pa_item_same(row[ii].untracked(), next_it) {
+              row[ii].set(next_it)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 pub struct AppModel {
   pub booted : signals::Signal[Bool]
   pub games : signals::Signal[Array[gp_core::GameEntry]]
@@ -83,7 +183,7 @@ pub struct AppModel {
   pub loading_slug : signals::Signal[String]
   pub playing_slug : signals::Signal[String]
   pub playing_is_wasm : signals::Signal[Bool]
-  pub wasm_snap : signals::Signal[PaSnapshot]
+  pub wasm_ui : WasmUiSignals
   pub wasm_snap_rev : signals::Signal[Int]
   pub wasm_err : signals::Signal[String]
   pub wasm_load_slow : signals::Signal[Bool]
@@ -148,7 +248,7 @@ pub fn AppModel::new() -> AppModel {
     loading_slug: signals::signal(""),
     playing_slug: signals::signal(""),
     playing_is_wasm: signals::signal(false),
-    wasm_snap: signals::signal_by(PaSnapshot::empty(), same=fn(_a, _b) { false }),
+    wasm_ui: WasmUiSignals::new(),
     wasm_snap_rev: signals::signal(0),
     wasm_err: signals::signal(""),
     wasm_load_slow: signals::signal(false),
@@ -172,6 +272,15 @@ pub fn AppModel::new() -> AppModel {
     play_landscape: signals::signal(false),
     state_rev: signals::signal(0),
   }
+}
+
+pub fn AppModel::set_wasm_snap(self : AppModel, ps : PaSnapshot) -> Unit {
+  self.wasm_ui.apply(ps)
+  self.wasm_snap_rev.set(self.wasm_snap_rev.untracked() + 1)
+}
+
+pub fn AppModel::wasm_snap_now(self : AppModel) -> PaSnapshot {
+  self.wasm_ui.snap
 }
 
 pub fn AppModel::send_cmd(self : AppModel, worker : ui::Worker[Cmd, Ev], cmd : Cmd) -> Bool {

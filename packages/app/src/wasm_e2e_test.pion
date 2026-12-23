@@ -90,7 +90,7 @@ test "wasm_vm loads paperclips.wasm, executes ticks/events, round-trips save, an
   )
   model.playing_is_wasm.set(true)
   model.playing_slug.set("paperclips")
-  model.wasm_snap.set(psr)
+  model.set_wasm_snap(psr)
   let _ = t.frames(20, ms=16.0)
   match model.wasm_stage_view {
     Some(sv) => {

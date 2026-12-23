@@ -39,13 +39,6 @@ fn send_wasm_chip(model : AppModel, worker : ui::Worker[Cmd, Ev], id : String, i
   let _ = worker.send(Cmd::WasmEvent(slug, ev, hostapi::now().to_int64()))
 }
 
-fn find_item_at(snap : PaSnapshot, s_idx : Int, i_idx : Int) -> Option[PaItem] {
-  if s_idx < 0 || s_idx >= snap.sections.length() { return None }
-  let sec = snap.sections[s_idx]
-  if i_idx < 0 || i_idx >= sec.items.length() { return None }
-  Some(sec.items[i_idx])
-}
-
 fn hairline(parent : view::View, vertical~ : Bool = false) -> Unit {
   parent.box(fn(ln : view::View) -> Unit {
     let _ = ln.ground(view::Live::By(fn() { mobile_tokens::theme(ln).rule }))
@@ -142,11 +135,10 @@ fn render_item(
   parent : view::View,
   model : AppModel,
   worker : ui::Worker[Cmd, Ev],
-  s_idx : Int,
-  i_idx : Int,
+  item_sig : signals::Signal[Option[PaItem]],
   shape : PaItem,
 ) -> Unit {
-  let get_it = fn() -> Option[PaItem] { find_item_at(model.wasm_snap.get(), s_idx, i_idx) }
+  let get_it = fn() -> Option[PaItem] { item_sig.get() }
   match shape.kind {
     "stat_grid" => {
       let n_cells = shape.cells.length()
@@ -1055,6 +1047,11 @@ pub fn build_wasm_player_view(
     })
 
     // 1. Fixed Top Header Strip (safe top inset + 3 KPI stats + compact menu button)
+    let con_sig = model.wasm_ui.console
+    let dock_sig = model.wasm_ui.dock
+    let tabs_sig = model.wasm_ui.tabs
+    let active_tab_sig = model.wasm_ui.active_tab
+
     stage.box(fn(hdr_wrap : view::View) -> Unit {
       let _ = hdr_wrap
         .fills_across(view::Live::Is(true))
@@ -1063,30 +1060,25 @@ pub fn build_wasm_player_view(
           let b = ui::system_bars()
           let st = mobile_tokens::safe_top(hdr_wrap)
           let top = if b.top > st { b.top } else { st }
-          (b.left + 14.0, top + 8.0, b.right + 10.0, 10.0)
+          (b.left + 16.0, top + 8.0, b.right + 16.0, 10.0)
         }))
       hdr_wrap.box(fn(hrow : view::View) -> Unit {
         let _ = hrow.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle))).gap(view::Live::Is(8.0))
         hrow.box(fn(kpis : view::View) -> Unit {
           let _ = kpis.row(view::Live::Is(true)).grow(view::Live::Is(1.0)).gap(view::Live::Is(10.0))
           for ki in 0..<3 {
+            let k_sig = model.wasm_ui.hdr[ki]
             kpis.box(fn(kp : view::View) -> Unit {
               let _ = kp.grow(view::Live::Is(1.0)).gap(view::Live::Is(1.0))
               let _ = mobile_ui::Label(
                 kp,
-                text=fn() {
-                  let hs = model.wasm_snap.get().header
-                  if ki < hs.length() { hs[ki].label } else { "" }
-                },
+                text=fn() { k_sig.get().label },
                 style=mobile_tokens::TextStyle::Caption1,
                 ink=mobile_ui::Ink::Secondary,
               )
               let _ = mobile_ui::Label(
                 kp,
-                text=fn() {
-                  let hs = model.wasm_snap.get().header
-                  if ki < hs.length() { hs[ki].value } else { "—" }
-                },
+                text=fn() { k_sig.get().value },
                 style=if ki == 0 { mobile_tokens::TextStyle::Headline } else { mobile_tokens::TextStyle::Subheadline },
                 weight=mobile_tokens::w_commit,
                 ink=if ki == 0 { mobile_ui::Ink::Accent } else { mobile_ui::Ink::Primary },
@@ -1094,10 +1086,7 @@ pub fn build_wasm_player_view(
               )
               let _ = mobile_ui::Label(
                 kp,
-                text=fn() {
-                  let hs = model.wasm_snap.get().header
-                  if ki < hs.length() { hs[ki].sub } else { "" }
-                },
+                text=fn() { k_sig.get().sub },
                 style=mobile_tokens::TextStyle::Caption1,
                 ink=mobile_ui::Ink::Secondary,
                 tabular=true,
@@ -1127,7 +1116,7 @@ pub fn build_wasm_player_view(
       let _ = con
         .fills_across(view::Live::Is(true))
         .ground(view::Live::By(fn() { mobile_tokens::theme(con).canvas }))
-        .padding(view::Live::Is((14.0, 7.0, 14.0, 7.0)))
+        .padding(view::Live::Is((16.0, 7.0, 16.0, 7.0)))
         .gap(view::Live::Is(2.0))
       con.box(fn(l0 : view::View) -> Unit {
         let _ = l0.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle))).gap(view::Live::Is(6.0))
@@ -1144,7 +1133,7 @@ pub fn build_wasm_player_view(
             text=fn() {
               let err = model.wasm_err.get()
               if err != "" { return err }
-              let cs = model.wasm_snap.get().console
+              let cs = con_sig.get()
               if cs.length() > 0 { cs[0] } else { "正在加载卡带..." }
             },
             style=mobile_tokens::TextStyle::Footnote,
@@ -1153,11 +1142,11 @@ pub fn build_wasm_player_view(
           )
         })
       })
-      con.show(fn() { model.wasm_snap.get().console.length() > 1 }, fn(l1 : view::View) -> Unit {
+      con.show(fn() { con_sig.get().length() > 1 }, fn(l1 : view::View) -> Unit {
         let _ = mobile_ui::Label(
           l1,
           text=fn() {
-            let cs = model.wasm_snap.get().console
+            let cs = con_sig.get()
             if cs.length() > 1 { cs[1] } else { "" }
           },
           style=mobile_tokens::TextStyle::Caption1,
@@ -1173,7 +1162,7 @@ pub fn build_wasm_player_view(
       let _ = wrap.grow(view::Live::Is(1.0)).fills_across(view::Live::Is(true))
       let sc = view::Scroll::list()
       let _ = ui::scroll_box(wrap, scroll=sc, fn(col : view::View) -> Unit {
-        let _ = col.padding(view::Live::Is((14.0, 12.0, 14.0, 28.0))).gap(view::Live::Is(14.0))
+        let _ = col.padding(view::Live::Is((16.0, 12.0, 16.0, 28.0))).gap(view::Live::Is(14.0))
         col.switch_by(fn() {
           let state_tag = if model.wasm_err.get() != "" {
             "E"
@@ -1182,9 +1171,11 @@ pub fn build_wasm_player_view(
           } else {
             "L"
           }
-          model.wasm_snap.get().layout_key() + "|" + state_tag
+          model.wasm_ui.layout_key.get() + "|" + state_tag
         }, fn(holder : view::View, _lk : String) -> Unit {
-          let snap = signals::untracked(fn() { model.wasm_snap.get() })
+          let snap = model.wasm_ui.snap
+          let sec_hdrs = model.wasm_ui.sec_hdrs
+          let sec_items = model.wasm_ui.items
           if snap.sections.length() == 0 {
             let err_now = signals::untracked(fn() { model.wasm_err.get() })
             let slow_now = signals::untracked(fn() { model.wasm_load_slow.get() })
@@ -1217,6 +1208,8 @@ pub fn build_wasm_player_view(
           let _ = holder.gap(view::Live::Is(14.0))
           for si in 0..<snap.sections.length() {
             let sec = snap.sections[si]
+            let sec_hdr_sig = sec_hdrs[si]
+            let row_item_sigs = sec_items[si]
             holder.box(fn(sbox : view::View) -> Unit {
               let _ = sbox.fills_across(view::Live::Is(true)).gap(view::Live::Is(6.0))
               // Flat Section Header
@@ -1224,10 +1217,7 @@ pub fn build_wasm_player_view(
                 let _ = sh.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle))).padding(view::Live::Is((2.0, 0.0, 2.0, 0.0)))
                 let _ = mobile_ui::Label(
                   sh,
-                  text=fn() {
-                    let ss = model.wasm_snap.get().sections
-                    if si < ss.length() { ss[si].title } else { "" }
-                  },
+                  text=fn() { sec_hdr_sig.get().0 },
                   style=mobile_tokens::TextStyle::Footnote,
                   weight=mobile_tokens::w_commit,
                   ink=mobile_ui::Ink::Secondary,
@@ -1235,10 +1225,7 @@ pub fn build_wasm_player_view(
                 let _ = sh.box(fn(sp : view::View) { let _ = sp.grow(view::Live::Is(1.0)) })
                 let _ = mobile_ui::Footnote(
                   sh,
-                  text=fn() {
-                    let ss = model.wasm_snap.get().sections
-                    if si < ss.length() { ss[si].right } else { "" }
-                  },
+                  text=fn() { sec_hdr_sig.get().1 },
                   ink=mobile_ui::Ink::Accent,
                   tabular=true,
                 )
@@ -1254,7 +1241,7 @@ pub fn build_wasm_player_view(
                   let _ = card.fills_across(view::Live::Is(true)).edge(view::Live::By(fn() { (1.0, mobile_tokens::theme(card).rim) }))
                   for ii in 0..<sec.items.length() {
                     if ii > 0 { hairline(card) }
-                    render_item(card, model, worker, si, ii, sec.items[ii])
+                    render_item(card, model, worker, row_item_sigs[ii], sec.items[ii])
                   }
                 },
               )
@@ -1266,18 +1253,18 @@ pub fn build_wasm_player_view(
     let _ = scroll_area
 
     // 4. Optional Pinned Primary Action Dock (e.g. 制作回形针 / 发射探测器)
-    stage.show(fn() { model.wasm_snap.get().dock.is_some() }, fn(dk_wrap : view::View) -> Unit {
+    stage.show(fn() { dock_sig.get().is_some() }, fn(dk_wrap : view::View) -> Unit {
       hairline(dk_wrap)
       dk_wrap.box(fn(dk : view::View) -> Unit {
         let _ = dk
           .fills_across(view::Live::Is(true))
           .ground(view::Live::By(fn() { mobile_tokens::theme(dk).sheet }))
-          .padding(view::Live::Is((14.0, 10.0, 14.0, 10.0)))
+          .padding(view::Live::Is((16.0, 10.0, 16.0, 10.0)))
           .gap(view::Live::Is(4.0))
         let _ = mobile_ui::Button(
           dk,
           label=fn() {
-            match model.wasm_snap.get().dock {
+            match dock_sig.get() {
               Some(d) => d.label
               None => ""
             }
@@ -1285,13 +1272,13 @@ pub fn build_wasm_player_view(
           size=mobile_ui::ButtonSize::L,
           fill=true,
           disabled=fn() {
-            match model.wasm_snap.get().dock {
+            match dock_sig.get() {
               Some(d) => !d.enabled
               None => true
             }
           },
           on_press=fn() {
-            match model.wasm_snap.get().dock {
+            match dock_sig.get() {
               Some(d) => send_wasm_action(model, worker, d.id)
               None => ()
             }
@@ -1300,7 +1287,7 @@ pub fn build_wasm_player_view(
         let _ = mobile_ui::Footnote(
           dk,
           text=fn() {
-            match model.wasm_snap.get().dock {
+            match dock_sig.get() {
               Some(d) => d.sub
               None => ""
             }
@@ -1313,7 +1300,7 @@ pub fn build_wasm_player_view(
     })
 
     // 5. Fixed Bottom Text Tab Bar (hidden while loading/error so no empty dead bar appears)
-    stage.show(fn() { model.wasm_snap.get().tabs.length() > 0 }, fn(tb_wrap : view::View) -> Unit {
+    stage.show(fn() { tabs_sig.get().length() > 0 }, fn(tb_wrap : view::View) -> Unit {
       hairline(tb_wrap)
       tb_wrap.box(fn(tb : view::View) -> Unit {
         let _ = tb
@@ -1326,18 +1313,18 @@ pub fn build_wasm_player_view(
             (b.left + 4.0, 0.0, b.right + 4.0, bot + 2.0)
           }))
         tb.switch_by(fn() {
-          let ts = model.wasm_snap.get().tabs
+          let ts = tabs_sig.get()
           let mut k = ""
           for t in ts { k = k + t.id + "," }
           k
         }, fn(holder : view::View, _tk : String) -> Unit {
-          let ts = signals::untracked(fn() { model.wasm_snap.get().tabs })
+          let ts = signals::untracked(fn() { tabs_sig.get() })
           let _ = holder.row(view::Live::Is(true)).fills_across(view::Live::Is(true)).height(view::Live::Is(Some(48.0)))
           for ti in 0..<ts.length() {
             let tid = ts[ti].id
             let tlabel = ts[ti].label
             holder.box(fn(btn : view::View) -> Unit {
-              let is_sel = fn() { model.wasm_snap.get().active_tab == tid }
+              let is_sel = fn() { active_tab_sig.get() == tid }
               let _ = btn
                 .grow(view::Live::Is(1.0))
                 .height(view::Live::Is(Some(48.0)))
@@ -1375,7 +1362,7 @@ pub fn build_wasm_player_view(
                   },
                 )
                 lbl_row.show(fn() {
-                  let ts_now = model.wasm_snap.get().tabs
+                  let ts_now = tabs_sig.get()
                   ti < ts_now.length() && ts_now[ti].badge > 0
                 }, fn(bdg : view::View) -> Unit {
                   let _ = mobile_ui::Surface(
@@ -1388,7 +1375,7 @@ pub fn build_wasm_player_view(
                       let _ = mobile_ui::Label(
                         inn,
                         text=fn() {
-                          let ts_now = model.wasm_snap.get().tabs
+                          let ts_now = tabs_sig.get()
                           if ti < ts_now.length() { "\{ts_now[ti].badge}" } else { "" }
                         },
                         style=mobile_tokens::TextStyle::Caption1,
@@ -1407,7 +1394,8 @@ pub fn build_wasm_player_view(
     })
 
     // 6. HypnoDrone Banner Overlay
-    stage.show(fn() { model.wasm_snap.get().banner.is_some() }, fn(ov : view::View) -> Unit {
+    let banner_sig = model.wasm_ui.banner
+    stage.show(fn() { banner_sig.get().is_some() }, fn(ov : view::View) -> Unit {
       let _ = ov
         .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
         .ground(view::Live::By(fn() { mobile_tokens::theme(ov).scrim }))
@@ -1422,23 +1410,23 @@ pub fn build_wasm_player_view(
           let _ = card.fills_across(view::Live::Is(true)).padding(view::Live::Is((20.0, 20.0, 20.0, 20.0))).gap(view::Live::Is(12.0)).edge(view::Live::By(fn() { (2.0, mobile_tokens::theme(card).accent) }))
           let _ = mobile_ui::Title(
             card,
-            text=fn() { match model.wasm_snap.get().banner { Some(b) => b.title, None => "" } },
+            text=fn() { match banner_sig.get() { Some(b) => b.title, None => "" } },
             level=1,
             centered=true,
           )
           let _ = mobile_ui::Footnote(
             card,
-            text=fn() { match model.wasm_snap.get().banner { Some(b) => b.body, None => "" } },
+            text=fn() { match banner_sig.get() { Some(b) => b.body, None => "" } },
             ink=mobile_ui::Ink::Secondary,
             lines=mobile_ui::Lines::Wrap,
             centered=true,
           )
           let _ = mobile_ui::Button(
             card,
-            label=fn() { match model.wasm_snap.get().banner { Some(b) => b.action_label, None => "继续" } },
+            label=fn() { match banner_sig.get() { Some(b) => b.action_label, None => "继续" } },
             fill=true,
             on_press=fn() {
-              match model.wasm_snap.get().banner {
+              match banner_sig.untracked() {
                 Some(b) => send_wasm_action(model, worker, b.action_id)
                 None => ()
               }
@@ -1449,7 +1437,8 @@ pub fn build_wasm_player_view(
     })
 
     // 7. Ending & Prestige Overlay
-    stage.show(fn() { model.wasm_snap.get().ending.is_some() }, fn(ov : view::View) -> Unit {
+    let ending_sig = model.wasm_ui.ending
+    stage.show(fn() { ending_sig.get().is_some() }, fn(ov : view::View) -> Unit {
       let _ = ov
         .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
         .ground(view::Live::By(fn() { mobile_tokens::theme(ov).scrim }))
@@ -1464,19 +1453,15 @@ pub fn build_wasm_player_view(
           let _ = card.fills_across(view::Live::Is(true)).padding(view::Live::Is((20.0, 20.0, 20.0, 20.0))).gap(view::Live::Is(12.0)).edge(view::Live::By(fn() { (2.0, mobile_tokens::theme(card).accent) }))
           let _ = mobile_ui::Title(
             card,
-            text=fn() { match model.wasm_snap.get().ending { Some(e) => e.title, None => "" } },
+            text=fn() { match ending_sig.get() { Some(e) => e.title, None => "" } },
             level=1,
             centered=true,
           )
-          let lines = signals::untracked(fn() {
-            match model.wasm_snap.get().ending { Some(e) => e.lines, None => [] }
-          })
+          let lines = match ending_sig.untracked() { Some(e) => e.lines, None => [] }
           for ln_txt in lines {
             let _ = mobile_ui::Footnote(card, text=fn() { ln_txt }, ink=mobile_ui::Ink::Secondary, lines=mobile_ui::Lines::Wrap, centered=true)
           }
-          let acts = signals::untracked(fn() {
-            match model.wasm_snap.get().ending { Some(e) => e.actions, None => [] }
-          })
+          let acts = match ending_sig.untracked() { Some(e) => e.actions, None => [] }
           for a in acts {
             let aid = a.id
             let _ = mobile_ui::Button(
