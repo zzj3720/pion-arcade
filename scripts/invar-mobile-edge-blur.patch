@@ -1,0 +1,283 @@
+diff --git a/packages/mobile_audit/src/audit.pion b/packages/mobile_audit/src/audit.pion
+index 8d460f8..467557f 100644
+--- a/packages/mobile_audit/src/audit.pion
++++ b/packages/mobile_audit/src/audit.pion
+@@ -24,7 +24,7 @@ let pressed_roles : Array[view::Role] = [
+ ]
+ 
+ ///| What breaks a native phone screen in the frame drawn last, each said.
+-pub fn mobile_native_faults(t : ui::Tester, allow_glass~ : Bool = false, android~ : Bool = false) -> Array[String] {
++pub fn mobile_native_faults(t : ui::Tester, allow_glass~ : Bool = false, allow_edge_blur~ : Bool = false, android~ : Bool = false) -> Array[String] {
+   let out : Array[String] = []
+   let drawn = t.drawn()
+   // (1) no scroll that scrolls up and down inside another that does
+@@ -62,11 +62,26 @@ pub fn mobile_native_faults(t : ui::Tester, allow_glass~ : Bool = false, android
+     }
+     None => ()
+   }
+-  // (2) no glass
++  // (2) no glass (unless `allow_glass` or opt-in docked `allow_edge_blur` allowing full-width head/foot kind-5 bars)
+   if !allow_glass {
+     let glass = t.drawn_glass()
+     if glass.length() > 0 {
+-      out.push("glass drawn: \{glass.length()} glass surface(s); a mobile screen of ours is solid paper")
++      if allow_edge_blur {
++        let (sw, sh) = t.size()
++        let slack = 0.5
++        let mut stray = 0
++        for g in glass {
++          let docked = g.0 <= slack && g.0 + g.2 >= sw - slack && (g.1 <= slack || g.1 + g.3 >= sh - slack)
++          if !(g.4 == 5 && docked) {
++            stray = stray + 1
++          }
++        }
++        if stray > 0 {
++          out.push("glass drawn: \{stray} glass surface(s); a mobile screen of ours is solid paper")
++        }
++      } else {
++        out.push("glass drawn: \{glass.length()} glass surface(s); a mobile screen of ours is solid paper")
++      }
+     }
+   }
+   // (3) every target a finger reaches
+@@ -295,8 +310,8 @@ fn shadow_cut_faults(t : ui::Tester, drawn : Array[view::Drawn]) -> Array[String
+ }
+ 
+ ///| Fails the test with every fault `mobile_native_faults` finds, under `label`.
+-pub fn assert_mobile_native(t : ui::Tester, label~ : String = "", allow_glass~ : Bool = false, android~ : Bool = false) -> Unit {
+-  let faults = mobile_native_faults(t, allow_glass=allow_glass, android=android)
++pub fn assert_mobile_native(t : ui::Tester, label~ : String = "", allow_glass~ : Bool = false, allow_edge_blur~ : Bool = false, android~ : Bool = false) -> Unit {
++  let faults = mobile_native_faults(t, allow_glass=allow_glass, allow_edge_blur=allow_edge_blur, android=android)
+   if faults.length() > 0 {
+     let mut s = "mobile_native \{label}: \{faults.length()} fault(s)"
+     for f in faults {
+diff --git a/packages/mobile_tokens/src/scroll_edge.pion b/packages/mobile_tokens/src/scroll_edge.pion
+index 7f8d63c..8187f73 100644
+--- a/packages/mobile_tokens/src/scroll_edge.pion
++++ b/packages/mobile_tokens/src/scroll_edge.pion
+@@ -27,3 +27,19 @@ pub fn edge_soft_reach(rest : Double, past : Double) -> Double {
+   let r = if rest > 0.0 { rest } else { 0.0 }
+   if r + p > most { most } else { r + p }
+ }
++
++///| Opt-in progressive scroll-edge blur (`ScrollEdgeBlur`, `NavBar(edge_blur=true)`): exact `UIScrollEdgeEffect.soft`
++///| parameters from `monoid` / `invar/packages/glass` (`liquid_scroll_edge_glass`).
++pub let edge_blur_sigma : Double = 32.0
++
++///|
++pub let edge_blur_tint_dark : Double = 0.60
++
++///|
++pub let edge_blur_tint_light : Double = 0.50
++
++///|
++pub let edge_blur_saturation : Double = 1.055
++
++///|
++pub let edge_blur_extend : Double = 24.0
+diff --git a/packages/mobile_ui/src/a_liquid_glass.pion b/packages/mobile_ui/src/a_liquid_glass.pion
+index e014aaf..03fba35 100644
+--- a/packages/mobile_ui/src/a_liquid_glass.pion
++++ b/packages/mobile_ui/src/a_liquid_glass.pion
+@@ -282,6 +282,62 @@ pub fn liquid_glass(v : view::View, look : LiquidLook, solid : () -> Int64) -> U
+   }
+ }
+ 
++///| Opt-in progressive variable-blur scroll-edge backdrop (`UIScrollEdgeEffect.soft`, matching `monoid` /
++///| `invar/packages/glass` `liquid_scroll_edge_node`): full `edge_blur_sigma` (32pt) halo at the top edge, ramping
++///| linearly to zero across `fade_h` via `View::fades` with `progressive=true`, `tint=0.60` dark / `0.50` light,
++///| `saturation=1.055`, blocking click-through behind the bar (`shield=true`). Degrades to a solid `solid` alpha fade
++///| when `glass_solid` is on. Default library components never mount this unless explicitly opted in.
++#render_thread
++pub fn ScrollEdgeBlur(
++  parent : view::View,
++  base_h : (view::View) -> Double,
++  fade_h : (view::View) -> Double,
++  solid : () -> Int64,
++  shield~ : Bool = true,
++) -> view::View {
++  parent.box(fn(scrim : view::View) -> Unit {
++    let _ = scrim
++    .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), None))
++    .width_share(view::Live::Is(1.0))
++    .height(view::Live::By(fn() { Some(base_h(scrim)) }))
++    .fades(view::Live::By(fn() { (0.0, 0.0, 0.0, fade_h(scrim)) }))
++    let _ = scrim.box(fn(fill : view::View) -> Unit {
++      let _ = fill
++      .width_share(view::Live::Is(1.0))
++      .height_share(view::Live::Is(1.0))
++      .glass(view::Live::By(fn() {
++        if base_h(fill) <= 0.0 || fill.glass_solid() {
++          return None
++        }
++        let c = solid() | 0xFFL
++        let a = if mobile_tokens::theme(fill).dark {
++          mobile_tokens::edge_blur_tint_dark
++        } else {
++          mobile_tokens::edge_blur_tint_light
++        }
++        Some(paint::Glass::frosted(
++          blur=mobile_tokens::edge_blur_sigma,
++          tint=mobile_tokens::with_alpha(c, a),
++          solid=c,
++          saturation=mobile_tokens::edge_blur_saturation,
++          progressive=true,
++        ))
++      }))
++      .ground(view::Live::By(fn() {
++        if base_h(fill) > 0.0 && fill.glass_solid() {
++          solid() | 0xFFL
++        } else {
++          mobile_tokens::with_alpha(solid(), 0.0)
++        }
++      }))
++      .points(view::Live::Is(false))
++      if shield {
++        let _ = signals::untracked(fn() { fill.pointed() })
++      }
++    })
++  })
++}
++
+ ///| The lens of `lens` over what `v` covers (the tab bar's lifted selection over its glyphs), `formed` (followed on `v`,
+ ///| `0 … 1`) of the way to all of a glass: none while it is flat or the subtree is not drawn of glass; drawn as `drawn`
+ ///| says (followed: its size and stretch off its box, `View::ground_drawn`); its shadow cast on what is round it as it
+diff --git a/packages/mobile_ui/src/navbar.pion b/packages/mobile_ui/src/navbar.pion
+index 31ae176..afa9804 100644
+--- a/packages/mobile_ui/src/navbar.pion
++++ b/packages/mobile_ui/src/navbar.pion
+@@ -128,6 +128,7 @@ pub fn NavBar(
+   title_mark? : (view::View) -> Unit,
+   room? : signals::Signal[Double],
+   scroll? : () -> Option[view::Scroll],
++  edge_blur~ : Bool = false,
+ ) -> view::View {
+   let large = mode == TitleMode::Large
+   let leads = leading is Some(_)
+@@ -176,6 +177,18 @@ pub fn NavBar(
+           // (a row: the title squeezed across it, never down, though its column stands over the bar unbounded below)
+           .row(view::Live::Is(true))
+           .points(view::Live::Is(false))
++          if edge_blur {
++            let _ = t.group_alpha(view::Live::By(fn() {
++              let s = scrolled()
++              let span = navbar_fold_at(true, here=here())
++              if span <= 0.0 {
++                if s > 0.0 { 0.0 } else { 1.0 }
++              } else {
++                let k = 1.0 - s / span
++                if k < 0.0 { 0.0 } else if k > 1.0 { 1.0 } else { k }
++              }
++            }))
++          }
+           let _ = t.on_layout(fn(_x, _y, _w, h) { if h != travel.untracked() { travel.set(h) } })
+           match title_mark {
+             Some(f) => {
+@@ -198,7 +211,18 @@ pub fn NavBar(
+       })
+     }
+     let rest = if large && leads { mobile_tokens::navbar_large_gap } else { mobile_tokens::navbar_edge_below }
+-    let _ = EasingEdge(layer, top=true, height=mobile_tokens::bar_h + rest, fade=rest, past=scrolled)
++    if edge_blur {
++      let ext = mobile_tokens::edge_blur_extend
++      let _ = ScrollEdgeBlur(
++        layer,
++        fn(s : view::View) { mobile_tokens::safe_top(s) + mobile_tokens::bar_h + ext },
++        fn(_s : view::View) { mobile_tokens::bar_h + ext },
++        fn() { mobile_tokens::theme(layer).canvas },
++        shield=true,
++      )
++    } else {
++      let _ = EasingEdge(layer, top=true, height=mobile_tokens::bar_h + rest, fade=rest, past=scrolled)
++    }
+     match backdrop {
+       Some(f) => {
+         let _ = layer.box(fn(bg : view::View) -> Unit {
+@@ -226,6 +250,18 @@ pub fn NavBar(
+           .min_height(view::Live::Is(Some(mobile_tokens::bar_h)))
+           .lines_up(view::Live::Is(Some(view::Along::Middle)))
+           .points(view::Live::Is(false))
++          if edge_blur {
++            let _ = row.group_alpha(view::Live::By(fn() {
++              let s = scrolled()
++              let span = navbar_gone_at(here=here())
++              if span <= 0.0 {
++                if s > 0.0 { 0.0 } else { 1.0 }
++              } else {
++                let k = 1.0 - s / span
++                if k < 0.0 { 0.0 } else if k > 1.0 { 1.0 } else { k }
++              }
++            }))
++          }
+           match title_mark {
+             Some(f) => {
+               let _ = row.gap(view::Live::Is(mobile_tokens::sp_6))
+@@ -241,9 +277,11 @@ pub fn NavBar(
+         })
+         // (over it, the canvas easing in towards the safe area's foot, all of it over the bar's own solid canvas; its
+         // rest, the gap over the title's line, read again as the type size changes it)
+-        let status_edge = EasingEdge(top, top=true, height=0.0, reach=fn(v) { mobile_tokens::safe_top(v) + navbar_root_rest(here=here()) }, rest=fn() { navbar_root_rest(here=here()) }, past=scrolled)
+-        if backdrop is Some(_) {
+-          let _ = status_edge.group_alpha(view::Live::By(fn() { navbar_status_edge_alpha(scrolled(), here=here()) }))
++        if !edge_blur {
++          let status_edge = EasingEdge(top, top=true, height=0.0, reach=fn(v) { mobile_tokens::safe_top(v) + navbar_root_rest(here=here()) }, rest=fn() { navbar_root_rest(here=here()) }, past=scrolled)
++          if backdrop is Some(_) {
++            let _ = status_edge.group_alpha(view::Live::By(fn() { navbar_status_edge_alpha(scrolled(), here=here()) }))
++          }
+         }
+       })
+     }
+diff --git a/packages/mobile_ui/src/shell.pion b/packages/mobile_ui/src/shell.pion
+index 3ff2293..0ae7c54 100644
+--- a/packages/mobile_ui/src/shell.pion
++++ b/packages/mobile_ui/src/shell.pion
+@@ -105,6 +105,7 @@ pub fn MobileShell(
+   page~ : (view::View, Int) -> Unit,
+   presence~ : SheetPresence,
+   action? : (String, String, () -> Unit),
++  scrolls? : Array[view::Scroll],
+ ) -> view::View {
+   parent.box(fn(root : view::View) -> Unit {
+     let _ = surface(root.fill(), SurfaceKind::Canvas)
+@@ -115,10 +116,14 @@ pub fn MobileShell(
+       }, at_once=true)
+     }
+     let slots : Array[ShellSlot] = []
+-    let scrolls : Array[view::Scroll] = []
+-    for _t in tabs {
++    let tab_scrolls : Array[view::Scroll] = []
++    for i, _t in tabs {
+       slots.push(ShellSlot::{ pops: [], homing_end: ui::ref_new(None) })
+-      scrolls.push(view::Scroll::list())
++      let sc = match scrolls {
++        Some(given) if i < given.length() => given[i]
++        _ => view::Scroll::list()
++      }
++      tab_scrolls.push(sc)
+     }
+     let _ = root.box(fn(pages : view::View) -> Unit {
+       let _ = pages.over(view::Live::Is(true))
+@@ -133,7 +138,7 @@ pub fn MobileShell(
+         let _ = ui::scroll_box(tv, fn(col : view::View) -> Unit {
+           let _ = col.padding(view::Live::By(fn() { (0.0, mobile_tokens::safe_top(col), 0.0, shell_page_tail(col)) }))
+           page(col, tab)
+-        }, scroll=scrolls[tab], bar=false)
++        }, scroll=tab_scrolls[tab], bar=false)
+       }, keeps=true)
+     })
+     let reselect = fn(i : Int) -> Unit {
+@@ -146,12 +151,12 @@ pub fn MobileShell(
+           return
+         }
+       }
+-      shell_scroll_home(scrolls[i], slots[i])
++      shell_scroll_home(tab_scrolls[i], slots[i])
+     }
+     // (the soft edge over the tab bar grows as far as what the tab on screen holds goes on under it)
+     let past = fn() {
+       let i = selected()
+-      if i >= 0 && i < scrolls.length() { scroll_past_foot(scrolls[i]) } else { 0.0 }
++      if i >= 0 && i < tab_scrolls.length() { scroll_past_foot(tab_scrolls[i]) } else { 0.0 }
+     }
+     // (a docked bar is solid across the foot: nothing goes on under it to fade)
+     if mobile_tokens::tab_bar_of(root).0 == mobile_tokens::TabBarStyle::Floating {

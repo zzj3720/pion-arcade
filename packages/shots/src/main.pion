@@ -96,22 +96,22 @@ pub fn main(world : World) -> Int {
     script="wheel 24\n",
   ) { failed = failed + 1 }
 
-  // 3. Mobile Home scrolled with bright amber button directly behind frosted top bar
+  // 3. Mobile Home scrolled with bright amber button bisecting progressive blur zone [44..112pt]
   let m1a = make_demo_model(cat_json, thumbs_dir, 393.0, 852.0)
   if !render_app_shot(
     "out/shots/\{prefix}_home_amber.png",
     393.0, 852.0, 3.0,
     fn(p) { gp_app::build_root_with_platform(p, m1a, noop_worker, true) },
-    script="wheel 400\n",
+    script="wheel 365\n",
   ) { failed = failed + 1 }
 
-  // 4. Mobile Home scrolled with colorful game covers bisecting top NavBar edge AND bottom TabBar
+  // 4. Mobile Home scrolled with colorful game covers bisecting top progressive blur zone
   let m1s = make_demo_model(cat_json, thumbs_dir, 393.0, 852.0)
   if !render_app_shot(
     "out/shots/\{prefix}_home_mid.png",
     393.0, 852.0, 3.0,
     fn(p) { gp_app::build_root_with_platform(p, m1s, noop_worker, true) },
-    script="wheel 575\n",
+    script="wheel 665\n",
   ) { failed = failed + 1 }
 
   // 4. Pushed Detail Page at rest (393x852 @ 3x)

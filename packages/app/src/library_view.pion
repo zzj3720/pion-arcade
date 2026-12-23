@@ -615,6 +615,7 @@ fn build_detail_page(
     scrolled=fn() { sc.drawn_now() },
     scroll=fn() { Some(sc) },
     room~,
+    edge_blur=true,
     leading=fn(l : view::View) -> Unit {
       let _ = mobile_ui::IconButton(l, icon="chevron-left", label="返回", on_press=fn() {
         let _ = model.nav_stack.pop()
@@ -743,6 +744,7 @@ pub fn build_library_view(
         mode=mobile_ui::TitleMode::Large,
         scrolled=fn() { active_scroll().drawn_now() },
         scroll=fn() { Some(active_scroll()) },
+        edge_blur=true,
         trailing=fn(tr : view::View) -> Unit {
           tr.switch_by(fn() { model.refreshing.get() }, fn(slot : view::View, is_busy : Bool) -> Unit {
             if is_busy {

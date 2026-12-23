@@ -18,7 +18,7 @@ test "Scheme B tabletop baize theme tokens and preset invariants" {
   debug_assert(lk.edge == mobile_tokens::MobileEdge::Crisp, "expected Crisp edge")
   debug_assert(lk.roundness == mobile_tokens::Roundness::Crisp, "expected Crisp roundness")
   debug_assert(lk.tab_bar == mobile_tokens::TabBarStyle::Docked, "expected Docked tab bar")
-  debug_assert(lk.material == mobile_tokens::SurfaceMaterial::Frosted, "expected Frosted material")
+  debug_assert(lk.material == mobile_tokens::SurfaceMaterial::Solid, "expected Solid default material")
   debug_assert(mt.shadow_raised.blur == 0.0, "expected 0px-blur hard press shadow")
   debug_assert(mt.shadow_float.blur == 0.0, "expected 0px-blur hard float shadow")
 }
@@ -57,21 +57,21 @@ test "home and pushed detail pass mobile_audit and idle quiet on Android 393 and
       theme=arcade_theme,
     )
     let _ = t.frames(30, ms=16.0)
-    mobile_audit::assert_mobile_native(t, label="home w=\{w}", android=true)
+    mobile_audit::assert_mobile_native(t, label="home w=\{w}", allow_edge_blur=true, android=true)
     mobile_audit::assert_idle_quiet(t, label="home w=\{w}")
 
-    // Scroll home down past the spotlight card so frosted top & bottom bars overlap content
+    // Scroll home down past the spotlight card so the top progressive blur overlaps content
     t.wheel(w / 2.0, 426.0, 420.0)
     let _ = t.frames(40, ms=16.0)
     let hg = t.drawn_glass()
-    debug_assert(hg.length() == 2, "expected 2 docked frosted bars on home (top + bottom), got \{hg.length()}")
-    mobile_audit::assert_mobile_native(t, label="home scrolled w=\{w}", android=true)
+    debug_assert(hg.length() == 1 && hg[0].4 == 5, "expected 1 docked top progressive blur bar on home, got \{hg.length()}")
+    mobile_audit::assert_mobile_native(t, label="home scrolled w=\{w}", allow_edge_blur=true, android=true)
     mobile_audit::assert_idle_quiet(t, label="home scrolled w=\{w}")
 
     // Push detail page via NavStack and pop with Android Back
     model.open_detail("paperclips")
     let _ = t.frames(30, ms=16.0)
-    mobile_audit::assert_mobile_native(t, label="detail w=\{w}", android=true)
+    mobile_audit::assert_mobile_native(t, label="detail w=\{w}", allow_edge_blur=true, android=true)
     mobile_audit::assert_idle_quiet(t, label="detail w=\{w}")
     t.back()
     let _ = t.frames(30, ms=16.0)
@@ -120,7 +120,7 @@ test "android safe area bars, full-screen player, non-zero webview, loading stag
   // Open in-game sheet and verify Layer A + idle quiet
   model.sheet_host.open(detent=mobile_ui::Detent::Large)
   let _ = t.frames(30, ms=16.0)
-  mobile_audit::assert_mobile_native(t, label="ingame sheet", android=true)
+  mobile_audit::assert_mobile_native(t, label="ingame sheet", allow_edge_blur=true, android=true)
   mobile_audit::assert_idle_quiet(t, label="ingame sheet")
   t.back()
   let _ = t.frames(30, ms=16.0)
@@ -140,7 +140,7 @@ test "android safe area bars, full-screen player, non-zero webview, loading stag
     }
     None => panic("expected loading_stage_view to be mounted")
   }
-  mobile_audit::assert_mobile_native(t, label="loading stage", android=true)
+  mobile_audit::assert_mobile_native(t, label="loading stage", allow_edge_blur=true, android=true)
   mobile_audit::assert_idle_quiet(t, label="loading stage")
   t.back()
   let _ = t.frames(20, ms=16.0)
@@ -161,7 +161,7 @@ test "android safe area bars, full-screen player, non-zero webview, loading stag
   model.update_delta_size.set(420000L)
   t.tells_update("{\"phase\":\"ready\",\"percent\":100,\"error\":\"\",\"file\":\"pion-arcade-v2.0.0.apk\",\"away\":true}")
   let _ = t.frames(30, ms=16.0)
-  mobile_audit::assert_mobile_native(t, label="update banner", android=true)
+  mobile_audit::assert_mobile_native(t, label="update banner", allow_edge_blur=true, android=true)
   mobile_audit::assert_idle_quiet(t, label="update banner")
   t.tells_update("")
   worker.close()
@@ -204,7 +204,7 @@ test "manual refresh shows spinner while busy and settles cleanly with toast fee
   model.show_toast_kind(mobile_ui::ToastKind::Note, "正在刷新目录与检查更新...")
   let _ = t.frames(10, ms=16.0)
   debug_assert(model.refreshing.get(), "expected refreshing true")
-  mobile_audit::assert_mobile_native(t, label="refresh busy", android=true)
+  mobile_audit::assert_mobile_native(t, label="refresh busy", allow_edge_blur=true, android=true)
   let _ = worker.send(Cmd::RefreshCatalog(default_catalog_url))
   let _ = worker.send(Cmd::CheckUpdate(default_update_feed_url, 7, true))
   debug_assert(seen_cmds.length() == 2, "expected both cat and upd cmds sent")
@@ -219,7 +219,7 @@ test "manual refresh shows spinner while busy and settles cleanly with toast fee
   debug_assert(model.toast_msg.get().contains("当前已是最新版本"), "expected final toast message")
   // Wait for toast auto-dismiss (2.4s) then confirm zero idle animation frames
   let _ = t.frames(200, ms=16.0)
-  mobile_audit::assert_mobile_native(t, label="refresh done", android=true)
+  mobile_audit::assert_mobile_native(t, label="refresh done", allow_edge_blur=true, android=true)
   mobile_audit::assert_idle_quiet(t, label="refresh done")
   worker.close()
   t.dispose()
